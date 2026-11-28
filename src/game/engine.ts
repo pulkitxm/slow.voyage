@@ -524,6 +524,7 @@ export class RoadEngine {
     const terrain = this.terrain
     const life = this.life
     const garages = () => this.workshop?.sites
+    if (life) life.solids = (s, x) => terrain.trunksNear(s, x)
     this.physics.trunks = function* (s, x) {
       yield* terrain.trunksNear(s, x)
       const sites = garages()

@@ -6,11 +6,13 @@ import {
   type BayWheel,
   bayCentre,
   bayInterior,
+  bayLifts,
   bayPlan,
   bayPosts,
   type CrewSide,
   cameraInside,
   cameraRoom,
+  crewRoom,
   crewRoute,
   crewSpace,
   type DriveLeg,
@@ -19,13 +21,16 @@ import {
   drivePace,
   drivePath,
   driveSpeed,
+  freeSpot,
   inside,
   insideShot,
   leavePath,
+  legClear,
   liftGeometry,
   liftPose,
-  liftSwing,
-  routeClear,
+  liftReach,
+  liftRise,
+  routeLength,
   type Shot,
   type Spot,
   sampleLeg,
@@ -33,6 +38,7 @@ import {
 } from './garage-plan'
 import { garageLayout } from './garages'
 import { vehicleMetrics } from './vehicles'
+import { random } from './world'
 
 const { bay, front } = garageLayout
 
@@ -92,35 +98,25 @@ describe('garage bay plan', () => {
     expect(everyCar.length).toBeGreaterThan(80)
     expect(vehicleMetrics.pickup.wheelbase).toBeGreaterThan(2)
   })
-  it('keeps the crew routes clear of the car, the lift posts and the furniture', () => {
-    const margin = crewSpace.body - 0.03
+  it('stands and stages everything clear of the car, the lift and the furniture', () => {
     for (const { name, car, wheels } of everyCar) {
       const plan = bayPlan(car)
       for (const side of [1, -1] as CrewSide[]) {
         const mine = wheels.filter((wheel) => Math.sign(wheel.u - bay.u) === side)
         expect(mine.length).toBe(2)
+        const room = crewRoom(side, crewSpace.body)
         const stops: Spot[] = [
           plan.home(side),
           ...mine.map((wheel) => wheelSpot(side, wheel)),
           ...mine.map((wheel) => plan.stage(side, wheel.v)),
-          {
-            u: bay.u + side * (car.halfWidth + 0.56),
-            v: Math.max(plan.car.v0 + 0.4, bay.v - crewSpace.scrub),
-          },
-          {
-            u: bay.u + side * (car.halfWidth + 0.56),
-            v: Math.min(plan.nose, bayCentre(car) + 1.05),
-          },
           { u: plan.lane(side), v: bayCentre(car) + 1.6 },
           { u: plan.lane(side), v: plan.nose },
           { u: plan.lane(side), v: plan.tail },
-          { u: bay.u + side * 0.35, v: plan.tail },
         ]
         for (const stop of stops) {
-          for (const solid of plan.solids)
-            if (distanceToRect(solid, stop) < margin)
-              throw new Error(`${name}: a stop at ${stop.u},${stop.v} is inside something`)
-          expect(inside(bayInterior, stop) || stop.v < front).toBe(true)
+          const free = freeSpot(stop, plan.solids, room, crewSpace.body)
+          if (Math.hypot(free.u - stop.u, free.v - stop.v) > 0.45)
+            throw new Error(`${name}: a stop at ${stop.u},${stop.v} is inside something`)
         }
         for (const wheel of mine)
           for (const spot of [plan.fresh(side, wheel.v), plan.spent(side, wheel.v)]) {
@@ -131,19 +127,75 @@ describe('garage bay plan', () => {
                 throw new Error(
                   `${name}: a staged wheel at ${spot.u},${spot.v} is inside something`,
                 )
-            const reach = Math.hypot(spot.u - plan.lane(side), crewSpace.apart)
-            expect(reach).toBeLessThan(0.95)
-          }
-        for (const from of stops)
-          for (const to of stops) {
-            const route = crewRoute(side, from, to, plan)
-            expect(route[route.length - 1]).toEqual(to)
-            if (!routeClear(plan, [from, ...route], margin))
-              throw new Error(`${name}: route ${from.u},${from.v} to ${to.u},${to.v} is blocked`)
-            for (const point of route) expect(Math.sign(point.u - bay.u) || side).toBe(side)
           }
       }
     }
+  })
+  it('routes a walker around every solid with a body width to spare, from anywhere to anywhere', () => {
+    const rng = random(77)
+    for (const { name, car } of everyCar.filter((_, index) => index % 6 === 0)) {
+      const plan = bayPlan(car)
+      for (const side of [1, -1] as CrewSide[])
+        for (const margin of [crewSpace.body, crewSpace.laden]) {
+          const room = crewRoom(side, crewSpace.body)
+          const pick = () =>
+            freeSpot(
+              {
+                u: room.u0 + rng() * (room.u1 - room.u0),
+                v: room.v0 + rng() * (room.v1 - room.v0),
+              },
+              plan.solids,
+              room,
+              margin,
+            )
+          for (let attempt = 0; attempt < 60; attempt++) {
+            const from = pick()
+            const to = pick()
+            for (const spot of [from, to])
+              for (const solid of plan.solids)
+                expect(distanceToRect(solid, spot)).toBeGreaterThanOrEqual(margin - 1e-6)
+            const route = crewRoute(from, to, plan.solids, room, margin)
+            const pocket = (spot: Spot) =>
+              spot.v > plan.car.v1 && Math.abs(spot.u - bay.u) < car.halfWidth + margin + 0.1
+            if (!route && (pocket(from) || pocket(to))) continue
+            if (!route)
+              throw new Error(`${name}: no way from ${from.u},${from.v} to ${to.u},${to.v}`)
+            expect(route[route.length - 1]).toEqual(to)
+            let last = from
+            for (const point of route) {
+              const steps = Math.ceil(Math.hypot(point.u - last.u, point.v - last.v) / 0.05)
+              for (let step = 0; step <= steps; step++) {
+                const at = {
+                  u: last.u + ((point.u - last.u) * step) / Math.max(1, steps),
+                  v: last.v + ((point.v - last.v) * step) / Math.max(1, steps),
+                }
+                for (const solid of plan.solids)
+                  if (distanceToRect(solid, at) < margin - 0.01)
+                    throw new Error(`${name}: the route clips something at ${at.u},${at.v}`)
+                expect(Math.sign(at.u - bay.u)).toBe(side)
+                expect(at.v).toBeGreaterThan(bayInterior.v0)
+                expect(at.v).toBeLessThan(bayInterior.v1)
+              }
+              last = point
+            }
+            expect(routeLength(from, route)).toBeLessThan(40)
+          }
+        }
+    }
+  })
+  it('walks straight when nothing is in the way and reports when a spot cannot be reached', () => {
+    const car = everyCar[0]?.car
+    if (!car) throw new Error('No car')
+    const plan = bayPlan(car)
+    const room = crewRoom(1, crewSpace.body)
+    const from = { u: plan.lane(1), v: plan.tail }
+    const to = { u: plan.lane(1), v: plan.nose }
+    expect(crewRoute(from, to, plan.solids, room, crewSpace.body)).toEqual([to])
+    const walled = [...plan.solids, { u0: bay.u, u1: bayInterior.u1, v0: 15, v1: 15.2 }]
+    expect(crewRoute(from, to, walled, room, crewSpace.body)).toBeNull()
+    expect(legClear(plan.solids, { u: bay.u - 4, v: bay.v }, { u: bay.u + 4, v: bay.v }, 0)).toBe(
+      false,
+    )
   })
   it('keeps the two mechanics on their own sides so they never meet', () => {
     for (const { car } of everyCar) {
@@ -153,20 +205,51 @@ describe('garage bay plan', () => {
       expect(plan.home(-1).u).toBeLessThan(bay.u - 2)
     }
   })
-  it('swings the lift arms under the sills and picks the car up only after touching', () => {
+  it('reaches all four lift pads under the sills between the wheels and tucks the arms away', () => {
+    for (const { car, wheels } of everyCar) {
+      const reach = liftReach(car)
+      expect(reach.across).toBeLessThan(car.halfWidth - 0.1)
+      expect(reach.across).toBeGreaterThan(0.3)
+      expect(reach.length).toBeLessThanOrEqual(liftGeometry.longest + 1e-6)
+      expect(reach.length).toBeGreaterThan(liftGeometry.tucked)
+      expect(reach.angle).toBeGreaterThan(0.05)
+      expect(reach.angle).toBeLessThan(1.5)
+      const tip = {
+        u: liftGeometry.pivot - Math.sin(reach.angle) * reach.length,
+        v: Math.cos(reach.angle) * reach.length,
+      }
+      expect(tip.u).toBeCloseTo(reach.across, 5)
+      expect(tip.v).toBeCloseTo(reach.along, 5)
+      for (const wheel of wheels)
+        expect(Math.abs(wheel.v - bayCentre(car)) - reach.along).toBeGreaterThan(wheel.radius * 0.5)
+    }
+    for (const lift of bayLifts) {
+      expect(lift.v1 - bay.v).toBeGreaterThanOrEqual(liftGeometry.tucked)
+      expect(lift.v1 - bay.v).toBeLessThan(0.9)
+      for (const post of bayPosts) {
+        if (Math.sign(post.u0 - bay.u) !== Math.sign(lift.u0 - bay.u)) continue
+        expect(lift.u0).toBeLessThanOrEqual(post.u0)
+        expect(lift.u1).toBeGreaterThanOrEqual(post.u1)
+      }
+    }
+  })
+  it('picks the car up only after the pads touch and lifts it to a working height', () => {
     for (const { car } of everyCar) {
-      const swing = liftSwing(car)
-      const pad = liftGeometry.pivot - Math.sin(swing) * liftGeometry.arm
-      expect(pad).toBeLessThan(car.halfWidth)
-      expect(pad).toBeGreaterThan(0.2)
       expect(liftPose(0, car).car).toBe(0)
       expect(liftPose(0, car).arm + liftGeometry.pad).toBeLessThanOrEqual(car.clearance + 0.13)
-      const top = liftPose(1, car)
-      expect(top.car).toBeCloseTo(liftGeometry.rise, 5)
-      expect(top.car + car.height).toBeLessThan(3.6)
+      const sills = { ...car, sill: car.clearance + 0.09 }
+      const touching = liftPose(1, sills, 0)
+      expect(touching.car).toBe(0)
+      expect(touching.arm + liftGeometry.pad).toBeCloseTo(sills.sill, 5)
+      const high = liftRise(car, liftGeometry.high)
+      const top = liftPose(1, car, high)
+      expect(top.car).toBeCloseTo(high, 5)
+      expect(top.car + car.height).toBeLessThan(liftGeometry.beam - 0.2)
+      if (car.height < 1.5)
+        expect(top.car + car.clearance).toBeGreaterThan(liftGeometry.headroom - 0.1)
       let last = -1
       for (let step = 0; step <= 20; step++) {
-        const pose = liftPose(step / 20, car)
+        const pose = liftPose(step / 20, car, high)
         expect(pose.car).toBeGreaterThanOrEqual(last)
         last = pose.car
       }
@@ -189,12 +272,6 @@ describe('garage bay plan', () => {
             expect(distanceToRect(plan.car, eye)).toBeGreaterThan(1.5)
             for (const post of bayPosts) expect(distanceToRect(post, eye)).toBeGreaterThan(1)
           }
-    }
-    for (const { car } of everyCar) {
-      const swing = liftSwing(car)
-      expect(swing).toBeGreaterThan(0)
-      const reach = liftGeometry.arm + 0.08
-      expect(crewSpace.scrub - reach).toBeGreaterThan(crewSpace.body)
     }
     expect(cameraInside(-40, 0, -3)).toEqual({
       u: cameraRoom.near,

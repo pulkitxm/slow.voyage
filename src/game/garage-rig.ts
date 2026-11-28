@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { bayRoom, liftGeometry } from './garage-plan'
+import { bayRoom, type LiftReach, liftGeometry } from './garage-plan'
 import { garageLayout } from './garages'
 
 export const rigPalette = {
@@ -10,6 +10,7 @@ export const rigPalette = {
   carriage: '#d9a21b',
   arm: '#2b2f33',
   pad: '#1d1e1f',
+  steel: '#8d9398',
 } as const
 
 export const doorLayout = { slats: 16, closed: 0.02, open: 0.965, pace: 0.55 } as const
@@ -66,12 +67,25 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   group.add(shutter)
   const carriages: THREE.Group[] = []
   const arms: THREE.Group[] = []
-  const beam = tinted(new THREE.BoxGeometry(liftGeometry.arm, 0.05, 0.09), rigPalette.arm)
-  beam.translate(liftGeometry.arm / 2, 0, 0)
-  const pad = tinted(new THREE.CylinderGeometry(0.075, 0.075, liftGeometry.pad, 10), rigPalette.pad)
-  pad.translate(liftGeometry.arm - 0.04, 0.025 + liftGeometry.pad / 2, 0)
-  const armGeometry = merged([beam, pad])
-  const blockGeometry = tinted(new THREE.BoxGeometry(0.42, 0.26, 0.4), rigPalette.carriage)
+  const sleeveGeometry = tinted(
+    new THREE.BoxGeometry(liftGeometry.tucked, 0.07, 0.11),
+    rigPalette.arm,
+  )
+  sleeveGeometry.translate(liftGeometry.tucked / 2, 0, 0)
+  const slideGeometry = tinted(new THREE.BoxGeometry(1, 0.045, 0.075), rigPalette.steel)
+  slideGeometry.translate(0.5, 0, 0)
+  const stem = tinted(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), rigPalette.steel)
+  stem.translate(0, 0.03, 0)
+  const disc = tinted(
+    new THREE.CylinderGeometry(0.075, 0.075, liftGeometry.pad, 14),
+    rigPalette.pad,
+  )
+  disc.translate(0, 0.025 + liftGeometry.pad / 2, 0)
+  const padGeometry = merged([stem, disc])
+  const blockGeometry = tinted(
+    new THREE.BoxGeometry(liftGeometry.carriage, 0.3, liftGeometry.carriage - 0.02),
+    rigPalette.carriage,
+  )
   blockGeometry.translate(0, 0.1, 0)
   for (const offset of [-1, 1]) {
     const carriage = new THREE.Group()
@@ -81,12 +95,18 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
     carriage.add(block)
     for (const fore of [-1, 1]) {
       const arm = new THREE.Group()
-      arm.position.set(0, 0, offset * (bayRoom.post - liftGeometry.pivot))
+      arm.position.set(side * fore * 0.09, 0, offset * (bayRoom.post - liftGeometry.pivot))
       arm.userData.offset = offset
       arm.userData.fore = fore * side
-      const mesh = new THREE.Mesh(armGeometry, material)
-      mesh.castShadow = true
-      arm.add(mesh)
+      arm.userData.along = fore
+      const sleeve = new THREE.Mesh(sleeveGeometry, material)
+      const slide = new THREE.Mesh(slideGeometry, material)
+      const pad = new THREE.Mesh(padGeometry, material)
+      slide.position.x = 0.04
+      for (const mesh of [sleeve, slide, pad]) mesh.castShadow = true
+      arm.userData.slide = slide
+      arm.userData.pad = pad
+      arm.add(sleeve, slide, pad)
       carriage.add(arm)
       arms.push(arm)
     }
@@ -95,7 +115,7 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   }
   const rig: BayRig = { group, door: shutter, carriages, arms, open: 0, wanted: 0 }
   setDoor(rig, 0)
-  setLift(rig, liftGeometry.rest, 0)
+  setLift(rig, liftGeometry.rest, 0, null)
   return rig
 }
 
@@ -111,14 +131,20 @@ export function stepDoor(rig: BayRig, dt: number) {
   setDoor(rig, Math.abs(gap) <= step ? rig.wanted : rig.open + Math.sign(gap) * step)
 }
 
-export function setLift(rig: BayRig, height: number, swing: number) {
+export function setLift(rig: BayRig, height: number, swing: number, reach: LiftReach | null) {
   for (const carriage of rig.carriages) carriage.position.y = height
-  const reach = Math.sin(swing)
-  const along = Math.cos(swing)
+  const out = Math.min(1, Math.max(0, swing))
+  const angle = (reach?.angle ?? 0) * out
+  const length =
+    liftGeometry.tucked + ((reach?.length ?? liftGeometry.tucked) - liftGeometry.tucked) * out
   for (const arm of rig.arms) {
     const offset = arm.userData.offset as number
     const fore = arm.userData.fore as number
-    arm.rotation.y = Math.atan2(-reach * offset, along * fore)
+    arm.rotation.y = Math.atan2(-Math.sin(angle) * offset, Math.cos(angle) * fore)
+    const slide = arm.userData.slide as THREE.Object3D
+    const pad = arm.userData.pad as THREE.Object3D
+    slide.scale.x = Math.max(0.2, length - 0.08)
+    pad.position.x = length - 0.05
   }
 }
 

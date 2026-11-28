@@ -7,6 +7,7 @@ import {
   bayCentre,
   bayPlan,
   type CrewSide,
+  crewRoom,
   crewRoute,
   crewSpace,
   type DriveLeg,
@@ -14,11 +15,15 @@ import {
   drivePath,
   driveSpeed,
   type Framing,
+  freeSpot,
   insideShot,
   type LiftPose,
+  type LiftReach,
   leavePath,
+  liftGeometry,
   liftPose,
-  liftSwing,
+  liftReach,
+  liftRise,
   outsideShot,
   type Shot,
   type Spot,
@@ -162,6 +167,7 @@ export class GarageSession {
   steer = 0
   speed = 0
   wheelPlaces: WheelPlace[] = []
+  under = false
   crew = [new CrewMember(0), new CrewMember(1)]
   props = new GarageProps()
   mist: GarageSpray
@@ -217,6 +223,8 @@ export class GarageSession {
   private third = new THREE.Vector3()
   private route: number[] = []
   private raised: LiftPose = { arm: 0, car: 0, total: 0 }
+  private reach: LiftReach = liftReach(this.car)
+  private height: number = liftGeometry.rise
   private framing: Framing = { eye: { u: 0, v: 0, y: 0 }, look: { u: 0, v: 0, y: 0 } }
   private lastShot: Shot = 'ready'
   private turn = new THREE.Quaternion()
@@ -284,6 +292,7 @@ export class GarageSession {
     site.group.updateMatrixWorld(true)
     this.car = this.hooks.car()
     this.plan = bayPlan(this.car)
+    this.reach = liftReach(this.car)
     this.centre = bayCentre(this.car)
     const local = site.group.worldToLocal(this.point.set(from.x, from.y, from.z))
     this.spotOf(local, this.startSpot)
@@ -336,7 +345,12 @@ export class GarageSession {
   private homeCrew(instantly: boolean) {
     for (const [index, member] of this.crew.entries()) {
       const side = this.memberSide(index)
-      const home = this.plan.home(side)
+      const home = freeSpot(
+        this.plan.home(side),
+        this.plan.solids,
+        crewRoom(side, crewSpace.body),
+        crewSpace.body,
+      )
       const facing = this.facingTo(bay.u - home.u, this.centre - home.v)
       member.hold('none')
       member.rest()
@@ -347,12 +361,28 @@ export class GarageSession {
       } else this.send(index, home, facing)
     }
   }
+  private solids() {
+    const { plan } = this
+    const list = this.under ? plan.solids.filter((solid) => solid !== plan.car) : plan.solids
+    return plan.props.length ? [...list, ...plan.props] : list
+  }
   private send(index: number, to: Spot, facing: number | null) {
     const member = this.crew[index]
     if (!member) return
     const side = this.memberSide(index)
+    const solids = this.solids()
     const from = this.spotOf(member.root.position, this.spot)
-    const points = crewRoute(side, from, to, this.plan)
+    let points: Spot[] | null = null
+    for (const margin of member.laden ? [crewSpace.laden, crewSpace.body] : [crewSpace.body]) {
+      const room = crewRoom(side, crewSpace.body)
+      const start = freeSpot(from, solids, room, margin)
+      const goal = freeSpot(to, solids, room, margin)
+      const route = crewRoute(start, goal, solids, room, margin)
+      if (!route) continue
+      points = Math.hypot(start.u - from.u, start.v - from.v) > 0.02 ? [start, ...route] : route
+      break
+    }
+    if (!points) return
     this.route.length = 0
     for (const point of points) this.route.push(this.side * point.v, -point.u)
     member.walk(this.route, facing)
@@ -505,6 +535,8 @@ export class GarageSession {
     this.stages = []
     this.stage = 0
     this.lift = this.swing = this.travel = 0
+    this.under = false
+    this.plan.props.length = 0
     this.shot = 'ready'
     for (const place of this.wheelPlaces) {
       place.held = false
@@ -518,7 +550,7 @@ export class GarageSession {
     this.mist.clear()
     this.water.clear()
     this.hooks.hiss(0, 1000)
-    if (this.rig) setLift(this.rig, liftPose(0, this.car).arm, 0)
+    if (this.rig) setLift(this.rig, liftPose(0, this.car).arm, 0, this.reach)
     for (const member of this.crew) {
       member.hold('none')
       member.rest()
@@ -550,8 +582,8 @@ export class GarageSession {
       this.sway(0, dt)
       if (this.phase === 'working' && this.job) this.work(this.job, dt)
     }
-    const raised = liftPose(this.travel, this.car, this.raised)
-    if (this.rig) setLift(this.rig, raised.arm, this.swing)
+    const raised = liftPose(this.travel, this.car, this.height, this.raised)
+    if (this.rig) setLift(this.rig, raised.arm, this.swing, this.reach)
     this.lift = raised.car
     if (this.phase !== 'working' && site) {
       const car = site.worldToLocal(this.point.set(this.pose.x, this.pose.y + 0.9, this.pose.z))
@@ -587,16 +619,19 @@ export class GarageSession {
     const side = this.memberSide(index)
     return this.facingTo(-side, 0)
   }
-  private liftSteps(up: boolean): Step[] {
-    const reach = liftSwing(this.car)
+  private liftSteps(up: boolean, wanted: number = liftGeometry.rise): Step[] {
+    const rise = liftRise(this.car, wanted)
     const swing: Step = {
       time: garageTiming.swing,
+      begin: () => {
+        if (up) this.height = rise
+      },
       run: (t) => {
-        this.swing = reach * (up ? ease(t) : 1 - ease(t))
+        this.swing = up ? ease(t) : 1 - ease(t)
       },
     }
     const move: Step = {
-      time: garageTiming.raise,
+      time: garageTiming.raise * (0.7 + 0.5 * rise),
       begin: () => this.hooks.hiss(0.22, 420),
       run: (t) => {
         this.travel = up ? ease(t) : 1 - ease(t)

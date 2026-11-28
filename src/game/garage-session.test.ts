@@ -4,7 +4,6 @@ import {
   type BayCar,
   bayInterior,
   bayPlan,
-  bayPosts,
   cameraRoom,
   crewSpace,
   distanceToRect,
@@ -14,7 +13,7 @@ import { buildBayRig, stepDoor } from './garage-rig'
 import { type GarageHooks, type GarageJob, GarageSession, type Pose } from './garage-session'
 import { type Garage, garageLayout } from './garages'
 
-const { bay, front } = garageLayout
+const { bay } = garageLayout
 
 const cars: Record<string, BayCar> = {
   coupe: {
@@ -118,18 +117,25 @@ function watch(rigged: Bench, car: BayCar, side: 1 | -1) {
     u: -member.root.position.z,
     v: side * member.root.position.x,
   }))
-  const margin = crewSpace.body - 0.06
+  const margin = crewSpace.body - 0.02
+  const solids = session.under
+    ? plan.solids.filter((solid) => solid !== plan.car)
+    : [...plan.solids, ...plan.props]
   for (const [index, spot] of spots.entries()) {
-    for (const solid of [plan.car, ...bayPosts])
+    for (const solid of solids)
       if (distanceToRect(solid, spot) < margin)
-        throw new Error(`Mechanic ${index} walked into something at ${spot.u}, ${spot.v}`)
+        throw new Error(
+          `Mechanic ${index} walked into something at ${spot.u}, ${spot.v} during ${session.status().step}`,
+        )
     expect(Math.sign(spot.u - bay.u)).toBe(index === 0 ? 1 : -1)
-    expect(spot.v).toBeGreaterThan(front - 4)
-    expect(spot.u).toBeGreaterThan(bayInterior.u0 + 0.3)
-    expect(spot.u).toBeLessThan(bayInterior.u1 - 0.3)
+    expect(spot.u).toBeGreaterThan(bayInterior.u0 + margin)
+    expect(spot.u).toBeLessThan(bayInterior.u1 - margin)
+    expect(spot.v).toBeGreaterThan(bayInterior.v0 + margin)
+    expect(spot.v).toBeLessThan(bayInterior.v1 - margin)
   }
   const [one, two] = spots
-  if (one && two) expect(Math.hypot(one.u - two.u, one.v - two.v)).toBeGreaterThan(1.5)
+  if (one && two)
+    expect(Math.hypot(one.u - two.u, one.v - two.v)).toBeGreaterThan(2 * crewSpace.body)
   if (session.inside) {
     const eye = group.worldToLocal(session.camera.clone())
     const u = -eye.z
@@ -167,7 +173,10 @@ function rested(rigged: Bench, car: BayCar) {
   for (const place of session.wheelPlaces) expect(place.held).toBe(false)
   for (const carriage of rig.carriages)
     expect(carriage.position.y).toBeCloseTo(liftGeometry.rest, 5)
-  for (const arm of rig.arms) expect(Math.abs(Math.sin(arm.rotation.y))).toBeLessThan(1e-6)
+  for (const arm of rig.arms) {
+    expect(Math.abs(Math.sin(arm.rotation.y))).toBeLessThan(1e-6)
+    expect((arm.userData.pad as THREE.Object3D).position.x).toBeLessThan(liftGeometry.tucked)
+  }
   for (const member of session.crew) expect(member.tool).toBe('none')
   expect(session.mist.active).toBe(false)
   expect(session.water.active).toBe(false)

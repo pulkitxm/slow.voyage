@@ -3,7 +3,7 @@ import type { DriveAudio } from './audio'
 import { bodyFootprint, bodyFor, bodyTire, wheelGeometry } from './car-bodies'
 import { engineSoundFor } from './engine-sound'
 import { ExhaustCrackle } from './exhaust-crackle'
-import { type BayCar, liftGeometry } from './garage-plan'
+import { type BayCar, liftGeometry, liftReach } from './garage-plan'
 import { type GarageJob, GarageSession, type GarageStatus } from './garage-session'
 import { GarageSites } from './garage-sites'
 import { garageLayout, nearestGarage } from './garages'
@@ -260,6 +260,7 @@ export class Workshop {
       wheelbase: geometry.wheelbase,
       lifts: restyles(settings.vehicle),
     }
+    this.bayCar.sill = this.sill(model, inverse)
     this.rests = model.wheels.map((spin) => {
       const pivot = spin.parent
       const z = pivot?.position.z ?? 0
@@ -282,6 +283,31 @@ export class Workshop {
       }
     model.group.add(this.flames)
     this.matchVehicle()
+  }
+  private sill(model: VehicleModel, inverse: THREE.Matrix4) {
+    const reach = liftReach(this.bayCar)
+    const caster = new THREE.Raycaster()
+    const up = new THREE.Vector3(0, 1, 0).transformDirection(model.group.matrixWorld)
+    const wheels = new Set<THREE.Object3D>()
+    for (const spin of model.wheels) wheels.add(spin.parent ?? spin)
+    const target = model.exterior ?? model.group
+    let lowest = Number.POSITIVE_INFINITY
+    for (const across of [-reach.across, reach.across])
+      for (const along of [-reach.along, reach.along]) {
+        const from = new THREE.Vector3(across, -0.2, along).applyMatrix4(model.group.matrixWorld)
+        caster.set(from, up)
+        caster.far = 1.2
+        for (const hit of caster.intersectObject(target, true)) {
+          let part: THREE.Object3D | null = hit.object
+          let wheel = false
+          for (; part; part = part.parent) if (wheels.has(part)) wheel = true
+          if (wheel || !hit.object.visible) continue
+          lowest = Math.min(lowest, hit.point.applyMatrix4(inverse).y)
+          break
+        }
+      }
+    const clearance = this.bayCar.clearance
+    return Number.isFinite(lowest) ? Math.max(clearance * 0.6, Math.min(0.6, lowest)) : clearance
   }
   matchVehicle() {
     this.setLevel(this.levels[this.settings().vehicle] ?? 0, false)

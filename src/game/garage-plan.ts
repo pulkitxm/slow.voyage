@@ -20,6 +20,7 @@ export interface BayCar {
   clearance: number
   wheelbase: number
   lifts: boolean
+  sill?: number
 }
 
 export interface BayWheel {
@@ -39,6 +40,7 @@ export const bayRoom = {
 
 export const crewSpace = {
   body: 0.3,
+  laden: 0.42,
   lane: 2.42,
   tail: 0.85,
   wheel: 0.66,
@@ -51,9 +53,15 @@ export const liftGeometry = {
   rest: 0.07,
   pad: 0.05,
   arm: 1.18,
+  tucked: 0.62,
   pivot: 1.52,
-  inset: 0.24,
-  rise: 0.72,
+  carriage: 0.42,
+  longest: 1.22,
+  beam: 3.66,
+  inset: 0.2,
+  rise: 0.62,
+  high: 1.5,
+  headroom: 1.62,
   droop: 0.07,
 } as const
 
@@ -73,6 +81,18 @@ export const bayPosts: readonly Rect[] = [-1, 1].map((side) => ({
   v0: bay.v - bayRoom.postSize / 2,
   v1: bay.v + bayRoom.postSize / 2,
 }))
+
+export const bayLifts: readonly Rect[] = [-1, 1].map((side) => {
+  const inner = bay.u + side * (liftGeometry.pivot - 0.06)
+  const outer = bay.u + side * (bayRoom.post + liftGeometry.carriage / 2)
+  const reach = liftGeometry.tucked + 0.08
+  return {
+    u0: Math.min(inner, outer),
+    u1: Math.max(inner, outer),
+    v0: bay.v - reach,
+    v1: bay.v + reach,
+  }
+})
 
 export const bayInterior: Rect = {
   u0: -half + bayRoom.wall,
@@ -142,6 +162,7 @@ export type CrewSide = 1 | -1
 export interface BayPlan {
   car: Rect
   solids: Rect[]
+  props: Rect[]
   tail: number
   nose: number
   lane(side: CrewSide): number
@@ -157,18 +178,20 @@ export function bayPlan(car: BayCar): BayPlan {
   const reach = Math.max(
     crewSpace.lane,
     car.halfWidth + crewSpace.body + 0.45,
-    bayRoom.post + bayRoom.postSize / 2 + crewSpace.body + 0.2,
+    bayRoom.post + liftGeometry.carriage / 2 + crewSpace.laden + 0.02,
   )
   const lane = (side: CrewSide) =>
     side > 0 ? bay.u + reach : Math.max(bay.u - reach, bayInterior.u0 + 1.55)
   const centre = rect.v0 + car.rear
   return {
     car: rect,
-    solids: [rect, ...bayPosts, ...bayFurniture],
+    solids: [rect, ...bayLifts, ...bayFurniture],
+    props: [],
     tail: rect.v0 - crewSpace.tail,
     nose: Math.min(rect.v1, back - 1.13 - crewSpace.body - 0.06),
     lane,
-    home: (side) => (side > 0 ? { u: lane(1) + 1.5, v: back - 1.85 } : { u: lane(-1), v: centre }),
+    home: (side) =>
+      side > 0 ? { u: lane(1) + 1.5, v: back - 1.85 } : { u: lane(-1), v: centre + 1.9 },
     face: () => ({ u: bay.u, v: bay.v }),
     stage: (side, v) => ({ u: lane(side), v }),
     fresh: (side, v) => ({ u: lane(side) + side * crewSpace.staged, v: v + crewSpace.apart }),
@@ -180,31 +203,119 @@ export function wheelSpot(side: CrewSide, wheel: BayWheel): Spot {
   return { u: wheel.u + side * (wheel.width / 2 + crewSpace.wheel), v: wheel.v }
 }
 
-function clear(plan: BayPlan, from: Spot, to: Spot, margin: number) {
-  for (const solid of plan.solids) if (crosses(grow(solid, margin), from, to)) return false
+export function crewRoom(side: CrewSide | 0, margin: number): Rect {
+  const room = grow(bayInterior, -margin)
+  if (side > 0) room.u0 = Math.max(room.u0, bay.u + crewSpace.body + 0.04)
+  if (side < 0) room.u1 = Math.min(room.u1, bay.u - crewSpace.body - 0.04)
+  return room
+}
+
+function within(room: Rect, spot: Spot) {
+  return spot.u >= room.u0 && spot.u <= room.u1 && spot.v >= room.v0 && spot.v <= room.v1
+}
+
+export function legClear(solids: readonly Rect[], from: Spot, to: Spot, margin: number) {
+  for (const solid of solids) if (crosses(grow(solid, margin), from, to)) return false
   return true
 }
 
-export function routeClear(plan: BayPlan, points: readonly Spot[], margin: number) {
+export function routeClear(solids: readonly Rect[], points: readonly Spot[], margin: number) {
   for (let index = 1; index < points.length; index++)
-    if (!clear(plan, points[index - 1] as Spot, points[index] as Spot, margin)) return false
+    if (!legClear(solids, points[index - 1] as Spot, points[index] as Spot, margin)) return false
   return true
 }
 
-export function crewRoute(side: CrewSide, from: Spot, to: Spot, plan: BayPlan): Spot[] {
-  const margin = crewSpace.body - 0.02
-  if (Math.hypot(to.u - from.u, to.v - from.v) < 0.02) return [to]
-  if (clear(plan, from, to, margin)) return [to]
-  const lane = plan.lane(side)
-  const points: Spot[] = []
-  const push = (spot: Spot) => {
-    const last = points[points.length - 1] ?? from
-    if (Math.hypot(spot.u - last.u, spot.v - last.v) > 0.02) points.push(spot)
+export function freeSpot(spot: Spot, solids: readonly Rect[], room: Rect, margin: number): Spot {
+  const free = {
+    u: Math.min(room.u1, Math.max(room.u0, spot.u)),
+    v: Math.min(room.v1, Math.max(room.v0, spot.v)),
   }
-  push({ u: lane, v: from.v })
-  push({ u: lane, v: to.v })
-  push(to)
-  return points
+  const blocked = (spot: Spot) => {
+    if (!within(room, spot)) return true
+    for (const solid of solids) if (inside(grow(solid, margin + 0.004), spot)) return true
+    return false
+  }
+  if (!blocked(free)) return free
+  let best: Spot | null = null
+  let nearest = Number.POSITIVE_INFINITY
+  for (const solid of solids) {
+    const wide = grow(solid, margin + 0.012)
+    const edges = [
+      { u: wide.u0, v: free.v },
+      { u: wide.u1, v: free.v },
+      { u: free.u, v: wide.v0 },
+      { u: free.u, v: wide.v1 },
+      { u: wide.u0, v: wide.v0 },
+      { u: wide.u0, v: wide.v1 },
+      { u: wide.u1, v: wide.v0 },
+      { u: wide.u1, v: wide.v1 },
+    ]
+    for (const edge of edges) {
+      const far = Math.hypot(edge.u - free.u, edge.v - free.v)
+      if (far >= nearest || blocked(edge)) continue
+      nearest = far
+      best = edge
+    }
+  }
+  return best ?? free
+}
+
+export function crewRoute(
+  from: Spot,
+  to: Spot,
+  solids: readonly Rect[],
+  room: Rect,
+  margin: number,
+): Spot[] | null {
+  if (Math.hypot(to.u - from.u, to.v - from.v) < 0.02) return [to]
+  const tight = margin - 0.004
+  const open = (spot: Spot) => {
+    if (!within(grow(room, 0.01), spot)) return false
+    for (const solid of solids) if (inside(grow(solid, tight), spot)) return false
+    return true
+  }
+  if (legClear(solids, from, to, tight)) return [to]
+  const nodes: Spot[] = [from, to]
+  for (const solid of solids) {
+    const wide = grow(solid, margin + 0.012)
+    for (const corner of [
+      { u: wide.u0, v: wide.v0 },
+      { u: wide.u0, v: wide.v1 },
+      { u: wide.u1, v: wide.v0 },
+      { u: wide.u1, v: wide.v1 },
+    ])
+      if (open(corner)) nodes.push(corner)
+  }
+  const count = nodes.length
+  const cost = new Array<number>(count).fill(Number.POSITIVE_INFINITY)
+  const before = new Array<number>(count).fill(-1)
+  const done = new Array<boolean>(count).fill(false)
+  cost[0] = 0
+  for (let pass = 0; pass < count; pass++) {
+    let best = -1
+    for (let index = 0; index < count; index++)
+      if (!done[index] && (best < 0 || (cost[index] as number) < (cost[best] as number)))
+        best = index
+    if (best < 0 || cost[best] === Number.POSITIVE_INFINITY) break
+    if (best === 1) break
+    done[best] = true
+    const here = nodes[best] as Spot
+    for (let index = 1; index < count; index++) {
+      if (done[index]) continue
+      const there = nodes[index] as Spot
+      const length = Math.hypot(there.u - here.u, there.v - here.v)
+      const total = (cost[best] as number) + length
+      if (total >= (cost[index] as number)) continue
+      if (!legClear(solids, here, there, tight)) continue
+      cost[index] = total
+      before[index] = best
+    }
+  }
+  if (before[1] === -1) return null
+  const route: Spot[] = []
+  for (let index = 1; index > 0; index = before[index] as number)
+    route.unshift(nodes[index] as Spot)
+  return route
 }
 
 export function routeLength(from: Spot, points: readonly Spot[]) {
@@ -217,9 +328,25 @@ export function routeLength(from: Spot, points: readonly Spot[]) {
   return total
 }
 
-export function liftSwing(car: BayCar) {
-  const inward = liftGeometry.pivot - Math.max(0.35, car.halfWidth - liftGeometry.inset)
-  return Math.asin(Math.min(0.96, Math.max(0.15, inward / liftGeometry.arm)))
+export interface LiftReach {
+  angle: number
+  length: number
+  across: number
+  along: number
+}
+
+export function liftReach(car: BayCar): LiftReach {
+  const across = Math.max(0.35, car.halfWidth - liftGeometry.inset)
+  const inward = Math.max(0.12, liftGeometry.pivot - across)
+  const most = Math.sqrt(Math.max(0.01, liftGeometry.longest ** 2 - inward ** 2))
+  const least = Math.sqrt(Math.max(0.01, (liftGeometry.tucked + 0.06) ** 2 - inward ** 2))
+  const along = Math.min(most, Math.max(least, car.wheelbase * 0.3))
+  return {
+    angle: Math.atan2(inward, along),
+    length: Math.hypot(inward, along),
+    across: liftGeometry.pivot - inward,
+    along,
+  }
 }
 
 export interface LiftPose {
@@ -228,13 +355,19 @@ export interface LiftPose {
   total: number
 }
 
+export function liftRise(car: BayCar, wanted: number) {
+  return Math.max(0.3, Math.min(wanted, liftGeometry.beam - 0.25 - car.height))
+}
+
 export function liftPose(
   travel: number,
   car: BayCar,
+  rise: number = liftGeometry.rise,
   target: LiftPose = { arm: 0, car: 0, total: 0 },
 ) {
-  const touch = Math.max(0, car.clearance - liftGeometry.rest - liftGeometry.pad)
-  const total = touch + liftGeometry.rise
+  const sill = car.sill ?? car.clearance
+  const touch = Math.max(0, sill - liftGeometry.rest - liftGeometry.pad)
+  const total = touch + rise
   const raised = Math.min(1, Math.max(0, travel)) * total
   target.arm = liftGeometry.rest + raised
   target.car = Math.max(0, raised - touch)

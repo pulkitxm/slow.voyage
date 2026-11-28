@@ -14,6 +14,8 @@ export const crewLayout = {
   gain: 3.4,
   slow: 3,
   turn: 5.2,
+  swivel: 3.3,
+  shuffle: 0.55,
   blend: 0.22,
   reach: 0.56,
   drop: 0.46,
@@ -237,6 +239,7 @@ export class CrewMember {
   private working = false
   private looking = false
   private glance = 0
+  private turning = 0
   constructor(index: number) {
     this.root.visible = false
     this.clock = index * 1.7
@@ -363,6 +366,7 @@ export class CrewMember {
   }
   update(dt: number) {
     this.clock += dt
+    this.turning = 0
     const root = this.root
     if (this.cursor < this.path.length) {
       const tx = this.path[this.cursor] as number
@@ -398,17 +402,23 @@ export class CrewMember {
     }
     root.rotation.y = this.heading
     if (!this.mixer) return
-    const moving = this.speed > 0.14
+    const stepping = this.turning > 0.5 && this.bent < 0.1
+    const moving = this.speed > 0.14 || stepping
     this.play(moving ? 'Walk' : 'Idle')
     const walking = this.actions.get('Walk')
-    if (walking) walking.timeScale = moving ? this.speed / this.stride : 1
+    if (walking)
+      walking.timeScale = moving
+        ? Math.max(this.speed, stepping ? crewLayout.shuffle : 0) / this.stride
+        : 1
     this.mixer.update(dt)
     this.pose(dt, moving)
   }
   private turnTo(angle: number, dt: number) {
     const difference = wrap(angle - this.heading)
-    const most = (1.1 + Math.abs(difference) * crewLayout.turn) * dt
-    this.heading += Math.sign(difference) * Math.min(Math.abs(difference), most)
+    const rate = Math.min(crewLayout.swivel, 1.1 + Math.abs(difference) * crewLayout.turn)
+    const step = Math.min(Math.abs(difference), rate * dt)
+    this.heading += Math.sign(difference) * step
+    if (dt > 0) this.turning = Math.max(this.turning, step / dt)
   }
   private bend(name: string, x: number, y = 0, z = 0) {
     const bone = this.bones.get(name)
