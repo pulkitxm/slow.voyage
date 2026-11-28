@@ -60,8 +60,8 @@ export const liftGeometry = {
   beam: 3.66,
   inset: 0.2,
   rise: 0.62,
-  high: 1.5,
-  headroom: 1.62,
+  high: 1.72,
+  headroom: 1.8,
   droop: 0.07,
 } as const
 
@@ -191,7 +191,7 @@ export function bayPlan(car: BayCar): BayPlan {
     nose: Math.min(rect.v1, back - 1.13 - crewSpace.body - 0.06),
     lane,
     home: (side) =>
-      side > 0 ? { u: lane(1) + 1.5, v: back - 1.85 } : { u: lane(-1), v: centre + 1.9 },
+      side > 0 ? { u: lane(1) + 3.6, v: back - 2.5 } : { u: lane(-1), v: centre + 1.9 },
     face: () => ({ u: bay.u, v: bay.v }),
     stage: (side, v) => ({ u: lane(side), v }),
     fresh: (side, v) => ({ u: lane(side) + side * crewSpace.staged, v: v + crewSpace.apart }),
@@ -375,7 +375,18 @@ export function liftPose(
   return target
 }
 
-export const cameraRoom = { margin: 0.55, floor: 0.45, ceiling: 0.7, near: bay.u + 4.7 } as const
+export const cameraRoom = {
+  margin: 0.55,
+  floor: 0.4,
+  ceiling: 0.7,
+  near: bay.u + 1.4,
+  fov: 50,
+  clear: 0.45,
+  ease: 1.5,
+  jamb: 0.85,
+  lens: 0.4,
+  post: 0.6,
+} as const
 
 export interface Eye {
   u: number
@@ -386,6 +397,7 @@ export interface Eye {
 export interface Framing {
   eye: Eye
   look: Eye
+  fov: number
 }
 
 export function cameraInside(u: number, v: number, y: number, target: Eye = { u: 0, v: 0, y: 0 }) {
@@ -398,7 +410,40 @@ export function cameraInside(u: number, v: number, y: number, target: Eye = { u:
   return target
 }
 
-export type Shot = 'ready' | 'arrive' | 'wheels' | 'paint' | 'wash' | 'exhaust' | 'lift'
+export type Shot =
+  | 'arrive'
+  | 'ready'
+  | 'leave'
+  | 'rear'
+  | 'front'
+  | 'hub'
+  | 'carry'
+  | 'lift'
+  | 'under'
+  | 'tips'
+
+export const shotFov: Record<Shot, number> = {
+  arrive: 54,
+  ready: 46,
+  leave: 50,
+  rear: 46,
+  front: 46,
+  hub: 40,
+  carry: 48,
+  lift: 44,
+  under: 46,
+  tips: 44,
+}
+
+export interface ShotScene {
+  car: BayCar
+  focus: Spot
+  height: number
+  lift: number
+  drift: number
+  direction: 1 | -1
+  pose: DrivePose
+}
 
 function aim(target: Eye, u: number, v: number, y: number) {
   target.u = u
@@ -406,42 +451,77 @@ function aim(target: Eye, u: number, v: number, y: number) {
   target.y = y
 }
 
-export function insideShot(
+export function shotFrame(
   shot: Shot,
-  car: BayCar,
-  focus: Spot,
-  raised: number,
-  drift = 0,
-  target: Framing = { eye: { u: 0, v: 0, y: 0 }, look: { u: 0, v: 0, y: 0 } },
+  scene: ShotScene,
+  target: Framing = { eye: { u: 0, v: 0, y: 0 }, look: { u: 0, v: 0, y: 0 }, fov: cameraRoom.fov },
 ) {
-  const tail = bayCentre(car) - car.rear
+  const { car, focus, lift, drift, pose } = scene
+  target.fov = shotFov[shot]
+  const centre = bayCentre(car)
+  const tail = centre - car.rear
   const { eye, look } = target
   if (shot === 'arrive') {
-    cameraInside(bay.u + 7.6, back - 1, 1.55, eye)
-    aim(look, focus.u, focus.v, 0.7)
-  } else if (shot === 'wheels') {
-    cameraInside(focus.u + 5.1, focus.v + (focus.v > bay.v ? 1.7 : -1.7), 1.3 + raised * 0.6, eye)
-    aim(look, focus.u, focus.v, 0.45 + raised)
+    const cos = Math.cos(pose.heading)
+    const sin = Math.sin(pose.heading)
+    aim(eye, pose.u - cos * 6.4 + sin * 1.5, pose.v - sin * 6.4 - cos * 1.5, 1.85)
+    aim(look, pose.u + cos * 0.8, pose.v + sin * 0.8, 0.75)
+  } else if (shot === 'ready') {
+    aim(eye, bay.u + 2.2 + drift * 0.3, front - 1.5 - Math.max(0, car.rear - 2.3), 1.5)
+    aim(look, bay.u - 0.1, centre - 0.4, 0.72 + lift * 0.6)
+  } else if (shot === 'leave') {
+    aim(eye, bay.u + scene.direction * 3.6, front - 5.6, 1.7)
+    aim(look, pose.u, pose.v, 0.7)
+  } else if (shot === 'rear') {
+    cameraInside(bay.u + 3.3, front + 1.5, 1.45 + lift * 0.3, eye)
+    aim(look, focus.u, focus.v, scene.height)
+  } else if (shot === 'front') {
+    cameraInside(bay.u + 3.3, back - 1.65, 1.5 + lift * 0.3, eye)
+    aim(look, focus.u, focus.v, scene.height)
+  } else if (shot === 'hub') {
+    cameraInside(
+      focus.u + 2.25,
+      focus.v + (focus.v > centre ? -0.25 : 0.25),
+      scene.height + 0.12,
+      eye,
+    )
+    aim(look, focus.u, focus.v, scene.height)
+  } else if (shot === 'carry') {
+    cameraInside(bay.u + 4.4, centre + (focus.v >= centre - 0.2 ? -1 : 1), 1.6, eye)
+    aim(look, focus.u, focus.v, scene.height)
   } else if (shot === 'lift') {
-    cameraInside(bay.u + 5.6, bay.v - 2.6, 1.3, eye)
-    aim(look, bay.u, bay.v + 0.1, 0.62 + raised * 0.8)
-  } else if (shot === 'paint' || shot === 'wash') {
-    cameraInside(bay.u + 5 + drift * 0.3, focus.v - 2.5, shot === 'paint' ? 1.75 : 1.9, eye)
-    aim(look, bay.u + 0.7, focus.v - 0.2, 0.8)
-  } else if (shot === 'exhaust') {
-    cameraInside(bay.u + 4.2, tail - 2.2, 1 + raised, eye)
-    aim(look, bay.u, tail + 0.3, 0.45 + raised)
+    cameraInside(bay.u + 4.6, front + 1, 0.75 + lift * 0.45, eye)
+    aim(look, bay.u + 0.6, centre - 0.7, 0.3 + lift * 0.9)
+  } else if (shot === 'under') {
+    cameraInside(bay.u + 2.9, front + 0.8, 1.15, eye)
+    aim(look, focus.u, focus.v, scene.height)
   } else {
-    cameraInside(bay.u + 5.5 + drift * 0.6, front + 0.85 + drift * 0.5, 1.8, eye)
-    aim(look, bay.u - 0.2, bay.v - 0.55, 0.6)
+    aim(eye, bay.u + 1.7, tail - 2.6, 0.62)
+    aim(look, bay.u, tail, 0.42)
   }
   return target
 }
 
-export function outsideShot(from: Spot, target: Eye = { u: 0, v: 0, y: 0 }) {
-  const flank = from.u <= bay.u ? 1 : -1
-  aim(target, bay.u + flank * 7.2, front - 5.6, 1.9)
-  return target
+export function sightClear(eye: Spot, look: Spot, solids: readonly Rect[], margin: number) {
+  return legClear(solids, eye, look, margin)
+}
+
+export function doorway(from: Spot, to: Spot): Spot | null {
+  if (!legClear(bayLifts, from, to, cameraRoom.post)) {
+    const side = Math.sign((from.u + to.u) / 2 - bay.u) || 1
+    return { u: bay.u + side * (bayRoom.post + cameraRoom.post + 0.75), v: bay.v }
+  }
+  const line = front - 0.05
+  if (from.v < line === to.v < line) return null
+  const t = (line - from.v) / (to.v - from.v)
+  const u = from.u + (to.u - from.u) * t
+  const reach = (garageLayout.door.to - garageLayout.door.from) / 2 - cameraRoom.jamb
+  if (Math.abs(u - bay.u) <= reach) return null
+  return { u: bay.u + Math.sign(u - bay.u) * reach, v: front + cameraRoom.margin }
+}
+
+export function outsideShot(shot: Shot) {
+  return shot === 'arrive' || shot === 'ready' || shot === 'leave'
 }
 
 export interface DrivePose {
@@ -452,6 +532,7 @@ export interface DrivePose {
 
 export interface DriveLeg {
   reverse: boolean
+  rolling?: boolean
   length: number
   u: number[]
   v: number[]
@@ -573,28 +654,79 @@ export function drivePath(start: DrivePose, speed = 0, stop: number = bay.v): Dr
   return legs
 }
 
-export function leavePath(entry: readonly DriveLeg[], start: DrivePose): DriveLeg[] {
-  const last = entry[entry.length - 1]
-  if (!last) return []
-  const count = last.u.length
-  const out: DriveLeg = { reverse: true, length: last.length, u: [], v: [], along: [], bend: [] }
-  for (let index = count - 1; index >= 0; index--) {
-    out.u.push(last.u[index] as number)
-    out.v.push(last.v[index] as number)
-    out.along.push(last.length - (last.along[index] as number))
-    out.bend.push(-(last.bend[index] as number))
+export const exitLayout = {
+  lane: 1.5,
+  radius: 5.5,
+  swing: (70 * Math.PI) / 180,
+  runout: 14,
+  pause: 0.7,
+  step: 0.25,
+} as const
+
+function traced(points: Spot[], reverse: boolean, rolling = false): DriveLeg {
+  const leg: DriveLeg = { reverse, rolling, length: 0, u: [], v: [], along: [], bend: [] }
+  for (const [index, point] of points.entries()) {
+    const before = points[index - 1]
+    if (before) leg.length += Math.hypot(point.u - before.u, point.v - before.v)
+    leg.u.push(point.u)
+    leg.v.push(point.v)
+    leg.along.push(leg.length)
+    const after = points[index + 1]
+    let bend = 0
+    if (before && after) {
+      const au = point.u - before.u
+      const av = point.v - before.v
+      const bu = after.u - point.u
+      const bv = after.v - point.v
+      const span = Math.hypot(au, av) * Math.hypot(bu, bv) * Math.hypot(au + bu, av + bv)
+      if (span > 1e-9) bend = (2 * (au * bv - av * bu)) / span
+    }
+    leg.bend.push(bend)
   }
-  const legs = [out]
-  const staged = { u: last.u[0] as number, v: last.v[0] as number }
-  const gap = Math.hypot(staged.u - start.u, staged.v - start.v)
-  if (gap > 0.05) {
-    const forward =
-      (start.u - staged.u) * Math.cos(start.heading) +
-        (start.v - staged.v) * Math.sin(start.heading) >=
-      0
-    legs.push(straight(staged, { u: start.u, v: start.v }, !forward))
+  return leg
+}
+
+export function exitLane(side: 1 | -1, direction: 1 | -1) {
+  return side * direction * exitLayout.lane
+}
+
+export function leavePath(car: BayCar, direction: 1 | -1, lane: number): DriveLeg[] {
+  const { radius, swing, runout, step } = exitLayout
+  const centre = bayCentre(car)
+  const sin = Math.sin(swing)
+  const cos = Math.cos(swing)
+  const turn = Math.min(
+    lane + radius * sin - radius * (1 - sin),
+    front - 0.4 - car.front,
+    centre - 0.6,
+  )
+  const back: Spot[] = []
+  for (let v = centre; v > turn + 1e-6; v -= step) back.push({ u: bay.u, v })
+  const pivot = { u: bay.u - direction * radius, v: turn }
+  const arcs = Math.max(8, Math.ceil((radius * swing) / step))
+  for (let index = 0; index <= arcs; index++) {
+    const angle = (swing * index) / arcs
+    back.push({
+      u: pivot.u + direction * radius * Math.cos(angle),
+      v: pivot.v - radius * Math.sin(angle),
+    })
   }
-  return legs
+  const stopped = back[back.length - 1] as Spot
+  const reach = (lane - stopped.v) / (1 - sin)
+  const hub = { u: stopped.u + direction * reach * cos, v: stopped.v - reach * sin }
+  const ahead: Spot[] = []
+  const sweeps = Math.max(6, Math.ceil((reach * (Math.PI / 2 - swing)) / step))
+  for (let index = 0; index <= sweeps; index++) {
+    const angle = swing + ((Math.PI / 2 - swing) * index) / sweeps
+    ahead.push({
+      u: hub.u - direction * reach * Math.cos(angle),
+      v: hub.v + reach * Math.sin(angle),
+    })
+  }
+  const joined = ahead[ahead.length - 1] as Spot
+  for (let along = step; along <= runout + 1e-6; along += step)
+    ahead.push({ u: joined.u + direction * along, v: lane })
+  return [traced(back, true), traced(ahead, false, true)]
 }
 
 export function sampleLeg(leg: DriveLeg, distance: number, target: DriveSample): DriveSample {
@@ -626,7 +758,8 @@ export function sampleLeg(leg: DriveLeg, distance: number, target: DriveSample):
 export const drivePace = {
   cruise: 5.2,
   door: 2.3,
-  reverse: 3.4,
+  reverse: 2.6,
+  away: 6.5,
   gain: 2.2,
   brake: 3.4,
   grip: 2.6,
@@ -644,11 +777,18 @@ export function driveSpeed(
 ) {
   const left = Math.max(0, leg.length - distance)
   const near = sample.v > front - 3.5
-  let limit: number = leg.reverse ? drivePace.reverse : near ? drivePace.door : drivePace.cruise
+  let limit: number = leg.reverse
+    ? drivePace.reverse
+    : near
+      ? drivePace.door
+      : leg.rolling
+        ? drivePace.away
+        : drivePace.cruise
   sampleLeg(leg, distance + speed * 0.8 + 0.4, upcoming)
   const bend = Math.max(Math.abs(sample.bend), Math.abs(upcoming.bend))
   if (bend > 1e-3) limit = Math.min(limit, Math.sqrt(drivePace.grip / bend))
-  limit = Math.min(limit, Math.sqrt(2 * drivePace.brake * 0.55 * left) + drivePace.creep * 0.3)
+  if (!leg.rolling)
+    limit = Math.min(limit, Math.sqrt(2 * drivePace.brake * 0.55 * left) + drivePace.creep * 0.3)
   limit = Math.max(limit, Math.min(drivePace.creep, left * 4 + 0.02))
   if (speed > limit) return Math.max(limit, speed - drivePace.brake * 1.6 * dt)
   return Math.min(limit, speed + drivePace.gain * dt)

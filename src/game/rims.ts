@@ -213,7 +213,12 @@ export function rimParts(style: FittedStyle): RimParts {
       [0.88, -0.95],
       [0.95, -1.0],
       [0.95, -1.04],
-      [0.0, -1.04],
+      [0.87, -1.04],
+      [0.85, -0.6],
+      [0.36, -0.5],
+      [0.36, -0.44],
+      [0.12, -0.44],
+      [0.12, -0.5],
     ],
     32,
   )
@@ -242,9 +247,10 @@ export function rimMaterial(finish: RimFinish) {
 }
 
 export const rimShade = new THREE.MeshStandardMaterial({
-  color: '#1b1d1f',
-  roughness: 0.7,
-  metalness: 0.3,
+  color: '#3d4145',
+  roughness: 0.55,
+  metalness: 0.6,
+  side: THREE.DoubleSide,
 })
 
 export interface TyreFit {

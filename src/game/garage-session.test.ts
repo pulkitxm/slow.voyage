@@ -4,16 +4,18 @@ import {
   type BayCar,
   bayInterior,
   bayPlan,
-  cameraRoom,
   crewSpace,
   distanceToRect,
+  exitLane,
   liftGeometry,
+  liftRise,
 } from './garage-plan'
 import { buildBayRig, stepDoor } from './garage-rig'
 import { type GarageHooks, type GarageJob, GarageSession, type Pose } from './garage-session'
 import { type Garage, garageLayout } from './garages'
+import { type CoverKind, coverKinds } from './grime'
 
-const { bay } = garageLayout
+const { bay, front } = garageLayout
 
 const cars: Record<string, BayCar> = {
   coupe: {
@@ -47,7 +49,19 @@ function bench(side: 1 | -1, car: BayCar) {
   group.add(rig.group)
   group.updateMatrixWorld(true)
   const log: string[] = []
-  const state = { foam: 0, foamSweep: 0, rinse: 0, paint: 0, sheen: 0, grime: 0.8, hiss: 0 }
+  const state = {
+    fills: { paint: 0, foam: 0, rinse: 0, dry: 0 } as Record<CoverKind, number>,
+    stamps: { paint: 0, foam: 0, rinse: 0, dry: 0 } as Record<CoverKind, number>,
+    tops: 0,
+    tint: '',
+    sheen: 0,
+    grime: 0.8,
+    hiss: 0,
+    reach: 0,
+  }
+  const clean = () => {
+    for (const kind of coverKinds) state.fills[kind] = state.stamps[kind] = 0
+  }
   const garage: Garage = { id: 1, s: 120, side, x: 40, floor: 3, pad: 3.04, yaw: 0 }
   const session: { current: GarageSession | null } = { current: null }
   const rests = [
@@ -57,23 +71,39 @@ function bench(side: 1 | -1, car: BayCar) {
     [0.8, -car.wheelbase / 2],
   ] as const
   const hooks: GarageHooks = {
-    wash: (foam, foamSweep, rinse) => Object.assign(state, { foam, foamSweep, rinse }),
+    cover: (kind, point, _radius, top) => {
+      state.stamps[kind]++
+      if (top) state.tops++
+      const live = session.current
+      if (!live) return
+      const from = live.crew
+        .map((member) => group.localToWorld(member.root.position.clone()))
+        .reduce((best, at) => Math.min(best, Math.hypot(at.x - point.x, at.z - point.z)), 99)
+      state.reach = Math.max(state.reach, from)
+    },
+    coverFill: (kind, level) => {
+      log.push(`fill ${kind} ${level} after ${state.stamps[kind]}`)
+      state.fills[kind] = level
+      if (!level) state.stamps[kind] = 0
+    },
+    paintTint: (color) => {
+      state.tint = color
+    },
+    slide: () => {},
     washed: () => {
-      Object.assign(state, { foam: 0, foamSweep: 0, rinse: 0, grime: 0 })
+      clean()
+      state.grime = 0
       log.push('washed')
     },
-    paintSweep: (_color, sweep) => {
-      state.paint = sweep
-    },
     painted: (color) => {
-      state.paint = 0
+      state.fills.paint = state.stamps.paint = 0
       log.push(`painted ${color}`)
     },
     sheen: (level) => {
       state.sheen = level
     },
     cleared: () => {
-      Object.assign(state, { foam: 0, foamSweep: 0, rinse: 0, paint: 0 })
+      clean()
       log.push('cleared')
     },
     wheelSwap: (index, style) => log.push(`swap ${index} ${style}`),
@@ -96,6 +126,15 @@ function bench(side: 1 | -1, car: BayCar) {
       return target.add(new THREE.Vector3(live.pose.x, live.pose.y, live.pose.z))
     },
     wheelSize: () => ({ radius: 0.33, width: 0.25 }),
+    tailpipes: (targets) => {
+      const live = session.current
+      targets[0] = (targets[0] ?? new THREE.Vector3()).set(
+        live?.pose.x ?? 0,
+        (live?.pose.y ?? 0) + 0.3,
+        live?.pose.z ?? 0,
+      )
+      return 1
+    },
     car: () => car,
     ground: () => 2.6,
     slope: () => 0,
@@ -136,32 +175,46 @@ function watch(rigged: Bench, car: BayCar, side: 1 | -1) {
   const [one, two] = spots
   if (one && two)
     expect(Math.hypot(one.u - two.u, one.v - two.v)).toBeGreaterThan(2 * crewSpace.body)
+  const eye = group.worldToLocal(session.camera.clone())
+  const lens = { u: -eye.z, v: side * eye.x }
+  expect(eye.y).toBeGreaterThan(0.3)
+  expect(eye.y).toBeLessThan(4.6)
   if (session.inside) {
-    const eye = group.worldToLocal(session.camera.clone())
-    const u = -eye.z
-    const v = side * eye.x
-    expect(u).toBeGreaterThanOrEqual(cameraRoom.near - 0.01)
-    expect(u).toBeLessThanOrEqual(bayInterior.u1 - cameraRoom.margin + 0.01)
-    expect(v).toBeGreaterThanOrEqual(bayInterior.v0 + cameraRoom.margin - 0.01)
-    expect(v).toBeLessThanOrEqual(bayInterior.v1 - cameraRoom.margin + 0.01)
-    expect(eye.y).toBeGreaterThan(0.4)
-    expect(eye.y).toBeLessThan(4.6)
+    const indoors = lens.v > front - 0.4
+    if (indoors) {
+      expect(lens.u).toBeGreaterThan(bayInterior.u0 + 0.3)
+      expect(lens.u).toBeLessThan(bayInterior.u1 - 0.3)
+      expect(lens.v).toBeLessThan(bayInterior.v1 - 0.3)
+      if (lens.v < front + 0.3) expect(Math.abs(lens.u - bay.u)).toBeLessThan(2.7)
+    }
+    for (const solid of plan.solids)
+      if (distanceToRect(solid, lens) < 0.45)
+        throw new Error(
+          `The camera is inside something at ${lens.u}, ${lens.v} during ${session.status().step}`,
+        )
+    for (const [index, spot] of spots.entries())
+      if (Math.hypot(spot.u - lens.u, spot.v - lens.v) < 0.6)
+        throw new Error(
+          `Mechanic ${index} at ${spot.u}, ${spot.v} walked into the lens at ${lens.u}, ${lens.v} on the ${session.shot} shot during ${session.status().step}`,
+        )
   }
 }
 
 function run(rigged: Bench, car: BayCar, side: 1 | -1, until: () => boolean, limit = 150) {
   let time = 0
   let settled: Pose | null = null
+  let speed = 0
   while (!until()) {
     stepDoor(rigged.rig, 1 / 30)
-    rigged.session.update(1 / 30, (pose) => {
+    rigged.session.update(1 / 30, (pose, pace) => {
       settled = pose
+      speed = pace
     })
     if (rigged.session.active) watch(rigged, car, side)
     time += 1 / 30
     if (time > limit) throw new Error(`Still ${rigged.session.phase} after ${limit} seconds`)
   }
-  return { time, settled: settled as Pose | null }
+  return { time, settled: settled as Pose | null, speed }
 }
 
 function rested(rigged: Bench, car: BayCar) {
@@ -182,6 +235,12 @@ function rested(rigged: Bench, car: BayCar) {
   expect(session.water.active).toBe(false)
   expect(session.props.trays.every((tray) => !tray.visible)).toBe(true)
   expect(session.props.hubs.every((hub) => !hub.visible)).toBe(true)
+  expect(session.props.parts.every((part) => !part.visible)).toBe(true)
+  expect(session.props.hoses.every((hose) => !hose.mesh.visible)).toBe(true)
+  expect(session.stands.every((stand) => !stand.visible)).toBe(true)
+  expect(session.under).toBe(false)
+  expect(session.plan.props.length).toBe(0)
+  expect(session.splash.active).toBe(false)
   expect(rigged.state.hiss).toBe(0)
   expect(car.lifts).toBe(true)
 }
@@ -238,7 +297,8 @@ describe('garage session', () => {
             return session.phase !== 'working'
           })
           expect(took.time).toBeGreaterThan(6)
-          expect(took.time).toBeLessThan(70)
+          expect(took.time).toBeLessThan(95)
+          expect(session.status().done.length).toBeGreaterThan(4)
           expect(log).toContain(outcome[job.kind])
           rested(rigged, car)
           if (job.kind === 'wheels') {
@@ -249,15 +309,37 @@ describe('garage session', () => {
             expect(log.indexOf('fitted mesh bronze')).toBeGreaterThan(log.indexOf('swap 3 mesh'))
           }
           if (job.kind === 'exhaust') {
-            expect(highest).toBeCloseTo(liftGeometry.rise, 4)
+            expect(highest).toBeCloseTo(liftRise(car, liftGeometry.high), 4)
+            expect(highest + car.clearance).toBeGreaterThan(1.6)
             expect(log.filter((entry) => entry.startsWith('blip')).length).toBe(3)
             expect(log.indexOf('exhaust sport')).toBeLessThan(log.indexOf('blip 0.75'))
           }
-          if (job.kind === 'wash') expect(state.grime).toBe(0)
+          if (job.kind === 'wash') {
+            expect(state.grime).toBe(0)
+            const rinsed = log.find((entry) => entry.startsWith('fill rinse 1'))
+            expect(Number(rinsed?.split(' ').pop())).toBeGreaterThan(200)
+            expect(log.indexOf('fill foam 0 after 0')).toBe(0)
+          }
+          if (job.kind === 'paint') {
+            expect(state.tint).toBe('#1f6fd0')
+            const cured = log.filter((entry) => entry.startsWith('fill paint 1'))
+            expect(cured.length).toBe(1)
+            expect(Number(cured[0]?.split(' ').pop())).toBeGreaterThan(400)
+            expect(log.indexOf(cured[0] as string)).toBeGreaterThan(0)
+            expect(state.tops).toBeGreaterThan(50)
+          }
         }
+        expect(state.reach).toBeLessThan(2.4)
         expect(session.leave()).toBe(true)
         const out = run(rigged, car, side, () => !session.active)
-        expect(out.settled).toEqual(pose)
+        const left = out.settled as Pose | null
+        if (!left) throw new Error('The car never left')
+        const road = group.worldToLocal(new THREE.Vector3(left.x, left.y, left.z))
+        expect(side * road.x).toBeCloseTo(exitLane(side, 1), 2)
+        expect(-road.z - bay.u).toBeGreaterThan(4)
+        expect(Math.cos(left.yaw - pose.yaw)).toBeGreaterThan(0.995)
+        expect(out.speed).toBeGreaterThan(4)
+        expect(out.time).toBeLessThan(30)
         expect(rig.wanted).toBe(0)
         expect(session.crew.every((member) => member.root.parent === null)).toBe(true)
         session.dispose()
@@ -284,7 +366,7 @@ describe('garage session', () => {
         session.update(1 / 30, () => {})
         rested(rigged, car)
         expect(log).toContain(outcome[job.kind])
-        expect(state.foam + state.rinse + state.paint).toBe(0)
+        expect(state.fills.paint + state.fills.foam + state.fills.rinse + state.fills.dry).toBe(0)
         if (job.kind === 'wheels')
           for (let wheel = 0; wheel < 4; wheel++) expect(log).toContain(`swap ${wheel} mesh`)
         const plan = bayPlan(car)
@@ -334,11 +416,18 @@ describe('garage session', () => {
     for (let frame = 0; frame < 10; frame++) session.update(1 / 30, () => {})
     expect(session.skip()).toBe(true)
     let settled: Pose | null = null
-    session.update(1 / 30, (at) => {
+    let pace = 0
+    session.update(1 / 30, (at, speed) => {
       settled = at
+      pace = speed
     })
     expect(session.active).toBe(false)
-    expect(settled as Pose | null).toEqual(pose)
+    const left = settled as Pose | null
+    if (!left) throw new Error('The car never left')
+    const road = rigged.group.worldToLocal(new THREE.Vector3(left.x, left.y, left.z))
+    expect(road.x).toBeCloseTo(exitLane(1, 1), 2)
+    expect(Math.cos(left.yaw - pose.yaw)).toBeGreaterThan(0.995)
+    expect(pace).toBeGreaterThan(4)
     session.dispose()
   })
   it('puts everything back when the garage is torn down in the middle of a job', () => {

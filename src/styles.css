@@ -2247,6 +2247,43 @@ html:has(.drive[data-daylight="night"]) {
 .garage-footer .primary-button {
   gap: 8px;
 }
+.settings-panel.garage-panel.is-busy {
+  bottom: auto;
+  width: 340px;
+  padding-bottom: 16px;
+}
+.garage-panel.is-busy .panel-heading {
+  padding: 18px 20px 14px;
+}
+.garage-panel.is-busy .panel-heading h2 {
+  font-size: 19px;
+}
+.garage-panel.is-busy .garage-progress {
+  margin: 0 20px;
+  height: 3px;
+}
+.garage-panel [hidden] {
+  display: none;
+}
+.garage-hint {
+  margin: 12px 20px 0;
+  font-size: 9px;
+  color: var(--muted);
+}
+.garage-hint kbd {
+  font: inherit;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.garage-done {
+  margin-right: 8px;
+  vertical-align: -2px;
+  color: #6f8a56;
+}
+.garage-panel.is-done .panel-heading h2 {
+  animation: appear 0.3s;
+}
 .drive[data-daylight="night"] .supercar-options > button.selected,
 .drive[data-daylight="night"] .wheel-options > button.selected,
 .drive[data-daylight="night"] .garage-action {
@@ -2270,8 +2307,15 @@ html:has(.drive[data-daylight="night"]) {
     top: auto;
     max-height: 62%;
   }
-  .garage-footer > span {
+  .garage-footer > span,
+  .garage-hint {
     display: none;
+  }
+  .settings-panel.garage-panel.is-busy {
+    width: auto;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
   }
   .garage-footer .primary-button {
     flex: 1;

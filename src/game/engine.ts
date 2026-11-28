@@ -84,6 +84,7 @@ import {
   type AssistanceMode,
   angleDifference,
   clamp,
+  damp,
   defaults,
   type Settings,
   World,
@@ -132,7 +133,15 @@ function contactShadow() {
   mesh.frustumCulled = false
   return mesh
 }
-export const garageFraming = { narrow: 640, side: 190, lift: 0.22 }
+export const garageFraming = {
+  narrow: 640,
+  side: 190,
+  busy: 0,
+  lift: 0.22,
+  low: 0.06,
+  handover: 1.3,
+}
+export const garageLight = { fill: 9, spot: 5, height: 4.4, across: 15.4, along: 3.2 }
 export const lightingPace = { step: 0.5, reflection: 6 }
 export const stormFlash = { shortest: 5, longest: 14, strength: 9, decay: 7 }
 
@@ -253,6 +262,12 @@ export class RoadEngine {
   lastPace = 0
   workshop: Workshop
   bayLit = false
+  bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
+  handLook = new THREE.Vector3()
+  handEye = new THREE.Vector3()
+  handTurn = new THREE.Quaternion()
+  departing = 1
+  garageFov = 0
   viewShift = { x: 0, y: 0 }
   sunReach = new THREE.Vector3()
   sunToward = new THREE.Vector3()
@@ -557,7 +572,7 @@ export class RoadEngine {
     )
       this.workshop.dressed(this.car)
     tintPaint(this.car.body.color, this.settings.color)
-    this.scene.add(this.car.group, this.contact)
+    this.scene.add(this.car.group, this.contact, this.bayFill)
     this.canvas.dataset.vehicleShown = this.settings.vehicle
     this.canvas.dataset.bodyShown = bodyFor(this.settings)?.id ?? ''
     if (!budget.software) {
@@ -729,7 +744,8 @@ export class RoadEngine {
   }
   enterGarage() {
     if (!this.started || this.paused || this.photo) return false
-    const entered = this.workshop.enter()
+    this.camera.getWorldDirection(this.handLook).multiplyScalar(12).add(this.camera.position)
+    const entered = this.workshop.enter(this.camera.position, this.handLook)
     if (entered) {
       this.blur()
       this.emitState()
@@ -751,32 +767,48 @@ export class RoadEngine {
     this.emitState()
     return skipped
   }
-  frameAround(garaged: boolean) {
+  frameAround(garaged: boolean, dt = 0) {
     const width = window.innerWidth
     const height = window.innerHeight
     const wide = width > garageFraming.narrow
-    const shift = garaged ? (wide ? garageFraming.side : 0) : 0
-    const lift = garaged && !wide ? height * garageFraming.lift : 0
-    if (shift === this.viewShift.x && lift === this.viewShift.y) return
-    this.viewShift.x = shift
-    this.viewShift.y = lift
-    if (shift || lift) this.camera.setViewOffset(width, height, shift, lift, width, height)
+    const open = garaged && this.workshop.session.phase === 'ready'
+    const aside = garaged ? (wide ? (open ? garageFraming.side : garageFraming.busy) : 0) : 0
+    const above = garaged && !wide ? height * (open ? garageFraming.lift : garageFraming.low) : 0
+    const first = this.viewShift.x < 0
+    const shift = first || dt <= 0 ? aside : damp(this.viewShift.x, aside, 3, dt)
+    const lift = first || dt <= 0 ? above : damp(this.viewShift.y, above, 3, dt)
+    const settled = Math.abs(shift - aside) < 0.5 && Math.abs(lift - above) < 0.5
+    const nextX = settled ? aside : shift
+    const nextY = settled ? above : lift
+    if (nextX === this.viewShift.x && nextY === this.viewShift.y) return
+    this.viewShift.x = nextX
+    this.viewShift.y = nextY
+    if (nextX || nextY) this.camera.setViewOffset(width, height, nextX, nextY, width, height)
     else this.camera.clearViewOffset()
   }
-  lightBay(inside: boolean) {
-    if (inside === this.bayLit) {
-      if (inside) this.spill.intensity = 4.5
-      return
-    }
-    this.bayLit = inside
+  lightBay(level: number) {
+    const inside = level > 0.01
+    this.bayFill.intensity = garageLight.fill * level
     if (inside) {
+      const site = this.workshop.session.site
+      if (site) {
+        this.bayFill.position.set(
+          this.workshop.session.garage?.side === -1 ? -garageLight.across : garageLight.across,
+          garageLight.height,
+          garageLight.along,
+        )
+        site.localToWorld(this.bayFill.position)
+      }
       this.spill.position.set(0, 3.4, 0.4)
       this.spill.target.position.set(0, 0, 0)
       this.spill.angle = 1.05
       this.spill.penumbra = 0.8
       this.spill.distance = 9
-      this.spill.intensity = 4.5
-    } else {
+      this.spill.intensity = garageLight.spot * level
+    }
+    if (inside === this.bayLit) return
+    this.bayLit = inside
+    if (!inside) {
       this.spill.angle = 0.4
       this.spill.penumbra = 1
       this.spill.distance = 60
@@ -1412,8 +1444,23 @@ export class RoadEngine {
       p.s,
       clamp(lamps, 0, 1),
       this.car,
-      () => {
-        this.physics.speed = 0
+      (x, z, yaw, speed) => {
+        const physics = this.physics
+        physics.reset(-z)
+        physics.x = x
+        physics.yaw = yaw
+        physics.speed = speed
+        physics.gearbox.gear = 1
+        physics.suspension.reset(physics)
+        this.neutral = false
+        this.held.x = x
+        this.held.s = -z
+        this.held.yaw = yaw
+        this.held.y = physics.y
+        this.handEye.copy(this.camera.position)
+        this.handTurn.copy(this.camera.quaternion)
+        this.departing = 0
+        this.view.center()
         this.view.snap()
       },
     )
@@ -1425,7 +1472,7 @@ export class RoadEngine {
     const beams = (this.headlights[0]?.intensity ?? 0) / 210
     this.spill.intensity = beams * 2.4
     this.tailGlow.intensity = beams * (braking ? 4 : 1.1)
-    this.lightBay(garaged && this.workshop.session.inside)
+    this.lightBay(garaged ? this.workshop.session.light : 0)
     this.contact.visible = !garaged
     const tail = braking ? 0.5 + lamps * 0.5 : lamps * 0.4
     this.lamps.update(
@@ -1464,8 +1511,19 @@ export class RoadEngine {
     if (garaged) {
       this.camera.position.copy(this.workshop.session.camera)
       this.camera.lookAt(this.workshop.session.look)
+      this.garageFov = damp(this.garageFov || this.camera.fov, this.workshop.session.fov, 2.2, dt)
+      this.camera.fov = this.garageFov
+      this.camera.updateProjectionMatrix()
+    } else {
+      this.garageFov = 0
+      if (this.departing < 1) {
+        this.departing = Math.min(1, this.departing + dt / garageFraming.handover)
+        const mix = this.departing * this.departing * (3 - 2 * this.departing)
+        this.camera.position.lerpVectors(this.handEye, this.camera.position, mix)
+        this.camera.quaternion.slerpQuaternions(this.handTurn, this.camera.quaternion, mix)
+      }
     }
-    this.frameAround(garaged)
+    this.frameAround(garaged, dt)
     if (!this.paused && !this.photo) this.lifeClock += dt
     if (this.life) {
       const driver = this.driver

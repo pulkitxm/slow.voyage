@@ -96,13 +96,19 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
         ? 'Back to the road'
         : status.phase === 'working'
           ? `${status.step}...`
-          : 'What can we do for you?'
+          : status.done || 'What can we do for you?'
   return (
-    <aside className="settings-panel garage-panel" aria-label="Roadside garage">
+    <aside
+      className={`settings-panel garage-panel ${busy ? 'is-busy' : ''} ${status.done ? 'is-done' : ''}`}
+      aria-label="Roadside garage"
+    >
       <div className="panel-heading">
         <div>
           <span className="eyebrow">ROADSIDE GARAGE</span>
-          <h2>{heading}</h2>
+          <h2 aria-live="polite">
+            {status.done && !busy && <Check size={18} className="garage-done" />}
+            {heading}
+          </h2>
         </div>
         {busy && (
           <button type="button" className="garage-skip" onClick={onSkip}>
@@ -117,7 +123,12 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
           }}
         />
       </div>
-      <div className="panel-content">
+      {busy && (
+        <p className="garage-hint">
+          <kbd>Space</kbd> or <kbd>Enter</kbd> skips ahead
+        </p>
+      )}
+      <div className="panel-content" hidden={busy}>
         <section className="setting-section">
           <h3>
             <Droplets size={13} /> Wash and rinse
@@ -262,7 +273,7 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
           </button>
         </section>
       </div>
-      <div className="garage-footer">
+      <div className="garage-footer" hidden={busy}>
         <button type="button" className="primary-button" disabled={busy} onClick={onLeave}>
           <LogOut size={16} /> Drive out
         </button>

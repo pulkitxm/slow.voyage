@@ -10,6 +10,7 @@ import { garageLayout, nearestGarage } from './garages'
 import {
   accumulate,
   applyGrime,
+  coverKinds,
   GrimeUniforms,
   grimeGain,
   grimeTint,
@@ -49,7 +50,12 @@ export const tailpipes: Record<SupercarModel, [number, number, number][]> = {
   ],
 }
 
-export const garagePrompt = { ahead: garageLayout.approach, behind: 6, speed: 9 } as const
+export const garagePrompt = {
+  ahead: garageLayout.approach,
+  behind: 6,
+  speed: 9,
+  rearm: 70,
+} as const
 
 export const workshopFinish = { dry: 7, hold: 0.6, clearance: 0.16 } as const
 
@@ -96,6 +102,7 @@ export class Workshop {
   sites: GarageSites
   session: GarageSession
   near = false
+  visited: number | null = null
   onCustomize?: (changes: Partial<Settings>) => void
   private flames = new THREE.Group()
   private flameMaterial: THREE.MeshBasicMaterial
@@ -148,24 +155,26 @@ export class Workshop {
     })
     this.flames.visible = false
     this.session = new GarageSession(scene, this.sites, {
-      wash: (foam, foamSweep, rinse) => {
-        this.grime.foam.value = foam
-        this.grime.foamSweep.value = foamSweep
-        this.grime.rinseSweep.value = rinse
-        if (rinse > 0) this.grime.wet.value = 1
+      cover: (kind, point, radius, top) => {
+        this.spot.copy(point).applyMatrix4(this.grime.frame.value)
+        this.grime.stamp(kind, this.spot.x, this.spot.y, this.spot.z, radius, top)
+        if (kind === 'rinse') this.grime.wet.value = 1
+      },
+      coverFill: (kind, level) => this.grime.cover.fill(kind, level),
+      paintTint: (color) => {
+        tintPaint(this.grime.paintNext.value, color)
+      },
+      slide: (amount) => {
+        this.grime.slide.value = amount
       },
       washed: () => {
         this.setLevel(0)
         this.clearSweeps()
-        this.grime.wet.value = 1
-      },
-      paintSweep: (color, sweep) => {
-        tintPaint(this.grime.paintNext.value, color)
-        this.grime.paintSweep.value = sweep
+        this.grime.wet.value = Math.min(this.grime.wet.value, 0.3)
       },
       painted: (color) => {
         tintPaint(this.grime.paintNext.value, color)
-        this.grime.paintSweep.value = 1
+        this.grime.cover.fill('paint', 1)
         this.paintHold = workshopFinish.hold
         this.onCustomize?.({ color })
       },
@@ -209,6 +218,21 @@ export class Workshop {
         radius: this.rests[index]?.radius ?? this.tyre.radius,
         width: this.tyre.width,
       }),
+      tailpipes: (targets) => {
+        const group = this.car().group
+        let count = 0
+        const place = (x: number, y: number, z: number) => {
+          const target = targets[count] ?? new THREE.Vector3()
+          targets[count++] = target.set(x, y, z).applyMatrix4(group.matrixWorld)
+        }
+        if (this.flames.children.length)
+          for (const flame of this.flames.children)
+            place(flame.position.x, flame.position.y, flame.position.z)
+        else
+          for (const side of [-1, 1])
+            place(side * this.bayCar.halfWidth * 0.55, 0.3, this.bayCar.rear)
+        return count
+      },
       car: () => this.bayCar,
       ground: (x, z) => groundSurface(this.world, x, -z)?.height ?? this.world.height(x, -z),
       slope: () => this.car().group.rotation.x,
@@ -216,10 +240,8 @@ export class Workshop {
     })
   }
   private clearSweeps() {
-    this.grime.rinseSweep.value = 0
-    this.grime.foam.value = 0
-    this.grime.foamSweep.value = 0
-    this.grime.paintSweep.value = 0
+    for (const kind of coverKinds) this.grime.cover.fill(kind, 0)
+    this.grime.slide.value = 0
     this.paintHold = 0
   }
   outfit(model: VehicleModel) {
@@ -339,9 +361,13 @@ export class Workshop {
     if (!found) return null
     if (found.along > garagePrompt.ahead || found.along < -garagePrompt.behind) return null
     if (found.across < -garageLayout.roadEdge || found.across > garageLayout.front - 1) return null
+    if (this.visited === found.garage.id) {
+      if (Math.abs(found.along) < garagePrompt.rearm) return null
+      this.visited = null
+    }
     return found.garage
   }
-  enter() {
+  enter(eye?: THREE.Vector3, look?: THREE.Vector3) {
     const garage = this.canEnter()
     if (!garage) return false
     const physics = this.physics
@@ -355,6 +381,8 @@ export class Workshop {
         yaw: physics.yaw,
       },
       Math.max(0, physics.speed),
+      eye,
+      look,
     )
     if (entered) {
       physics.speed = 0
@@ -399,7 +427,7 @@ export class Workshop {
     this.grime.wet.value = Math.max(0, this.grime.wet.value - dt / workshopFinish.dry)
     if (this.paintHold > 0) {
       this.paintHold -= dt
-      if (this.paintHold <= 0) this.grime.paintSweep.value = 0
+      if (this.paintHold <= 0) this.grime.cover.fill('paint', 0)
     }
     const sound = engineSoundFor(settings)
     const profile = engineProfileFor(settings)
@@ -460,14 +488,23 @@ export class Workshop {
     s: number,
     dark: number,
     car: VehicleModel,
-    settle: (x: number, y: number, z: number, yaw: number) => void,
+    settle: (x: number, z: number, yaw: number, speed: number) => void,
   ) {
     this.sites.update(s, dark, dt)
     const session = this.session
+    if (this.visited !== null && !session.active) {
+      const gone = nearestGarage(this.world, this.physics.x, this.physics.s)
+      if (!gone || gone.garage.id !== this.visited || Math.abs(gone.along) > garagePrompt.rearm)
+        this.visited = null
+    }
     this.near = !session.active && this.canEnter() !== null
     if (!session.active) return false
+    const garage = session.garage
     this.pose(car)
-    session.update(dt, (pose) => settle(pose.x, pose.y, pose.z, pose.yaw))
+    session.update(dt, (pose, speed) => {
+      this.visited = garage?.id ?? null
+      settle(pose.x, pose.z, pose.yaw, speed)
+    })
     if (!session.active) {
       this.restoreWheels(car)
       return false
@@ -527,7 +564,7 @@ export class Workshop {
     return {
       near: this.near,
       garage: this.session.status(),
-      grime: this.grime.level.value * (1 - this.grime.rinseSweep.value),
+      grime: this.grime.level.value * (1 - this.grime.cover.share('rinse')),
     }
   }
   keep() {

@@ -40,6 +40,8 @@ export class GarageSpray {
   private next = 0
   private owed = 0
   private rng: () => number
+  gravity: number = sprayLayout.gravity
+  drag: number = sprayLayout.drag
   constructor(
     private count: number,
     map: THREE.Texture | null,
@@ -66,10 +68,34 @@ export class GarageSpray {
     this.points.renderOrder = 3
     this.points.visible = false
   }
-  style(color: THREE.ColorRepresentation, size: number, opacity: number) {
+  style(
+    color: THREE.ColorRepresentation,
+    size: number,
+    opacity: number,
+    gravity: number = sprayLayout.gravity,
+    drag: number = sprayLayout.drag,
+  ) {
     this.material.color.set(color)
     this.material.size = size
     this.material.opacity = opacity
+    this.gravity = gravity
+    this.drag = drag
+  }
+  cone(
+    from: THREE.Vector3,
+    toward: THREE.Vector3,
+    rate: number,
+    dt: number,
+    spread: number,
+    speed: number,
+  ) {
+    const distance = from.distanceTo(toward)
+    if (distance < 1e-4) return
+    this.emit(from, toward, rate, dt, spread, (distance / speed) * 1.04, speed)
+  }
+  burst(at: THREE.Vector3, away: THREE.Vector3, rate: number, dt: number, speed: number) {
+    direction.copy(away).multiplyScalar(0.35).add(at)
+    this.emit(at, direction, rate, dt, 1.7, 0.34, speed)
   }
   emit(
     from: THREE.Vector3,
@@ -111,7 +137,7 @@ export class GarageSpray {
   update(dt: number, floor: number) {
     if (this.live <= 0) return
     this.live -= dt
-    const { drag, gravity } = sprayLayout
+    const { drag, gravity } = this
     const slow = Math.exp(-drag * dt)
     const { positions, velocities, ages, lives } = this
     for (let index = 0; index < this.count; index++) {

@@ -5,7 +5,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import manUrl from '../assets/models/man.glb?url'
 import { restClip, standing, stridePace } from './cast'
 
-export type CrewTool = 'none' | 'lance' | 'spray' | 'wrench' | 'sponge'
+export type CrewTool = 'none' | 'lance' | 'spray' | 'wrench' | 'sponge' | 'cloth' | 'lamp'
 
 export const crewLayout = {
   height: 1.78,
@@ -32,8 +32,20 @@ export const toolReach: Record<CrewTool, number> = {
   none: 0.08,
   lance: 0.86,
   spray: 0.2,
-  wrench: 0.25,
+  wrench: 0.27,
   sponge: 0.1,
+  cloth: 0.1,
+  lamp: 0.2,
+}
+
+export const toolHosed: Record<CrewTool, boolean> = {
+  none: false,
+  lance: true,
+  spray: true,
+  wrench: true,
+  sponge: false,
+  cloth: false,
+  lamp: false,
 }
 
 interface Template {
@@ -70,15 +82,25 @@ function load() {
 function toolMesh(kind: CrewTool) {
   const group = new THREE.Group()
   if (kind === 'none') return group
-  const dark = new THREE.MeshStandardMaterial({ color: '#2a2d30', roughness: 0.6, metalness: 0.4 })
-  const bright =
-    kind === 'spray'
-      ? new THREE.MeshStandardMaterial({ color: '#c9ccce', roughness: 0.3, metalness: 0.8 })
-      : kind === 'wrench'
-        ? new THREE.MeshStandardMaterial({ color: '#d9a21b', roughness: 0.5, metalness: 0.2 })
-        : kind === 'sponge'
-          ? new THREE.MeshStandardMaterial({ color: '#e7c64a', roughness: 0.95 })
-          : new THREE.MeshStandardMaterial({ color: '#c33a2c', roughness: 0.5, metalness: 0.2 })
+  const dark = new THREE.MeshStandardMaterial({ color: '#23262a', roughness: 0.55, metalness: 0.5 })
+  const steel = new THREE.MeshStandardMaterial({
+    color: '#d3d7da',
+    roughness: 0.25,
+    metalness: 0.9,
+  })
+  const tones: Record<Exclude<CrewTool, 'none'>, string> = {
+    lance: '#c33a2c',
+    spray: '#c9ccce',
+    wrench: '#d9a21b',
+    sponge: '#f0cf3d',
+    cloth: '#e9eef2',
+    lamp: '#f2b21d',
+  }
+  const bright = new THREE.MeshStandardMaterial({
+    color: tones[kind],
+    roughness: kind === 'sponge' || kind === 'cloth' ? 0.95 : 0.45,
+    metalness: kind === 'spray' ? 0.75 : 0.15,
+  })
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.position.set(x, y, z)
@@ -86,31 +108,62 @@ function toolMesh(kind: CrewTool) {
     group.add(mesh)
     return mesh
   }
+  const tube = (radius: number, length: number, material: THREE.Material, y: number, z: number) => {
+    const mesh = add(new THREE.CylinderGeometry(radius, radius, length, 12), material, 0, y, z)
+    mesh.rotation.x = Math.PI / 2
+    return mesh
+  }
   if (kind === 'lance') {
-    add(new THREE.BoxGeometry(0.05, 0.15, 0.07), dark, 0, -0.06, 0)
-    add(new THREE.BoxGeometry(0.055, 0.07, 0.2), bright, 0, 0.02, 0.06)
-    add(new THREE.CylinderGeometry(0.012, 0.012, 0.6, 8), dark, 0, 0.02, 0.46).rotation.x =
-      Math.PI / 2
-    add(new THREE.CylinderGeometry(0.024, 0.016, 0.1, 10), bright, 0, 0.02, 0.8).rotation.x =
-      Math.PI / 2
+    add(new THREE.BoxGeometry(0.04, 0.13, 0.05), dark, 0, -0.065, 0).rotation.x = 0.25
+    add(new THREE.BoxGeometry(0.05, 0.06, 0.2), bright, 0, 0.015, 0.06)
+    tube(0.011, 0.58, steel, 0.02, 0.45)
+    tube(0.02, 0.09, dark, 0.02, 0.3)
+    add(new THREE.CylinderGeometry(0.014, 0.026, 0.07, 12), dark, 0, 0.02, 0.775).rotation.x =
+      -Math.PI / 2
+    group.userData.inlet = new THREE.Vector3(0, -0.14, -0.02)
   }
   if (kind === 'spray') {
-    add(new THREE.BoxGeometry(0.04, 0.13, 0.05), dark, 0, -0.05, 0)
-    add(new THREE.CylinderGeometry(0.024, 0.024, 0.16, 10), bright, 0, 0.02, 0.07).rotation.x =
-      Math.PI / 2
-    add(new THREE.CylinderGeometry(0.05, 0.04, 0.11, 12), bright, 0, 0.12, 0.05)
-    add(new THREE.CylinderGeometry(0.03, 0.02, 0.03, 10), dark, 0, 0.02, 0.165).rotation.x =
-      Math.PI / 2
+    add(new THREE.BoxGeometry(0.032, 0.14, 0.045), bright, 0, -0.07, -0.005).rotation.x = 0.3
+    tube(0.021, 0.13, bright, 0.02, 0.06)
+    tube(0.03, 0.022, steel, 0.02, 0.135)
+    tube(0.034, 0.012, dark, 0.02, 0.152)
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 8), steel, 0, 0.06, 0.05)
+    add(new THREE.CylinderGeometry(0.052, 0.036, 0.1, 16), steel, 0, 0.135, 0.05)
+    add(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 16), dark, 0, 0.192, 0.05)
+    add(new THREE.BoxGeometry(0.012, 0.06, 0.012), dark, 0, -0.03, 0.045).rotation.x = -0.3
+    add(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 8), steel, 0, -0.155, -0.03)
+    group.userData.inlet = new THREE.Vector3(0, -0.17, -0.03)
   }
   if (kind === 'wrench') {
-    add(new THREE.BoxGeometry(0.05, 0.15, 0.06), dark, 0, -0.07, -0.01)
-    add(new THREE.BoxGeometry(0.075, 0.085, 0.17), bright, 0, 0.02, 0.03)
-    add(new THREE.BoxGeometry(0.07, 0.045, 0.09), dark, 0, -0.16, 0)
-    const socket = add(new THREE.CylinderGeometry(0.021, 0.021, 0.12, 6), dark, 0, 0.02, 0.17)
+    add(new THREE.BoxGeometry(0.042, 0.15, 0.05), dark, 0, -0.075, -0.005).rotation.x = 0.18
+    tube(0.04, 0.15, bright, 0.025, 0.02)
+    tube(0.043, 0.03, dark, 0.025, -0.065)
+    tube(0.028, 0.05, steel, 0.025, 0.12)
+    add(new THREE.BoxGeometry(0.012, 0.035, 0.012), steel, 0, -0.025, 0.04)
+    add(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 8), steel, 0, -0.165, -0.02)
+    const socket = add(new THREE.CylinderGeometry(0.019, 0.019, 0.12, 6), dark, 0, 0.025, 0.2)
     socket.geometry.rotateX(Math.PI / 2)
+    const flat = add(new THREE.BoxGeometry(0.008, 0.042, 0.03), steel, 0, 0.025, 0.2)
+    socket.attach(flat)
     group.userData.socket = socket
+    group.userData.inlet = new THREE.Vector3(0, -0.18, -0.02)
   }
-  if (kind === 'sponge') add(new THREE.BoxGeometry(0.13, 0.06, 0.19), bright, 0, 0, 0.06)
+  if (kind === 'sponge') add(new THREE.BoxGeometry(0.14, 0.07, 0.2), bright, 0, 0, 0.06)
+  if (kind === 'cloth') {
+    add(new THREE.BoxGeometry(0.2, 0.025, 0.24), bright, 0, 0, 0.07)
+    add(new THREE.BoxGeometry(0.16, 0.03, 0.1), bright, 0.03, -0.03, -0.02).rotation.z = 0.4
+  }
+  if (kind === 'lamp') {
+    add(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10), dark, 0, 0, -0.02).rotation.x =
+      Math.PI / 2
+    const glow = new THREE.MeshStandardMaterial({
+      color: '#fff4d6',
+      emissive: '#ffe9b0',
+      emissiveIntensity: 3,
+    })
+    add(new THREE.BoxGeometry(0.035, 0.03, 0.22), glow, 0, 0.012, 0.19)
+    add(new THREE.BoxGeometry(0.045, 0.02, 0.24), bright, 0, -0.012, 0.19)
+  }
   return group
 }
 
@@ -240,6 +293,8 @@ export class CrewMember {
   private looking = false
   private glance = 0
   private turning = 0
+  private stowed = false
+  brace = false
   constructor(index: number) {
     this.root.visible = false
     this.clock = index * 1.7
@@ -301,6 +356,7 @@ export class CrewMember {
     this.playing = name
   }
   hold(tool: CrewTool) {
+    this.unstow()
     this.tool = tool
     if (tool !== 'none' && !this.tools.has(tool)) {
       const mesh = toolMesh(tool)
@@ -308,6 +364,31 @@ export class CrewMember {
       this.holder.add(mesh)
     }
     for (const [kind, mesh] of this.tools) mesh.visible = kind === tool
+  }
+  stow(parent: THREE.Object3D, x: number, y: number, z: number, yaw: number) {
+    const mesh = this.tools.get(this.tool)
+    if (!mesh) return
+    parent.add(mesh)
+    mesh.scale.setScalar(1)
+    mesh.position.set(x, y, z)
+    mesh.rotation.set(0, yaw, Math.PI / 2)
+    this.stowed = true
+  }
+  unstow() {
+    if (!this.stowed) return
+    this.stowed = false
+    const mesh = this.tools.get(this.tool)
+    if (!mesh) return
+    this.holder.add(mesh)
+    mesh.position.set(0, 0, 0)
+    mesh.rotation.set(0, 0, 0)
+  }
+  inlet(target: THREE.Vector3) {
+    const mesh = this.tools.get(this.tool)
+    const inlet = mesh?.userData.inlet as THREE.Vector3 | undefined
+    if (!mesh || !inlet || !this.ready || !toolHosed[this.tool]) return null
+    mesh.updateWorldMatrix(true, false)
+    return target.copy(inlet).applyMatrix4(mesh.matrixWorld)
   }
   place(x: number, z: number, face: number) {
     this.root.position.set(x, 0, z)
@@ -338,7 +419,7 @@ export class CrewMember {
     return this.rightHeld && this.leftHeld
   }
   rest() {
-    this.rightHeld = this.leftHeld = this.working = this.looking = false
+    this.rightHeld = this.leftHeld = this.working = this.looking = this.brace = false
     this.crouch = this.lean = this.effort = this.spin = 0
   }
   settle() {
@@ -542,10 +623,21 @@ export class CrewMember {
     this.holder.updateWorldMatrix(false, true)
     const socket = this.tools.get('wrench')?.userData.socket as THREE.Object3D | undefined
     if (socket && this.spin) socket.rotation.z += this.spin * dt
+    if (this.brace && !this.leftHeld && !this.stowed) {
+      const mesh = this.tools.get(this.tool)
+      if (mesh) {
+        mesh.updateWorldMatrix(true, false)
+        const far = this.tool === 'lance' ? 0.32 : 0.06
+        reach.set(0, this.tool === 'lance' ? 0 : -0.1, far).applyMatrix4(mesh.matrixWorld)
+        const site = this.root.parent
+        if (site) site.worldToLocal(reach)
+        this.arm('L', reach, this.workWeight)
+      }
+    }
   }
   toolTip(target: THREE.Vector3) {
     const mesh = this.tools.get(this.tool)
-    if (!mesh || !this.ready) {
+    if (!mesh || !this.ready || this.stowed) {
       target.set(this.root.position.x, 1.15, this.root.position.z)
       const site = this.root.parent
       return site ? site.localToWorld(target) : target

@@ -5,6 +5,7 @@ import {
   type BayCar,
   type BayWheel,
   bayCentre,
+  bayFurniture,
   bayInterior,
   bayLifts,
   bayPlan,
@@ -18,29 +19,35 @@ import {
   type DriveLeg,
   type DriveSample,
   distanceToRect,
+  doorway,
   drivePace,
   drivePath,
   driveSpeed,
+  exitLane,
+  exitLayout,
   freeSpot,
   inside,
-  insideShot,
   leavePath,
   legClear,
   liftGeometry,
   liftPose,
   liftReach,
   liftRise,
+  outsideShot,
   routeLength,
   type Shot,
+  type ShotScene,
   type Spot,
   sampleLeg,
+  shotFrame,
+  sightClear,
   wheelSpot,
 } from './garage-plan'
 import { garageLayout } from './garages'
 import { vehicleMetrics } from './vehicles'
 import { random } from './world'
 
-const { bay, front } = garageLayout
+const { bay, front, door } = garageLayout
 
 interface Fitted {
   name: string
@@ -255,23 +262,73 @@ describe('garage bay plan', () => {
       }
     }
   })
-  it('keeps every camera inside the room, off the walls and away from the car', () => {
-    const shots: Shot[] = ['ready', 'arrive', 'wheels', 'paint', 'wash', 'exhaust', 'lift']
-    for (const { car, wheels } of everyCar) {
+  it('frames every shot clear of the lift posts, the car and the walls', () => {
+    const inside: Shot[] = ['rear', 'front', 'hub', 'carry', 'lift', 'under', 'tips']
+    for (const { name, car, wheels } of everyCar) {
       const plan = bayPlan(car)
-      for (const shot of shots)
-        for (const focus of [...wheels, { u: bay.u, v: bay.v }])
-          for (const drift of [-0.6, 0, 0.6]) {
-            const { eye } = insideShot(shot, car, focus, liftGeometry.rise, drift)
+      const near = wheels.filter((wheel) => wheel.u > bay.u)
+      const scene: ShotScene = {
+        car,
+        focus: { u: bay.u, v: bay.v },
+        height: 0.8,
+        lift: 0,
+        drift: 0,
+        direction: 1,
+        pose: { u: bay.u, v: bayCentre(car), heading: Math.PI / 2 },
+      }
+      const check = (shot: Shot, focus: Spot, height: number, lift: number) => {
+        scene.focus = focus
+        scene.height = height
+        scene.lift = lift
+        for (const drift of [-1, 0, 1]) {
+          scene.drift = drift
+          const { eye, look } = shotFrame(shot, scene)
+          if (outsideShot(shot)) {
+            expect(eye.v).toBeLessThan(front - 1)
+            const through = eye.u + ((look.u - eye.u) * (front - eye.v)) / (look.v - eye.v)
+            if (look.v > front)
+              expect(Math.abs(through - bay.u)).toBeLessThan(door.to - bay.u - 0.5)
+            expect(doorway(eye, { u: bay.u + 4.4, v: front + 0.8 })).not.toBeNull()
+            expect(doorway(eye, { u: bay.u + 1, v: front + 3 })).toBeNull()
+          } else if (shot !== 'tips') {
             expect(eye.u).toBeGreaterThanOrEqual(cameraRoom.near)
             expect(eye.u).toBeLessThanOrEqual(bayInterior.u1 - cameraRoom.margin)
             expect(eye.v).toBeGreaterThanOrEqual(bayInterior.v0 + cameraRoom.margin)
             expect(eye.v).toBeLessThanOrEqual(bayInterior.v1 - cameraRoom.margin)
-            expect(eye.y).toBeGreaterThan(0.4)
-            expect(eye.y).toBeLessThan(4.6)
-            expect(distanceToRect(plan.car, eye)).toBeGreaterThan(1.5)
-            for (const post of bayPosts) expect(distanceToRect(post, eye)).toBeGreaterThan(1)
+            for (const solid of bayFurniture)
+              expect(distanceToRect(solid, eye)).toBeGreaterThan(0.25)
           }
+          expect(eye.y).toBeGreaterThanOrEqual(cameraRoom.floor)
+          expect(eye.y).toBeLessThan(4.6)
+          expect(distanceToRect(plan.car, eye)).toBeGreaterThan(1.2)
+          for (const post of bayPosts) {
+            expect(distanceToRect(post, eye)).toBeGreaterThan(1.1)
+            if (!sightClear(eye, look, [post], 0.12))
+              throw new Error(`${name}: a lift post blocks the ${shot} shot`)
+          }
+        }
+      }
+      for (const lift of [0, liftGeometry.rise]) {
+        for (const wheel of near) {
+          const face = { u: wheel.u + wheel.width / 2, v: wheel.v }
+          check('hub', face, wheel.radius + lift, lift)
+          check('carry', { u: plan.lane(1), v: wheel.v }, 1, lift)
+        }
+        check('lift', scene.focus, 0.8, lift)
+      }
+      const flank = bay.u + car.halfWidth
+      for (const v of [plan.car.v1 - 0.4, bayCentre(car) + 0.9])
+        check('front', { u: flank, v }, 0.8, 0)
+      for (const v of [plan.car.v0 + 0.4, bayCentre(car) - 0.9])
+        check('rear', { u: flank, v }, 0.8, 0)
+      check('under', { u: bay.u, v: plan.car.v0 + 0.62 }, 1.5, liftGeometry.high)
+      check('tips', scene.focus, 0.4, 0)
+      check('ready', scene.focus, 0.8, 0)
+      for (const direction of [1, -1] as const) {
+        scene.direction = direction
+        check('leave', scene.focus, 0.8, 0)
+      }
+      expect(inside.every((shot) => !outsideShot(shot))).toBe(true)
     }
     expect(cameraInside(-40, 0, -3)).toEqual({
       u: cameraRoom.near,
@@ -301,9 +358,9 @@ function drive(legs: DriveLeg[], speed: number) {
       trail.push({ ...sample })
       if (time > 120) throw new Error('The drive never finished')
     }
-    pace = 0
+    if (!leg.rolling) pace = 0
   }
-  return { time, tightest, fastest, trail }
+  return { time, tightest, fastest, trail, final: pace }
 }
 
 describe('garage drive in and out', () => {
@@ -357,20 +414,59 @@ describe('garage drive in and out', () => {
     const away = drivePath({ u: bay.u - 12, v: 2, heading: Math.PI }, 6)
     expect(away.map((leg) => leg.reverse)).toEqual([false, true, false])
   })
-  it('leaves by backing out the way it came and stops exactly where it started', () => {
-    for (const start of starts) {
-      const legs = drivePath(start, start.speed)
-      const out = leavePath(legs, start)
-      expect(out[0]?.reverse).toBe(true)
-      const first = sampleLeg(out[0] as DriveLeg, 0, { u: 0, v: 0, heading: 0, bend: 0 })
-      expect(first.v).toBeCloseTo(bay.v, 5)
-      expect(Math.sin(first.heading)).toBeCloseTo(1, 4)
-      const last = out[out.length - 1] as DriveLeg
-      const end = sampleLeg(last, last.length, { u: 0, v: 0, heading: 0, bend: 0 })
-      expect(end.u).toBeCloseTo(start.u, 5)
-      expect(end.v).toBeCloseTo(start.v, 5)
-      expect(Math.cos(end.heading - start.heading)).toBeGreaterThan(0.995)
-      expect(drive(out, 0).time).toBeLessThan(44)
-    }
+  it('leaves by backing out, swinging round and driving forward into its own lane', () => {
+    for (const { name, car } of everyCar.filter((_, index) => index % 5 === 0))
+      for (const side of [1, -1] as const)
+        for (const direction of [1, -1] as const) {
+          const lane = exitLane(side, direction)
+          expect(Math.abs(lane)).toBe(exitLayout.lane)
+          expect(Math.sign(lane)).toBe(side * direction)
+          const out = leavePath(car, direction, lane)
+          expect(out.map((leg) => leg.reverse)).toEqual([true, false])
+          expect(out[1]?.rolling).toBe(true)
+          const probe = { u: 0, v: 0, heading: 0, bend: 0 }
+          const first = sampleLeg(out[0] as DriveLeg, 0, probe)
+          expect(first.u).toBeCloseTo(bay.u, 5)
+          expect(first.v).toBeCloseTo(bayCentre(car), 5)
+          expect(Math.sin(first.heading)).toBeCloseTo(1, 4)
+          const back = out[0] as DriveLeg
+          const stopped = sampleLeg(back, back.length, { ...probe })
+          const ahead = out[1] as DriveLeg
+          const resumed = sampleLeg(ahead, 0, { ...probe })
+          expect(resumed.u).toBeCloseTo(stopped.u, 4)
+          expect(resumed.v).toBeCloseTo(stopped.v, 4)
+          expect(Math.cos(resumed.heading - stopped.heading)).toBeGreaterThan(0.97)
+          expect(back.length).toBeLessThan(22)
+          const end = sampleLeg(ahead, ahead.length, { ...probe })
+          expect(end.v).toBeCloseTo(lane, 3)
+          expect(Math.cos(end.heading)).toBeCloseTo(direction, 3)
+          expect((end.u - bay.u) * direction).toBeGreaterThan(4)
+          const run = drive(out, 0)
+          expect(run.tightest).toBeGreaterThan(4.6)
+          expect(run.time).toBeLessThan(30)
+          expect(run.final).toBeGreaterThan(4)
+          let progress = Number.NEGATIVE_INFINITY
+          for (const point of run.trail) {
+            const corners = [
+              [car.front, car.halfWidth],
+              [car.front, -car.halfWidth],
+              [-car.rear, car.halfWidth],
+              [-car.rear, -car.halfWidth],
+            ] as const
+            for (const [along, across] of corners) {
+              const u = point.u + Math.cos(point.heading) * along - Math.sin(point.heading) * across
+              const v = point.v + Math.sin(point.heading) * along + Math.cos(point.heading) * across
+              if (v > front - 0.1 && (u < door.from + 0.2 || u > door.to - 0.2))
+                throw new Error(`${name}: the car clips the door frame leaving at ${u}, ${v}`)
+              expect(v).toBeGreaterThan(-garageLayout.roadEdge - 0.6)
+            }
+          }
+          const lastLeg = run.trail.slice(-Math.floor(run.trail.length / 4))
+          for (const point of lastLeg) {
+            expect((point.u - bay.u) * direction).toBeGreaterThanOrEqual(progress - 1e-6)
+            progress = (point.u - bay.u) * direction
+            expect(Math.cos(point.heading) * direction).toBeGreaterThan(0.3)
+          }
+        }
   })
 })

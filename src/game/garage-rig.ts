@@ -157,7 +157,110 @@ export function disposeBayRig(rig: BayRig) {
   for (const geometry of seen) geometry.dispose()
 }
 
-export const nutLayout = { perWheel: 5, wheels: 4, ring: 0.057, fall: 0.42 } as const
+export const hoseLayout = { segments: 14, sides: 6, radius: 0.012, sag: 0.45 } as const
+
+const hoseFrom = new THREE.Vector3()
+const hoseTo = new THREE.Vector3()
+const hoseMid = new THREE.Vector3()
+const hoseAt = new THREE.Vector3()
+const hoseNext = new THREE.Vector3()
+const hoseSide = new THREE.Vector3()
+const hoseUp = new THREE.Vector3()
+const hoseAlong = new THREE.Vector3()
+
+export class Hose {
+  mesh: THREE.Mesh
+  private positions: Float32Array
+  constructor(material: THREE.Material) {
+    const { segments, sides } = hoseLayout
+    this.positions = new Float32Array((segments + 1) * sides * 3)
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
+    const indices: number[] = []
+    for (let ring = 0; ring < segments; ring++)
+      for (let side = 0; side < sides; side++) {
+        const a = ring * sides + side
+        const b = ring * sides + ((side + 1) % sides)
+        indices.push(a, b, a + sides, b, b + sides, a + sides)
+      }
+    geometry.setIndex(indices)
+    this.mesh = new THREE.Mesh(geometry, material)
+    this.mesh.frustumCulled = false
+    this.mesh.visible = false
+    this.mesh.castShadow = true
+  }
+  point(t: number, target: THREE.Vector3) {
+    const r = 1 - t
+    return target
+      .copy(hoseFrom)
+      .multiplyScalar(r * r)
+      .addScaledVector(hoseMid, 2 * r * t)
+      .addScaledVector(hoseTo, t * t)
+  }
+  run(from: THREE.Vector3, to: THREE.Vector3, floor: number) {
+    const { segments, sides, radius, sag } = hoseLayout
+    hoseFrom.copy(from)
+    hoseTo.copy(to)
+    hoseMid.copy(from).lerp(to, 0.62)
+    hoseMid.y = Math.max(floor + 0.03, Math.min(from.y, to.y) - sag)
+    for (let ring = 0; ring <= segments; ring++) {
+      const t = ring / segments
+      this.point(t, hoseAt)
+      this.point(Math.min(1, t + 0.02), hoseNext)
+      hoseAlong.copy(hoseNext).sub(this.point(Math.max(0, t - 0.02), hoseSide))
+      if (hoseAlong.lengthSq() < 1e-10) hoseAlong.set(0, -1, 0)
+      hoseAlong.normalize()
+      hoseSide.set(1, 0, 0)
+      if (Math.abs(hoseAlong.x) > 0.9) hoseSide.set(0, 0, 1)
+      hoseUp.crossVectors(hoseAlong, hoseSide).normalize()
+      hoseSide.crossVectors(hoseUp, hoseAlong)
+      for (let side = 0; side < sides; side++) {
+        const angle = (side / sides) * Math.PI * 2
+        const at = (ring * sides + side) * 3
+        const cos = Math.cos(angle) * radius
+        const sin = Math.sin(angle) * radius
+        this.positions[at] = hoseAt.x + hoseSide.x * cos + hoseUp.x * sin
+        this.positions[at + 1] = hoseAt.y + hoseSide.y * cos + hoseUp.y * sin
+        this.positions[at + 2] = hoseAt.z + hoseSide.z * cos + hoseUp.z * sin
+      }
+    }
+    const geometry = this.mesh.geometry
+    geometry.getAttribute('position').needsUpdate = true
+    geometry.computeVertexNormals()
+    this.mesh.visible = true
+  }
+  hide() {
+    this.mesh.visible = false
+  }
+}
+
+export function puddleTexture() {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 128
+  const context = canvas.getContext('2d')
+  if (context) {
+    let seed = 91
+    const next = () => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    for (let blot = 0; blot < 46; blot++) {
+      const x = 64 + (next() - 0.5) * 78
+      const y = 64 + (next() - 0.5) * 96
+      const radius = 9 + next() * 20
+      const fade = context.createRadialGradient(x, y, 1, x, y, radius)
+      fade.addColorStop(0, 'rgba(255,255,255,0.55)')
+      fade.addColorStop(0.7, 'rgba(255,255,255,0.3)')
+      fade.addColorStop(1, 'rgba(255,255,255,0)')
+      context.fillStyle = fade
+      context.fillRect(0, 0, 128, 128)
+    }
+  }
+  return new THREE.CanvasTexture(canvas)
+}
+
+export const nutLayout = { perWheel: 5, wheels: 4, ring: 0.057, fall: 0.42, trays: 4 } as const
 
 const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
 const placing = new THREE.Matrix4()
@@ -183,9 +286,74 @@ export class GarageProps {
     roughness: 0.7,
     metalness: 0.3,
   })
+  hoses: Hose[]
+  reels: THREE.Mesh[] = []
+  parts: THREE.Group[] = []
+  puddle: THREE.Mesh
+  private rubber = new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.8 })
+  private aged = new THREE.MeshStandardMaterial({
+    color: '#6b6258',
+    roughness: 0.85,
+    metalness: 0.35,
+  })
+  private wetLook: THREE.MeshStandardMaterial
+  private pool = puddleTexture()
   private count = nutLayout.perWheel * nutLayout.wheels
   private falling: Float32Array
   constructor() {
+    this.hoses = [new Hose(this.rubber), new Hose(this.rubber)]
+    const reel = new THREE.CylinderGeometry(0.13, 0.13, 0.09, 16)
+    reel.rotateZ(Math.PI / 2)
+    for (const hose of this.hoses) {
+      const mesh = new THREE.Mesh(reel, this.dark)
+      this.reels.push(mesh)
+      this.group.add(hose.mesh, mesh)
+    }
+    for (const fresh of [false, true]) {
+      const part = new THREE.Group()
+      const skin = fresh ? this.steel : this.aged
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.5, 18), skin)
+      can.rotation.z = Math.PI / 2
+      part.add(can)
+      for (const side of [-1, 1]) {
+        const pipe = new THREE.Mesh(
+          new THREE.CylinderGeometry(fresh ? 0.05 : 0.036, fresh ? 0.045 : 0.036, 0.34, 14),
+          skin,
+        )
+        pipe.rotation.x = Math.PI / 2
+        pipe.position.set(side * 0.2, -0.02, -0.2)
+        part.add(pipe)
+      }
+      const inlet = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10), skin)
+      inlet.rotation.x = Math.PI / 2
+      inlet.position.set(0, 0, 0.2)
+      part.add(inlet)
+      part.traverse((piece) => {
+        if (piece instanceof THREE.Mesh) piece.castShadow = true
+      })
+      part.visible = false
+      this.parts.push(part)
+      this.group.add(part)
+    }
+    this.wetLook = new THREE.MeshStandardMaterial({
+      color: '#07090c',
+      roughness: 0.04,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0,
+      alphaMap: this.pool,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+    const pool = new THREE.PlaneGeometry(1, 1)
+    pool.rotateX(-Math.PI / 2)
+    this.puddle = new THREE.Mesh(pool, this.wetLook)
+    this.puddle.visible = false
+    this.puddle.receiveShadow = true
+    this.puddle.renderOrder = 1
+    this.group.add(this.puddle)
     const nut = new THREE.CylinderGeometry(0.017, 0.017, 0.032, 6)
     nut.rotateZ(Math.PI / 2)
     this.nuts = new THREE.InstancedMesh(nut, this.steel, this.count)
@@ -193,7 +361,7 @@ export class GarageProps {
     this.nuts.castShadow = true
     this.falling = new Float32Array(this.count * 8).fill(-1)
     const tray = new THREE.BoxGeometry(0.34, 0.035, 0.22)
-    for (let index = 0; index < 2; index++) {
+    for (let index = 0; index < nutLayout.trays; index++) {
       const mesh = new THREE.Mesh(tray, this.dark)
       mesh.visible = false
       mesh.receiveShadow = true
@@ -252,6 +420,17 @@ export class GarageProps {
     hub.position.copy(position)
     hub.rotation.y = yaw
   }
+  wet(level: number, x = 0, z = 0, wide = 4, long = 7) {
+    const shown = Math.min(1, Math.max(0, level))
+    this.puddle.visible = shown > 0.004
+    this.wetLook.opacity = shown * 0.62
+    if (!this.puddle.visible) return
+    this.puddle.position.set(x, 0.066, z)
+    this.puddle.scale.set(wide, 1, long)
+  }
+  get wetness() {
+    return this.wetLook.opacity / 0.62
+  }
   update(dt: number) {
     let moved = false
     for (let slot = 0; slot < this.count; slot++) {
@@ -299,6 +478,9 @@ export class GarageProps {
     this.nuts.instanceMatrix.needsUpdate = true
     for (const tray of this.trays) tray.visible = false
     for (const hub of this.hubs) hub.visible = false
+    for (const hose of this.hoses) hose.hide()
+    for (const reel of this.reels) reel.visible = false
+    for (const part of this.parts) part.visible = false
   }
   dispose() {
     this.group.removeFromParent()
@@ -308,5 +490,16 @@ export class GarageProps {
     this.hubs[0]?.geometry.dispose()
     this.steel.dispose()
     this.dark.dispose()
+    this.rubber.dispose()
+    this.aged.dispose()
+    this.wetLook.dispose()
+    this.pool?.dispose()
+    this.puddle.geometry.dispose()
+    for (const hose of this.hoses) hose.mesh.geometry.dispose()
+    this.reels[0]?.geometry.dispose()
+    for (const part of this.parts)
+      part.traverse((piece) => {
+        if (piece instanceof THREE.Mesh) piece.geometry.dispose()
+      })
   }
 }
