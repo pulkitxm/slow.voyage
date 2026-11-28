@@ -11,6 +11,8 @@ export const rigPalette = {
   arm: '#2b2f33',
   pad: '#1d1e1f',
   steel: '#8d9398',
+  post: '#8d9398',
+  ghost: 0.3,
 } as const
 
 export const doorLayout = { slats: 16, closed: 0.02, open: 0.965, pace: 0.55 } as const
@@ -37,6 +39,7 @@ function merged(parts: THREE.BufferGeometry[]) {
 
 export interface BayRig {
   group: THREE.Group
+  posts: THREE.Mesh[]
   door: THREE.Mesh
   carriages: THREE.Group[]
   arms: THREE.Group[]
@@ -65,6 +68,23 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   shutter.castShadow = true
   shutter.receiveShadow = true
   group.add(shutter)
+  const posts: THREE.Mesh[] = []
+  const column = tinted(
+    new THREE.BoxGeometry(bayRoom.postSize, bayRoom.postHeight, bayRoom.postSize),
+    rigPalette.post,
+  )
+  column.translate(0, 0.06 + bayRoom.postHeight / 2, 0)
+  for (const offset of [-1, 1]) {
+    const look = (material as THREE.MeshStandardMaterial).clone()
+    look.transparent = true
+    const post = new THREE.Mesh(column, look)
+    post.position.set(side * bay.v, 0, -(bay.u + offset * bayRoom.post))
+    post.castShadow = true
+    post.receiveShadow = true
+    post.userData.offset = offset
+    posts.push(post)
+    group.add(post)
+  }
   const carriages: THREE.Group[] = []
   const arms: THREE.Group[] = []
   const sleeveGeometry = tinted(
@@ -95,7 +115,7 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
     carriage.add(block)
     for (const fore of [-1, 1]) {
       const arm = new THREE.Group()
-      arm.position.set(side * fore * 0.09, 0, offset * (bayRoom.post - liftGeometry.pivot))
+      arm.position.set(0, 0, offset * (bayRoom.post - liftGeometry.pivot))
       arm.userData.offset = offset
       arm.userData.fore = fore * side
       arm.userData.along = fore
@@ -113,10 +133,20 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
     group.add(carriage)
     carriages.push(carriage)
   }
-  const rig: BayRig = { group, door: shutter, carriages, arms, open: 0, wanted: 0 }
+  const rig: BayRig = { group, posts, door: shutter, carriages, arms, open: 0, wanted: 0 }
   setDoor(rig, 0)
   setLift(rig, liftGeometry.rest, 0, null)
   return rig
+}
+
+export function fadePost(rig: BayRig, offset: number, opacity: number) {
+  for (const post of rig.posts) {
+    if (post.userData.offset !== offset) continue
+    const look = post.material as THREE.MeshStandardMaterial
+    look.opacity = opacity
+    look.depthWrite = opacity > 0.95
+    post.castShadow = opacity > 0.5
+  }
 }
 
 export function setDoor(rig: BayRig, open: number) {
@@ -143,8 +173,8 @@ export function setLift(rig: BayRig, height: number, swing: number, reach: LiftR
     arm.rotation.y = Math.atan2(-Math.sin(angle) * offset, Math.cos(angle) * fore)
     const slide = arm.userData.slide as THREE.Object3D
     const pad = arm.userData.pad as THREE.Object3D
-    slide.scale.x = Math.max(0.2, length - 0.08)
-    pad.position.x = length - 0.05
+    slide.scale.x = Math.max(0.2, length - 0.02)
+    pad.position.x = length
   }
 }
 
@@ -155,13 +185,11 @@ export function disposeBayRig(rig: BayRig) {
     if (part instanceof THREE.Mesh) seen.add(part.geometry)
   })
   for (const geometry of seen) geometry.dispose()
+  for (const post of rig.posts) (post.material as THREE.Material).dispose()
 }
 
-export const hoseLayout = { segments: 14, sides: 6, radius: 0.012, sag: 0.45 } as const
+export const hoseLayout = { segments: 26, sides: 6, radius: 0.012 } as const
 
-const hoseFrom = new THREE.Vector3()
-const hoseTo = new THREE.Vector3()
-const hoseMid = new THREE.Vector3()
 const hoseAt = new THREE.Vector3()
 const hoseNext = new THREE.Vector3()
 const hoseSide = new THREE.Vector3()
@@ -189,20 +217,42 @@ export class Hose {
     this.mesh.visible = false
     this.mesh.castShadow = true
   }
+  private knots = [
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+  ]
   point(t: number, target: THREE.Vector3) {
-    const r = 1 - t
+    const spans = 3
+    const along = Math.min(spans - 1e-6, Math.max(0, t * spans))
+    const index = Math.floor(along)
+    const f = along - index
+    const [a, b, c, d] = [
+      this.knots[index] as THREE.Vector3,
+      this.knots[index + 1] as THREE.Vector3,
+      this.knots[index + 2] as THREE.Vector3,
+      this.knots[index + 3] as THREE.Vector3,
+    ]
+    const f2 = f * f
+    const f3 = f2 * f
     return target
-      .copy(hoseFrom)
-      .multiplyScalar(r * r)
-      .addScaledVector(hoseMid, 2 * r * t)
-      .addScaledVector(hoseTo, t * t)
+      .copy(a)
+      .multiplyScalar(-0.5 * f3 + f2 - 0.5 * f)
+      .addScaledVector(b, 1.5 * f3 - 2.5 * f2 + 1)
+      .addScaledVector(c, -1.5 * f3 + 2 * f2 + 0.5 * f)
+      .addScaledVector(d, 0.5 * f3 - 0.5 * f2)
   }
-  run(from: THREE.Vector3, to: THREE.Vector3, floor: number) {
-    const { segments, sides, radius, sag } = hoseLayout
-    hoseFrom.copy(from)
-    hoseTo.copy(to)
-    hoseMid.copy(from).lerp(to, 0.62)
-    hoseMid.y = Math.max(floor + 0.03, Math.min(from.y, to.y) - sag)
+  run(from: THREE.Vector3, drop: THREE.Vector3, beside: THREE.Vector3, to: THREE.Vector3) {
+    const { segments, sides, radius } = hoseLayout
+    this.knots[0]?.copy(from).addScaledVector(hoseAlong.copy(drop).sub(from), -0.3)
+    this.knots[1]?.copy(from)
+    this.knots[2]?.copy(drop)
+    this.knots[3]?.copy(beside)
+    this.knots[4]?.copy(to)
+    this.knots[5]?.copy(to).addScaledVector(hoseAlong.copy(to).sub(beside), 0.3)
     for (let ring = 0; ring <= segments; ring++) {
       const t = ring / segments
       this.point(t, hoseAt)
@@ -232,6 +282,22 @@ export class Hose {
   hide() {
     this.mesh.visible = false
   }
+}
+
+export function shadeTexture() {
+  if (typeof document === 'undefined') return null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const context = canvas.getContext('2d')
+  if (context) {
+    const fade = context.createRadialGradient(32, 32, 6, 32, 32, 32)
+    fade.addColorStop(0, 'rgba(255,255,255,1)')
+    fade.addColorStop(0.55, 'rgba(255,255,255,0.72)')
+    fade.addColorStop(1, 'rgba(255,255,255,0)')
+    context.fillStyle = fade
+    context.fillRect(0, 0, 64, 64)
+  }
+  return new THREE.CanvasTexture(canvas)
 }
 
 export function puddleTexture() {
@@ -290,6 +356,9 @@ export class GarageProps {
   reels: THREE.Mesh[] = []
   parts: THREE.Group[] = []
   puddle: THREE.Mesh
+  shades: THREE.Mesh[] = []
+  private blot = shadeTexture()
+  private shadeLooks: THREE.MeshBasicMaterial[] = []
   private rubber = new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.8 })
   private aged = new THREE.MeshStandardMaterial({
     color: '#6b6258',
@@ -354,6 +423,25 @@ export class GarageProps {
     this.puddle.receiveShadow = true
     this.puddle.renderOrder = 1
     this.group.add(this.puddle)
+    const blob = new THREE.PlaneGeometry(1, 1)
+    blob.rotateX(-Math.PI / 2)
+    for (let index = 0; index < 3; index++) {
+      const look = new THREE.MeshBasicMaterial({
+        color: '#000000',
+        transparent: true,
+        opacity: 0,
+        alphaMap: this.blot,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
+      const mesh = new THREE.Mesh(blob, look)
+      mesh.renderOrder = 2
+      this.shadeLooks.push(look)
+      this.shades.push(mesh)
+      this.group.add(mesh)
+    }
     const nut = new THREE.CylinderGeometry(0.017, 0.017, 0.032, 6)
     nut.rotateZ(Math.PI / 2)
     this.nuts = new THREE.InstancedMesh(nut, this.steel, this.count)
@@ -419,6 +507,24 @@ export class GarageProps {
     if (!position) return
     hub.position.copy(position)
     hub.rotation.y = yaw
+  }
+  shade(
+    index: number,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    wide: number,
+    long: number,
+    strength: number,
+  ) {
+    const mesh = this.shades[index]
+    const look = this.shadeLooks[index]
+    if (!mesh || !look) return
+    mesh.position.set(x, y + 0.008, z)
+    mesh.rotation.y = yaw
+    mesh.scale.set(wide, 1, long)
+    look.opacity = 0.5 * strength
   }
   wet(level: number, x = 0, z = 0, wide = 4, long = 7) {
     const shown = Math.min(1, Math.max(0, level))
@@ -494,6 +600,9 @@ export class GarageProps {
     this.aged.dispose()
     this.wetLook.dispose()
     this.pool?.dispose()
+    this.blot?.dispose()
+    this.shades[0]?.geometry.dispose()
+    for (const look of this.shadeLooks) look.dispose()
     this.puddle.geometry.dispose()
     for (const hose of this.hoses) hose.mesh.geometry.dispose()
     this.reels[0]?.geometry.dispose()

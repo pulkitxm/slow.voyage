@@ -237,9 +237,9 @@ float grimeRinsed = smoothstep(0.3, 0.55, grimeCovered.b + grimeEdge);
 float grimeDried = smoothstep(0.3, 0.6, grimeCovered.a + grimeEdge);
 grimeMask *= 1.0 - grimeRinsed;
 float grimeBubbles = grimeNoise(vGrimePosition * 16.0) * 0.6 + grimeNoise(vGrimePosition * 47.0) * 0.4;
-float grimeLather = smoothstep(0.22, 0.6, max(grimeCovered.g, grimeFoamed * 0.9) + grimeEdge + (grimeBubbles - 0.5) * 0.35);
+float grimeLather = smoothstep(0.25, 0.5, max(grimeCovered.g, grimeFoamed * 0.9) + (grimeBubbles - 0.5) * 0.3);
 grimeLather *= 1.0 - grimeRinsed;
-float grimeThick = grimeLather * (0.78 + 0.22 * smoothstep(0.35, 0.7, grimeBubbles));
+float grimeThick = grimeLather;
 float grimeSprayed = smoothstep(0.25, 0.6, grimeCovered.r + grimeEdge);
 float grimeDamp = grimeWet * (1.0 - grimeDried);
 float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * grimeDamp * grimeRinsed;
@@ -275,7 +275,7 @@ ${grimeSurface}
 diffuseColor.rgb = mix(diffuseColor.rgb, grimePaintNext, grimeSprayed);
 vec3 grimeMud = grimeTint * (0.72 + 0.5 * grimeBlotch) * (0.85 + 0.3 * grimeFleck);
 diffuseColor.rgb = mix(diffuseColor.rgb, grimeMud, grimeMask * 0.94);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.98, 1.0) * (0.9 + 0.1 * grimeBubbles), grimeThick);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.98, 1.0) * (0.95 + 0.05 * grimeNoise(vGrimePosition * 90.0)), grimeThick);
 diffuseColor.rgb += vec3(0.1, 0.11, 0.12) * grimeBeads;`,
       )
       .replace(
@@ -302,6 +302,6 @@ material.clearcoat *= 1.0 - max(grimeMask, grimeLather * 0.7);
         'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeMask * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
       )
   }
-  material.customProgramCacheKey = () => `${key}-grime-cover`
+  material.customProgramCacheKey = () => `${key}-grime-coats`
   material.needsUpdate = true
 }

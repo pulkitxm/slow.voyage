@@ -246,10 +246,8 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, front - 0.17, 2 * half + 0.34, 0.45, 0.06)
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, back + 0.02, 2 * half + 0.34, 0.45, 0.06)
   const lift = bay.u
-  for (const offset of [-1.75, 1.75]) {
-    kit.box(garagePalette.steel, lift + offset, 0.06, bay.v, 0.32, 3.6, 0.32)
+  for (const offset of [-1.75, 1.75])
     kit.box(garagePalette.steel, lift + offset, 0.06, bay.v, 0.7, 0.08, 0.7)
-  }
   kit.box(garagePalette.steel, lift, 3.66, bay.v, 3.9, 0.2, 0.26)
   for (const [u, v, high] of [
     [-8.2, back - 0.75, 1.05],

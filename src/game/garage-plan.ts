@@ -426,8 +426,8 @@ export const shotFov: Record<Shot, number> = {
   arrive: 54,
   ready: 46,
   leave: 50,
-  rear: 46,
-  front: 46,
+  rear: 50,
+  front: 50,
   hub: 40,
   carry: 48,
   lift: 44,
@@ -473,10 +473,10 @@ export function shotFrame(
     aim(eye, bay.u + scene.direction * 3.6, front - 5.6, 1.7)
     aim(look, pose.u, pose.v, 0.7)
   } else if (shot === 'rear') {
-    cameraInside(bay.u + 3.3, front + 1.5, 1.45 + lift * 0.3, eye)
+    cameraInside(bay.u + 2.3, front + 1.5, 1.45 + lift * 0.3, eye)
     aim(look, focus.u, focus.v, scene.height)
   } else if (shot === 'front') {
-    cameraInside(bay.u + 3.3, back - 1.65, 1.5 + lift * 0.3, eye)
+    cameraInside(bay.u + 2.3, back - 1.65, 1.5 + lift * 0.3, eye)
     aim(look, focus.u, focus.v, scene.height)
   } else if (shot === 'hub') {
     cameraInside(

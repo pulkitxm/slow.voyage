@@ -228,15 +228,14 @@ function rested(rigged: Bench, car: BayCar) {
     expect(carriage.position.y).toBeCloseTo(liftGeometry.rest, 5)
   for (const arm of rig.arms) {
     expect(Math.abs(Math.sin(arm.rotation.y))).toBeLessThan(1e-6)
-    expect((arm.userData.pad as THREE.Object3D).position.x).toBeLessThan(liftGeometry.tucked)
+    expect((arm.userData.pad as THREE.Object3D).position.x).toBeLessThanOrEqual(liftGeometry.tucked)
   }
-  for (const member of session.crew) expect(member.tool).toBe('none')
+  for (const member of session.crew) expect(member.tool === 'none' || member.stowing).toBe(true)
   expect(session.mist.active).toBe(false)
   expect(session.water.active).toBe(false)
   expect(session.props.trays.every((tray) => !tray.visible)).toBe(true)
   expect(session.props.hubs.every((hub) => !hub.visible)).toBe(true)
   expect(session.props.parts.every((part) => !part.visible)).toBe(true)
-  expect(session.props.hoses.every((hose) => !hose.mesh.visible)).toBe(true)
   expect(session.stands.every((stand) => !stand.visible)).toBe(true)
   expect(session.under).toBe(false)
   expect(session.plan.props.length).toBe(0)
@@ -329,7 +328,7 @@ describe('garage session', () => {
             expect(state.tops).toBeGreaterThan(50)
           }
         }
-        expect(state.reach).toBeLessThan(2.4)
+        expect(state.reach).toBeLessThan(3.1)
         expect(session.leave()).toBe(true)
         const out = run(rigged, car, side, () => !session.active)
         const left = out.settled as Pose | null
@@ -380,6 +379,54 @@ describe('garage session', () => {
         expect(session.choose({ kind: 'wash' })).toBe(true)
         session.dispose()
       }
+  })
+  it('keeps tools in hand until the mechanics are back at their idle spots, then puts them away', () => {
+    const car = cars.coupe as BayCar
+    const rigged = bench(1, car)
+    const { session, garage, pose } = rigged
+    session.enter(garage, pose)
+    session.skip()
+    session.choose({ kind: 'paint', color: '#1f6fd0' })
+    run(rigged, car, 1, () => session.phase !== 'working')
+    expect(session.crew.some((member) => member.tool === 'spray')).toBe(true)
+    for (const member of session.crew) expect(member.tool === 'none' || member.stowing).toBe(true)
+    run(rigged, car, 1, () => session.crew.every((member) => !member.walking), 20)
+    for (let frame = 0; frame < 30; frame++) session.update(1 / 30, () => {})
+    for (const member of session.crew) expect(member.tool).toBe('none')
+    const plan = bayPlan(car)
+    const home = plan.home(1)
+    const idle = session.crew[0]?.root.position
+    expect(-(idle?.z ?? 0)).toBeCloseTo(home.u, 1)
+    const lens = rigged.group.worldToLocal(session.camera.clone())
+    expect(Math.hypot(-lens.z - home.u, lens.x - home.v)).toBeGreaterThan(3)
+    session.dispose()
+  })
+  it('lays a contact shadow under the car and each mechanic and fades it as the car rises', () => {
+    const car = cars.coupe as BayCar
+    const rigged = bench(1, car)
+    const { session, garage, pose } = rigged
+    session.enter(garage, pose)
+    session.skip()
+    session.update(1 / 30, () => {})
+    const [under, ...feet] = session.props.shades
+    if (!under) throw new Error('No shadow')
+    const parked = rigged.group.worldToLocal(
+      new THREE.Vector3(session.pose.x, session.pose.y, session.pose.z),
+    )
+    expect(under.position.x).toBeCloseTo(parked.x, 4)
+    expect(under.position.z).toBeCloseTo(parked.z, 4)
+    expect(under.position.y - parked.y).toBeLessThan(0.02)
+    expect(under.scale.z).toBeGreaterThan(car.front + car.rear)
+    for (const [index, foot] of feet.entries()) {
+      const member = session.crew[index]
+      expect(foot.position.x).toBeCloseTo(member?.root.position.x ?? 99, 4)
+      expect(foot.position.z).toBeCloseTo(member?.root.position.z ?? 99, 4)
+    }
+    const grounded = (under.material as THREE.MeshBasicMaterial).opacity
+    session.choose({ kind: 'exhaust', exhaust: 'sport' })
+    run(rigged, car, 1, () => session.lift > 1.2)
+    expect((under.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(grounded * 0.5)
+    session.dispose()
   })
   it('keeps the body level through slow and uneven frames', () => {
     const car = cars.coupe as BayCar

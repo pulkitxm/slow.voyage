@@ -10,12 +10,13 @@ export type CrewTool = 'none' | 'lance' | 'spray' | 'wrench' | 'sponge' | 'cloth
 export const crewLayout = {
   height: 1.78,
   walk: 1.32,
-  laden: 1.02,
+  laden: 1.22,
   gain: 3.4,
   slow: 3,
   turn: 5.2,
   swivel: 3.3,
   shuffle: 0.55,
+  pocket: 0.45,
   blend: 0.22,
   reach: 0.56,
   drop: 0.46,
@@ -294,6 +295,8 @@ export class CrewMember {
   private glance = 0
   private turning = 0
   private stowed = false
+  private leaving = false
+  private shrink = 1
   brace = false
   constructor(index: number) {
     this.root.visible = false
@@ -357,6 +360,9 @@ export class CrewMember {
   }
   hold(tool: CrewTool) {
     this.unstow()
+    this.leaving = false
+    this.shrink = 1
+    for (const mesh of this.tools.values()) mesh.scale.setScalar(1)
     this.tool = tool
     if (tool !== 'none' && !this.tools.has(tool)) {
       const mesh = toolMesh(tool)
@@ -382,6 +388,12 @@ export class CrewMember {
     this.holder.add(mesh)
     mesh.position.set(0, 0, 0)
     mesh.rotation.set(0, 0, 0)
+  }
+  get stowing() {
+    return this.leaving
+  }
+  putAway() {
+    this.leaving = this.tool !== 'none'
   }
   inlet(target: THREE.Vector3) {
     const mesh = this.tools.get(this.tool)
@@ -482,6 +494,11 @@ export class CrewMember {
       if (this.finalFace !== null) this.turnTo(this.finalFace, dt)
     }
     root.rotation.y = this.heading
+    if (this.leaving && !this.walking) {
+      this.shrink = Math.max(0, this.shrink - dt / crewLayout.pocket)
+      this.tools.get(this.tool)?.scale.setScalar(Math.max(0.001, this.shrink))
+      if (this.shrink <= 0) this.hold('none')
+    }
     if (!this.mixer) return
     const stepping = this.turning > 0.5 && this.bent < 0.1
     const moving = this.speed > 0.14 || stepping

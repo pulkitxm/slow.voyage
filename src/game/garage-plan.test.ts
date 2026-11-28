@@ -300,7 +300,9 @@ describe('garage bay plan', () => {
           }
           expect(eye.y).toBeGreaterThanOrEqual(cameraRoom.floor)
           expect(eye.y).toBeLessThan(4.6)
-          expect(distanceToRect(plan.car, eye)).toBeGreaterThan(1.2)
+          expect(distanceToRect(plan.car, eye)).toBeGreaterThan(
+            shot === 'front' || shot === 'rear' ? 0.95 : 1.2,
+          )
           for (const post of bayPosts) {
             expect(distanceToRect(post, eye)).toBeGreaterThan(1.1)
             if (!sightClear(eye, look, [post], 0.12))
