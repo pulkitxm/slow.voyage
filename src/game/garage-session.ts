@@ -85,6 +85,7 @@ export interface GarageHooks {
   wheelSize(index: number): { radius: number; width: number }
   car(): BayCar
   ground(x: number, z: number): number
+  slope(): number
   calm(): boolean
 }
 
@@ -108,7 +109,13 @@ export const jobSteps: Record<GarageJob['kind'], string> = {
   exhaust: 'Fitting the exhaust',
 }
 
-export const carryLayout = { ahead: 0.44, height: 0.98, pull: 0.3, floor: 0.06 } as const
+export const carryLayout = {
+  ahead: 0.44,
+  height: 0.98,
+  pull: 0.3,
+  floor: garageLayout.slab,
+  apron: 0.014,
+} as const
 
 export const bodySpring = { step: 1 / 120, most: 0.05 } as const
 
@@ -148,6 +155,7 @@ export class GarageSession {
   job: GarageJob | null = null
   pose: Pose = { x: 0, y: 0, z: 0, yaw: 0 }
   pitch = 0
+  slope = 0
   lean = 0
   lift = 0
   roll = 0
@@ -293,6 +301,7 @@ export class GarageSession {
     this.pose = { ...from }
     this.rise = from.y - this.hooks.ground(from.x, from.z)
     this.pitch = this.lean = this.pitchPace = this.leanPace = 0
+    this.slope = this.hooks.slope()
     this.lift = this.swing = this.travel = 0
     this.steer = 0
     this.phase = 'entering'
@@ -364,13 +373,21 @@ export class GarageSession {
     const direction = leg.reverse ? -1 : 1
     this.roll += step * direction
     sampleLeg(leg, this.travelled, sample)
+    const reach = this.car.wheelbase / 2
+    const ahead = Math.cos(sample.heading) * reach
+    const across = Math.sin(sample.heading) * reach
+    const nose = this.surface(sample.u + ahead, sample.v + across)
+    const tail = this.surface(sample.u - ahead, sample.v - across)
     const world = this.toWorld(sample.u, sample.v, 0, this.point)
-    const ground = this.hooks.ground(world.x, world.z) + this.rise
-    const blend = ease(span(sample.v, front - 1.7, front + 0.1))
-    const height = ground + (this.bayPose.y - ground) * blend
+    const height = (nose + tail) / 2 + this.rise
+    const slope = Math.atan2(nose - tail, this.car.wheelbase)
     this.pose.x = world.x
     this.pose.z = world.z
-    this.pose.y = dt > 0 ? damp(this.pose.y, height, 9, dt) : this.pose.y
+    if (dt > 0) {
+      this.rise = damp(this.rise, 0, 2.5, dt)
+      this.pose.y = damp(this.pose.y, height, 16, dt)
+      this.slope = damp(this.slope, slope, 12, dt)
+    }
     this.pose.yaw = this.yawOf(sample.heading)
     const wanted = -this.side * direction * Math.atan(this.car.wheelbase * sample.bend)
     this.steer = dt > 0 ? damp(this.steer, wanted, 9, dt) : wanted
@@ -385,6 +402,11 @@ export class GarageSession {
     this.travelled = 0
     this.speed = 0
     return this.leg >= legs.length
+  }
+  private surface(u: number, v: number) {
+    const world = this.toWorld(u, v, 0, this.other)
+    const ground = this.hooks.ground(world.x, world.z) + carryLayout.apron
+    return ground + (this.bayPose.y - ground) * ease(span(v, front - 0.5, front + 0.1))
   }
   private rock(target: number, dt: number) {
     if (this.hooks.calm()) {
@@ -451,6 +473,8 @@ export class GarageSession {
   private arrive() {
     this.phase = 'ready'
     this.pose = { ...this.bayPose }
+    this.slope = 0
+    this.rise = 0
     this.speed = 0
     this.steer = 0
     this.leg = this.legs.length
@@ -1411,7 +1435,7 @@ export class GarageSession {
     this.site = null
     this.rig = null
     this.wheelPlaces = []
-    this.pitch = this.lean = 0
+    this.pitch = this.lean = this.slope = 0
     this.props.group.removeFromParent()
     for (const member of this.crew) {
       member.root.removeFromParent()

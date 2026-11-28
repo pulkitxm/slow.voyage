@@ -61,8 +61,8 @@ export class GarageSites {
   }
   dispose() {
     this.refresh()
-    const { body, glass, glow, sign, pool } = this.materials
+    const { body, apron, glass, glow, sign, pool } = this.materials
     sign.map?.dispose()
-    for (const material of [body, glass, glow, sign, pool]) material.dispose()
+    for (const material of [body, apron, glass, glow, sign, pool]) material.dispose()
   }
 }

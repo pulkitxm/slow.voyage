@@ -49,7 +49,7 @@ function bench(side: 1 | -1, car: BayCar) {
   group.updateMatrixWorld(true)
   const log: string[] = []
   const state = { foam: 0, foamSweep: 0, rinse: 0, paint: 0, sheen: 0, grime: 0.8, hiss: 0 }
-  const garage: Garage = { id: 1, s: 120, side, floor: 3, yaw: 0 }
+  const garage: Garage = { id: 1, s: 120, side, x: 40, floor: 3, pad: 3.04, yaw: 0 }
   const session: { current: GarageSession | null } = { current: null }
   const rests = [
     [-0.8, car.wheelbase / 2],
@@ -99,6 +99,7 @@ function bench(side: 1 | -1, car: BayCar) {
     wheelSize: () => ({ radius: 0.33, width: 0.25 }),
     car: () => car,
     ground: () => 2.6,
+    slope: () => 0,
     calm: () => false,
   }
   const made = new GarageSession(scene, { site: () => ({ group, rig }) }, hooks)

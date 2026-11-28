@@ -1,14 +1,16 @@
-import { groundSurface } from './ground-grid'
+import { smoothStep } from './field'
 import { landscapeIds } from './landscapes'
 import { guardrailAt, roadLayout, roadPoint } from './road'
 import { waterfallClearing, waterfallsNear } from './waterfalls'
-import { angleDifference, random, shoreHeight, type World } from './world'
+import { angleDifference, clamp, random, shoreHeight, type World } from './world'
 
 export interface Garage {
   id: number
   s: number
   side: 1 | -1
+  x: number
   floor: number
+  pad: number
   yaw: number
 }
 
@@ -26,7 +28,45 @@ export const garageLayout = {
   pullIn: 9,
   rise: 1,
   dip: 1.8,
+  grade: 0.45,
+  slab: 0.06,
+  sunk: 0.04,
 } as const
+
+export const padLayout = {
+  edge: roadLayout.halfWidth + roadLayout.verge,
+  ramp: 4.4,
+  side: 11,
+  sideFade: 8,
+  back: 21.5,
+  backFade: 4,
+  reach: 48,
+} as const
+
+export function garageSurface(garage: Pick<Garage, 'floor'>) {
+  return garage.floor + garageLayout.slab
+}
+
+export function padWeight(u: number, v: number, distance: number) {
+  if (v < 1) return 0
+  const front = smoothStep(clamp((distance - padLayout.edge) / padLayout.ramp, 0, 1))
+  if (front <= 0) return 0
+  const side = 1 - smoothStep(clamp((Math.abs(u) - padLayout.side) / padLayout.sideFade, 0, 1))
+  const back = 1 - smoothStep(clamp((v - padLayout.back) / padLayout.backFade, 0, 1))
+  return front * side * back
+}
+
+export function levelled(world: World, x: number, s: number, distance: number, natural: number) {
+  const garage = stretchGarage(world, Math.floor(s / garageLayout.stretch))
+  if (!garage) return natural
+  const ds = s - garage.s
+  if (Math.abs(ds) > padLayout.reach) return natural
+  const dx = x - garage.x
+  const cos = Math.cos(garage.yaw)
+  const sin = Math.sin(garage.yaw)
+  const weight = padWeight(cos * ds - sin * dx, garage.side * (cos * dx + sin * ds), distance)
+  return weight > 0 ? natural + (garage.pad - natural) * weight : natural
+}
 
 export interface GarageFrame {
   x: number
@@ -53,27 +93,42 @@ export function garagePoint(frame: GarageFrame, u: number, v: number) {
 function siteHeights(world: World, s: number, side: 1 | -1) {
   const road = world.road(s)
   const frame = { x: road.x, s, y: road.y, yaw: road.yaw, side }
+  const pad = world.road(s + garageLayout.bay.u * Math.cos(road.yaw)).y - roadLayout.surfaceRecess
   let highest = Number.NEGATIVE_INFINITY
   let lowest = Number.POSITIVE_INFINITY
-  for (const u of [-14, -9, -4.5, 0, 4.5, 9, 14])
+  let grade = 0
+  for (const u of [-14, -9, -4.5, 0, 4.5, 9, 14]) {
+    grade = Math.max(grade, Math.abs(world.road(s + u * Math.cos(road.yaw)).y - road.y))
     for (const v of [4, 7, 11, 14, 17, 20.5]) {
       const point = garagePoint(frame, u, v)
-      const height =
-        groundSurface(world, point.x, point.s)?.height ?? world.height(point.x, point.s)
+      const height = world.natural(point.x, point.s)
       highest = Math.max(highest, height)
       lowest = Math.min(lowest, height)
     }
-  return { road: road.y, highest, lowest }
+  }
+  return { pad, highest, lowest, grade }
 }
 
-let cached: { key: string; stretches: Map<number, Garage | null> } | null = null
+let cached: {
+  landscape: string
+  roadMode: string
+  seed: number
+  stretches: Map<number, Garage | null>
+} | null = null
 
 export function stretchGarage(world: World, stretch: number): Garage | null {
   const { landscape, seed, roadMode } = world.settings
-  const key = `${landscape}/${roadMode}/${seed}`
-  if (cached?.key !== key) cached = { key, stretches: new Map() }
-  const known = cached.stretches.get(stretch)
+  if (
+    !cached ||
+    cached.seed !== seed ||
+    cached.landscape !== landscape ||
+    cached.roadMode !== roadMode
+  )
+    cached = { landscape, roadMode, seed, stretches: new Map() }
+  const stretches = cached.stretches
+  const known = stretches.get(stretch)
   if (known !== undefined) return known
+  stretches.set(stretch, null)
   const { stretch: length } = garageLayout
   const rng = random(
     seed * 6151 + Math.imul(stretch, 92821) + landscapeIds.indexOf(landscape) * 17 + 3,
@@ -89,28 +144,33 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
       if (guardrailAt(world, s + along, side)) railed = true
     if (railed) continue
     const heights = siteHeights(world, s, side)
-    if (heights.lowest < shoreHeight + 0.6) continue
-    const rise = heights.highest - heights.road
-    const dip = heights.road - heights.lowest
+    if (heights.lowest < shoreHeight + 0.6 || heights.pad < shoreHeight + 0.6) continue
+    const rise = heights.highest - heights.pad
+    const dip = heights.pad - heights.lowest
     if (rise > garageLayout.rise || dip > garageLayout.dip) continue
+    if (heights.grade > garageLayout.grade) continue
     const centre = roadPoint(world.road(s), s, side * 15)
     if (waterfallClearing(waterfallsNear(world, s), centre.x, centre.s)) continue
-    const score = turn * 20 + rise + dip * 0.5
-    if (!best || score < best.score)
+    const score = turn * 20 + Math.max(0, rise) + Math.max(0, dip) * 0.5 + heights.grade
+    if (!best || score < best.score) {
+      const road = world.road(s)
       best = {
         garage: {
           id: stretch,
           s,
           side,
-          floor: Math.max(heights.road, heights.highest) + 0.06,
-          yaw: world.road(s).yaw,
+          x: road.x,
+          floor: heights.pad - garageLayout.sunk,
+          pad: heights.pad,
+          yaw: road.yaw,
         },
         score,
       }
+    }
     if (score < 0.4) break
   }
   const garage = best?.garage ?? null
-  cached.stretches.set(stretch, garage)
+  stretches.set(stretch, garage)
   return garage
 }
 

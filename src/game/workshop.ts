@@ -211,6 +211,7 @@ export class Workshop {
       }),
       car: () => this.bayCar,
       ground: (x, z) => groundSurface(this.world, x, -z)?.height ?? this.world.height(x, -z),
+      slope: () => this.car().group.rotation.x,
       calm: () => this.settings().motion === 'calm' || this.reduced?.matches === true,
     })
   }
@@ -451,9 +452,9 @@ export class Workshop {
     return true
   }
   private pose(car: VehicleModel) {
-    const { pose, lift, pitch, lean } = this.session
+    const { pose, lift, pitch, slope, lean } = this.session
     car.group.position.set(pose.x, pose.y + lift, pose.z)
-    car.group.rotation.set(pitch, pose.yaw, lean, 'YXZ')
+    car.group.rotation.set(pitch + slope, pose.yaw, lean, 'YXZ')
     car.group.updateMatrixWorld(true)
   }
   private placeWheels(car: VehicleModel) {

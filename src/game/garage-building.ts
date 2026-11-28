@@ -66,25 +66,28 @@ class Kit {
   }
 }
 
+export const apronLayout = { columns: 60, rows: 18, road: 0.012, door: 0.016 } as const
+
+export function apronHeight(world: World, frame: GarageFrame, u: number, v: number) {
+  const { apron, front } = garageLayout
+  const point = garagePoint(frame, u, v)
+  const ground = groundSurface(world, point.x, point.s)?.height ?? world.height(point.x, point.s)
+  const along = Math.min(1, Math.max(0, (v - apron.v) / (front - apron.v)))
+  return ground + apronLayout.road + (apronLayout.door - apronLayout.road) * along
+}
+
 function apronGeometry(world: World, frame: GarageFrame) {
   const { apron, front } = garageLayout
-  const columns = 16
-  const rows = 6
+  const { columns, rows } = apronLayout
   const positions: number[] = []
   const colors: number[] = []
   const tone = new THREE.Color(garagePalette.apron)
-  const line = new THREE.Color(garagePalette.line)
   for (let row = 0; row <= rows; row++)
     for (let column = 0; column <= columns; column++) {
       const u = -apron.u + (2 * apron.u * column) / columns
       const v = apron.v + ((front + 0.2 - apron.v) * row) / rows
-      const point = garagePoint(frame, u, v)
-      const ground =
-        groundSurface(world, point.x, point.s)?.height ?? world.height(point.x, point.s)
-      const edge = row === rows ? frame.y - 0.02 : ground + 0.05
-      positions.push(frame.side * v, edge - frame.y, -u)
-      const painted = row >= rows - 3 && Math.abs(u - garageLayout.bay.u) < 3.1
-      ;(painted && (column === 3 || column === 7) ? line : tone).toArray(colors, colors.length)
+      positions.push(frame.side * v, apronHeight(world, frame, u, v) - frame.y, -u)
+      tone.toArray(colors, colors.length)
     }
   const indices: number[] = []
   for (let row = 0; row < rows; row++)
@@ -127,6 +130,7 @@ export function garageSign() {
 
 export interface GarageMaterials {
   body: THREE.MeshStandardMaterial
+  apron: THREE.MeshStandardMaterial
   glass: THREE.MeshStandardMaterial
   glow: THREE.MeshStandardMaterial
   sign: THREE.MeshStandardMaterial
@@ -137,6 +141,14 @@ export function garageMaterials(): GarageMaterials {
   const sign = garageSign()
   return {
     body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.04 }),
+    apron: new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.9,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    }),
     glass: new THREE.MeshStandardMaterial({
       color: garagePalette.glass,
       roughness: 0.12,
@@ -182,7 +194,13 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   kit.box(garagePalette.wall, 0, 0, back - 0.15, 2 * half, wallHeight, 0.3)
   for (const end of [-half, half])
     kit.box(garagePalette.wall, end, 0, middle, 0.3, wallHeight, depth)
-  kit.box(garagePalette.plinth, 0, 0, front - 0.05, 2 * half + 0.3, 0.7, 0.32)
+  for (const [from, to] of [
+    [-half - 0.15, door.from - 0.24],
+    [door.to + 0.24, half + 0.15],
+  ] as const)
+    kit.box(garagePalette.plinth, (from + to) / 2, 0, front - 0.05, to - from, 0.7, 0.32)
+  for (const edge of [-3, 3])
+    kit.box(garagePalette.line, bay.u + edge, 0.05, front - 1.6, 0.12, 0.012, 3)
   kit.box(
     garagePalette.wall,
     (door.from - half) / 2,
@@ -300,7 +318,7 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   const body = new THREE.Mesh(kit.build(), materials.body)
   const glow = new THREE.Mesh(shine.build(), materials.glow)
   const glass = new THREE.Mesh(panes.build(), materials.glass)
-  const apron = new THREE.Mesh(apronGeometry(world, frame), materials.body)
+  const apron = new THREE.Mesh(apronGeometry(world, frame), materials.apron)
   const signGeometry = new THREE.PlaneGeometry(2 * half - 1, 1.1)
   if (side < 0) signGeometry.rotateY(Math.PI)
   const sign = new THREE.Mesh(signGeometry, materials.sign)

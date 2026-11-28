@@ -1,6 +1,7 @@
 import type { ControllerBindings, ControllerMode } from './controller-bindings'
 import type { EngineId } from './engine-catalog'
 import { roadCurve, smoothStep, terrainField } from './field'
+import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
 import { type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
 import { openSurface } from './open-grid'
@@ -170,6 +171,12 @@ export class World {
     return { x, y, dx, dy, yaw: Math.atan2(-dx, 1) }
   }
   height(position: number, s: number) {
+    return this.ground(position, s, true)
+  }
+  natural(position: number, s: number) {
+    return this.ground(position, s, false)
+  }
+  private ground(position: number, s: number, padded: boolean) {
     const center = this.road(s)
     const x = position
     const offset = x - center.x
@@ -199,7 +206,8 @@ export class World {
     const blend = smoothStep(
       clamp((distance - roadLayout.halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),
     )
-    return shelved(level - roadLayout.surfaceRecess + blend * relief)
+    const natural = shelved(level - roadLayout.surfaceRecess + blend * relief)
+    return padded ? levelled(this, x, s, distance, natural) : natural
   }
 
   guardrail(s: number, side: number) {
