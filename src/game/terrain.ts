@@ -588,8 +588,10 @@ export class Terrain {
           !waterfallClearing(falls, boulder.x, boulder.s) &&
           !garageClearing(this.world, boulder.x, boulder.s),
       )
-      const solidTop = (solid: Boulder) =>
-        solid.rise === undefined ? undefined : groundSurface.sample(solid.x, solid.s) + solid.rise
+      const standing = (solid: Boulder) =>
+        solid.rise === undefined
+          ? {}
+          : { rise: solid.rise, top: groundSurface.sample(solid.x, solid.s) + solid.rise }
       group.userData.stones = {
         list: [...scattered],
         ground: (x: number, s: number) => groundSurface.sample(x, s),
@@ -599,7 +601,7 @@ export class Terrain {
           x: boulder.x,
           s: boulder.s,
           radius: boulder.radius,
-          top: solidTop(boulder),
+          ...standing(boulder),
         })
       const planted = planPlants(
         this.world,
@@ -617,7 +619,7 @@ export class Terrain {
       group.userData.stones.list.push(...planted)
       for (const plant of planted)
         if (plant.radius > 0)
-          trunks.push({ x: plant.x, s: plant.s, radius: plant.radius, top: solidTop(plant) })
+          trunks.push({ x: plant.x, s: plant.s, radius: plant.radius, ...standing(plant) })
     }
     yield
     const beside = this.world.road(start + groundLayout.tileLength / 2).x

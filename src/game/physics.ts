@@ -5,6 +5,7 @@ import {
   boundaryObstacle,
   type ObstacleMaterial,
   railObstacles,
+  rideable,
   type Trunk,
   terrainBounds,
   trunkObstacle,
@@ -19,7 +20,7 @@ import { NitroTank, nitroForce } from './nitro'
 import { engineProfiles, Gearbox } from './powertrain'
 import { stabilize } from './stability'
 import { Steering, steeringLimit } from './steering'
-import { Suspension } from './suspension'
+import { Suspension, type WheelState } from './suspension'
 import { solveTires } from './tires'
 import {
   angleDifference,
@@ -69,6 +70,7 @@ const gripSteeringShare = 1.5
 const shudder = 0.12
 export const aidLamps = { hold: 0.3, stability: 0.6 }
 export const feathering = { ease: 3, recover: 0.4, floor: 0.3 }
+export const rocks = { brisk: 12, drag: 3, felt: 0.15, shake: 0.8, toss: 2, buck: 1.2, grind: 3 }
 
 export class CarPhysics {
   x = 0
@@ -114,6 +116,7 @@ export class CarPhysics {
   stabilityLamp = 0
   feather = 1
   deflection = 0
+  mounted = 0
   tireSteeringLimit = Number.POSITIVE_INFINITY
   trunks: (s: number, x: number) => Iterable<Trunk> = () => []
   suspension: Suspension
@@ -326,6 +329,7 @@ export class CarPhysics {
         !this.suspension.wheels.some((wheel) => wheel.skidding || wheel.spinning),
       vehicle.wheelbase,
       gripSteering,
+      this.offroad || this.speed < 0 ? null : this.world.road(this.s).yaw,
     )
     this.suspension.updateSteering(this.steering)
     const acceleration = solveTires(
@@ -376,7 +380,16 @@ export class CarPhysics {
       this.impact = Math.max(this.impact, stick.lug * shudder)
     const footprint = bodyFootprint(settings)
     const obstacles = railObstacles(this.world, this, footprint)
+    const mounds = this.suspension.mounds
+    const wheelRadius = this.suspension.metrics.wheelRadius
+    const within = Math.max(footprint.front, footprint.rear) + footprint.halfWidth + 1
+    mounds.length = 0
     for (const trunk of this.trunks(this.s, this.x)) {
+      if (rideable(trunk, wheelRadius)) {
+        if (Math.hypot(trunk.x - this.x, trunk.s - this.s) < within + trunk.radius)
+          mounds.push(trunk)
+        continue
+      }
       const obstacle = trunkObstacle(this, footprint, trunk)
       if (obstacle) obstacles.push(obstacle)
     }
@@ -435,6 +448,33 @@ export class CarPhysics {
         Math.sign(this.lateralSpeed) * Math.min(Math.abs(this.lateralSpeed), slowdown)
     }
     this.suspension.update(dt, this, acceleration.forward, acceleration.lateral, handbrake)
+    const climber = this.suspension.wheels.reduce<WheelState | null>(
+      (highest, wheel) => (wheel.contact && wheel.lift > (highest?.lift ?? 0) ? wheel : highest),
+      null,
+    )
+    const mounted = climber?.lift ?? 0
+    if (climber) {
+      const jolt =
+        clamp(mounted / wheelRadius, 0, 1) * clamp(Math.abs(this.speed) / rocks.brisk, 0, 1)
+      this.speed *= Math.exp(-rocks.drag * jolt * dt)
+      if (jolt > rocks.felt) {
+        if (this.mounted === 0) {
+          this.hits++
+          this.hitStrength = jolt
+          this.hitMaterial = 'rock'
+        }
+        this.scrape = Math.min(Math.abs(this.speed), rocks.grind)
+        this.scrapeMaterial = 'rock'
+        this.scrapeX = climber.x
+        this.scrapeS = climber.s
+        this.scrapeNormalX = this.scrapeNormalS = 0
+      }
+      this.impact = Math.max(this.impact, jolt * rocks.shake)
+      this.verticalSpeed = Math.min(this.verticalSpeed, rocks.toss)
+      this.pitchRate = clamp(this.pitchRate, -rocks.buck, rocks.buck)
+      this.rollRate = clamp(this.rollRate, -rocks.buck, rocks.buck)
+    }
+    this.mounted = mounted
     this.offroad = this.suspension.wheels.some((wheel) => wheel.contact && !wheel.onRoad)
     this.sand = this.suspension.wheels.some((wheel) => wheel.contact && wheel.sand)
     this.slip =

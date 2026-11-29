@@ -23,16 +23,15 @@ export const boulderLayout = {
   nearest: 7.5,
   farthest: 46,
   sink: 0.3,
-  rise: 0.5,
   cluster: 3.2,
   plantNearest: 6,
   plantFarthest: 40,
   kinds: [
-    { url: stoneUrl, part: '', glow: 1, size: [0.5, 1.3], rock: true, solid: 0.42 },
-    { url: slabUrl, part: '', glow: 1, size: [0.6, 1.5], rock: true, solid: 0.42 },
-    { url: boulderUrl, part: '', glow: 1, size: [1.3, 3.4], rock: true, solid: 0.42 },
+    { url: stoneUrl, part: '', glow: 1, size: [0.5, 1.3], rock: true, solid: 0.42, rise: 0.53 },
+    { url: slabUrl, part: '', glow: 1, size: [0.6, 1.5], rock: true, solid: 0.42, rise: 0.23 },
+    { url: boulderUrl, part: '', glow: 1, size: [1.3, 3.4], rock: true, solid: 0.42, rise: 0.58 },
     { url: quiverUrl, part: '', size: [2.2, 3.6], rock: false, solid: 0.14, glow: 2.1 },
-    { url: stumpUrl, part: '', size: [1.1, 1.9], rock: false, solid: 0.3, glow: 1.7, rise: 0.5 },
+    { url: stumpUrl, part: '', size: [1.1, 1.9], rock: false, solid: 0.3, glow: 1.7, rise: 0.55 },
     { url: fernUrl, part: 'fern_tall', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
     { url: fernUrl, part: 'fern_wide', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
     { url: fernUrl, part: 'fern_small', size: [0.9, 1.5], rock: false, solid: 0, glow: 2.6 },
@@ -172,6 +171,11 @@ export interface Boulder {
   rise?: number
 }
 
+function standing(kind: number) {
+  const spec = boulderLayout.kinds[kind]
+  return spec && 'rise' in spec ? spec.rise : 1
+}
+
 export function planBoulders(world: World, start: number, length: number, rng: () => number) {
   const wanted = landscapeProfiles[world.settings.landscape].boulders
   const list: Boulder[] = []
@@ -194,7 +198,7 @@ export function planBoulders(world: World, start: number, length: number, rng: (
       yaw,
       size,
       radius: size * 0.42,
-      rise: size * boulderLayout.rise,
+      rise: size * standing(kind),
     })
     const companions = Math.floor(rng() * 3)
     for (let extra = 0; extra < companions; extra++) {
@@ -214,7 +218,7 @@ export function planBoulders(world: World, start: number, length: number, rng: (
         yaw: rng() * 6.283,
         size: girth,
         radius: girth * 0.42,
-        rise: girth * boulderLayout.rise,
+        rise: girth * standing(small),
       })
     }
   }

@@ -3,7 +3,7 @@ import { neutralInput } from './controls'
 import { HeadingHold, handsOff, headingHold } from './heading-hold'
 import { CarPhysics, type Input } from './physics'
 import { roadCoordinates } from './road'
-import { defaults, type Settings, type Vehicle, World } from './world'
+import { angleDifference, defaults, type Settings, type Vehicle, World } from './world'
 
 const step = 1 / 120
 const throttle: Input = { ...neutralInput, throttle: 1 }
@@ -59,6 +59,21 @@ describe('the heading hold', () => {
     expect(hold.heading).toBe(knocked)
   })
 
+  test('lines up with a road it is nearly parallel to and leaves a chosen angle alone', () => {
+    const hold = new HeadingHold()
+    const road = 0.2
+    const nearly = road + headingHold.parallel / 2
+    hold.trim({ yaw: nearly, yawRate: 0, speed: 30 }, 0, true, 2.7, 0.2, road)
+    expect(hold.heading).toBe(road)
+    expect(hold.trim({ yaw: nearly, yawRate: 0, speed: 30 }, 0, true, 2.7, 0.2, road)).toBeLessThan(
+      0,
+    )
+    const angled = new HeadingHold()
+    const chosen = road + headingHold.parallel * 3
+    angled.trim({ yaw: chosen, yawRate: 0, speed: 30 }, 0, true, 2.7, 0.2, road)
+    expect(angled.heading).toBe(chosen)
+  })
+
   test('counts keys, sticks and touch as hands off only when nothing is pressed', () => {
     expect(handsOff(0, null)).toBe(true)
     expect(handsOff(0, 'digital')).toBe(true)
@@ -112,6 +127,29 @@ describe('driving straight with no steering input', () => {
     )
     expect(farthest).toBeLessThan(1)
     expect(car.hits).toBe(0)
+  })
+
+  test('two taps to change lane leave the car parallel to the road, not creeping across it', () => {
+    const settings: Settings = { ...defaults, roadMode: 'straight' }
+    const world = new World(settings)
+    const car = new CarPhysics(world)
+    car.reset(300)
+    car.speed = 32
+    const drive = (steps: number, steer: number) => {
+      for (let index = 0; index < steps; index++)
+        car.update(step, { ...throttle, steer, steeringSource: steer ? 'digital' : null }, settings)
+    }
+    drive(120, 0)
+    drive(18, 1)
+    drive(90, 0)
+    drive(18, -1)
+    drive(240, 0)
+    const settled = roadCoordinates(world, car.x, car.s)
+    expect(Math.abs(settled.distance)).toBeGreaterThan(0.3)
+    expect(Math.abs(angleDifference(car.yaw, settled.road.yaw))).toBeLessThan(0.0005)
+    drive(720, 0)
+    const later = roadCoordinates(world, car.x, car.s)
+    expect(Math.abs(later.distance - settled.distance)).toBeLessThan(0.02)
   })
 
   test('a tap still turns the car and the new heading is then held', () => {
