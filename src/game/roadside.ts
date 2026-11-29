@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { garageClearing } from './garages'
 import { sharpness } from './graphics'
 import { guardrailAt, roadPoint } from './road'
 import { angleDifference, type World } from './world'
@@ -87,6 +88,7 @@ export function delineators(world: World, start: number, length: number) {
     for (const side of [-1, 1]) {
       if (guardrailAt(world, s, side)) continue
       const point = roadPoint(road, s, side * postOffset)
+      if (garageClearing(world, point.x, point.s)) continue
       const ground = world.height(point.x, point.s)
       if (ground < road.y - 1.2) continue
       spots.push({ x: point.x, y: ground, s: point.s })
@@ -108,10 +110,8 @@ export function delineators(world: World, start: number, length: number) {
   return { posts, reflectors, spots }
 }
 
-export function chevrons(world: World, start: number, length: number) {
-  const posts: THREE.BufferGeometry[] = []
-  const panels: THREE.BufferGeometry[] = []
-  const feet: { x: number; s: number }[] = []
+export function chevronSpots(world: World, start: number, length: number) {
+  const spots: { x: number; s: number; yaw: number; side: number; ground: number }[] = []
   const { chevronSpacing, chevronCurve, chevronOffset } = roadsideLayout
   const first = Math.ceil(start / chevronSpacing) * chevronSpacing
   for (let s = first; s < start + length; s += chevronSpacing) {
@@ -121,22 +121,33 @@ export function chevrons(world: World, start: number, length: number) {
     if (guardrailAt(world, s, side)) continue
     const road = world.road(s)
     const point = roadPoint(road, s, side * chevronOffset)
+    if (garageClearing(world, point.x, point.s)) continue
     const ground = world.height(point.x, point.s)
     if (ground < road.y - 1.5) continue
-    feet.push({ x: point.x, s: point.s })
+    spots.push({ x: point.x, s: point.s, yaw: road.yaw, side, ground })
+  }
+  return spots
+}
+
+export function chevrons(world: World, start: number, length: number) {
+  const posts: THREE.BufferGeometry[] = []
+  const panels: THREE.BufferGeometry[] = []
+  const feet: { x: number; s: number }[] = []
+  for (const spot of chevronSpots(world, start, length)) {
+    feet.push({ x: spot.x, s: spot.s })
     posts.push(
       placed(
         tinted(new THREE.BoxGeometry(0.06, 1.5, 0.06), delineatorLook.steel),
-        road.yaw,
-        point.x,
-        ground + 0.75,
-        point.s,
+        spot.yaw,
+        spot.x,
+        spot.ground + 0.75,
+        spot.s,
       ),
     )
     const panel = new THREE.PlaneGeometry(0.75, 0.6)
-    if (side < 0) panel.scale(-1, 1, 1)
-    panel.rotateY(road.yaw)
-    panel.translate(point.x, ground + 1.35, -point.s)
+    if (spot.side < 0) panel.scale(-1, 1, 1)
+    panel.rotateY(spot.yaw)
+    panel.translate(spot.x, spot.ground + 1.35, -spot.s)
     panels.push(panel)
   }
   return { posts, panels, feet }

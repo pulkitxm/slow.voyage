@@ -5,6 +5,7 @@ import { type Boulder, Boulders, planBoulders, planPlants } from './boulders'
 import { CanopyIndex, canopyShade, shadeStops, shadeTone, tuftLight } from './canopy'
 import { type Trunk, trunkRadius } from './collision'
 import { evergreenRelief, evergreenTile, Foliage, plantTint } from './foliage'
+import { garageClearing } from './garages'
 import {
   grassDead,
   grassFragmentColor,
@@ -564,7 +565,11 @@ export class Terrain {
         start,
         groundLayout.tileLength,
         random(Math.imul(id, 613) + settings.seed * 211 + 5),
-      ).filter((boulder) => !waterfallClearing(falls, boulder.x, boulder.s))
+      ).filter(
+        (boulder) =>
+          !waterfallClearing(falls, boulder.x, boulder.s) &&
+          !garageClearing(this.world, boulder.x, boulder.s),
+      )
       group.userData.stones = {
         list: [...scattered],
         ground: (x: number, s: number) => groundSurface.sample(x, s),
@@ -579,6 +584,7 @@ export class Terrain {
       ).filter(
         (plant) =>
           !waterfallClearing(falls, plant.x, plant.s) &&
+          !garageClearing(this.world, plant.x, plant.s) &&
           !scattered.some(
             (rock) => Math.hypot(rock.x - plant.x, rock.s - plant.s) < rock.radius + 0.8,
           ),
@@ -595,7 +601,10 @@ export class Terrain {
       start,
       canopyReach * 2,
       groundLayout.tileLength,
-    ).filter((tree) => !waterfallClearing(falls, tree.x, tree.s))
+    ).filter(
+      (tree) =>
+        !waterfallClearing(falls, tree.x, tree.s) && !garageClearing(this.world, tree.x, tree.s),
+    )
     if (profile.palms && settings.season !== 'winter') {
       const palmCount = low ? Math.round(profile.palms / 2) : profile.palms
       const fernCount = Math.round(palmCount * palmLayout.ferns)
@@ -612,7 +621,12 @@ export class Terrain {
           const yaw = rng() * Math.PI * 2
           const point = roadPoint(this.world.road(s), s, side * (palm ? reach : reach * 0.6))
           const ground = roadsidePlantHeight(this.world, point.x, point.s)
-          if (ground === null || waterfallClearing(falls, point.x, point.s)) continue
+          if (
+            ground === null ||
+            waterfallClearing(falls, point.x, point.s) ||
+            garageClearing(this.world, point.x, point.s)
+          )
+            continue
           pose.position.set(point.x, ground - 0.05, -point.s)
           pose.rotation.set(0, yaw, 0)
           pose.scale.setScalar(size)
@@ -669,6 +683,7 @@ export class Terrain {
           : (rng() > 0.5 ? 1 : -1) * (8 + rng() ** 1.6 * 350)
         if (Math.abs(d) < (shrub ? 7 : 12)) continue
         const x = this.world.road(s).x + d
+        if (garageClearing(this.world, x, s)) continue
         const elevation = roadsidePlantHeight(this.world, x, s)
         if (elevation === null) continue
         const h = shrub ? 2 + rng() * 4 : variant >= 4 ? 6 + rng() * 6 : 5 + rng() * 4
@@ -744,6 +759,7 @@ export class Terrain {
           (roadLayout.halfWidth + roadLayout.shoulder + 0.15 + vergeStart(s) + rng() ** 2.2 * 23)
       const road = this.world.road(s)
       const x = road.x + d
+      if (garageClearing(this.world, x, s)) continue
       const roadsideDistance = Math.abs(roadCoordinates(this.world, x, s).distance)
       if (roadsideDistance < roadLayout.halfWidth + roadLayout.shoulder) continue
       const elevation = groundSurface.sample(x, s)
