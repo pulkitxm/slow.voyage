@@ -55,6 +55,11 @@ Local pre-commit checks remain mandatory.
 | P / Escape       | Pause                                                            |
 | H                | Help                                                             |
 
+The drive pauses itself, with the same screen as the pause key, when the tab is
+hidden or the window loses focus, and when the car has stood still with nothing
+pressed for 45 seconds outside full autodrive, the garage and the settings. It
+waits there until you choose to keep going.
+
 Touch devices have steering and pedal buttons. Settings include seven vehicles
 with front, rear, or four-wheel drive, twenty-four engines and the 87 real cars
 they went into, switchable antilock brakes, brake force distribution, and
