@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { landscapeProfiles } from './landscapes'
+import type { Air } from './scenes/scene'
 import type { Daylight, Settings, Weather } from './world'
 
 export const sunOffset = { x: -90, z: -80 }
@@ -158,6 +159,27 @@ function phaseProfile(phase: DayPhase, weather: Weather, season: Settings['seaso
 
 export type AtmosphereProfile = ReturnType<typeof phaseProfile>
 
+function tinted(color: string, tint: string | undefined) {
+  return tint ? `#${scratch.set(color).multiply(scratchTarget.set(tint)).getHexString()}` : color
+}
+
+export function aired(profile: AtmosphereProfile, air: Air | undefined): AtmosphereProfile {
+  if (!air) return profile
+  const horizon = tinted(profile.horizon, air.haze)
+  const sky = tinted(profile.sky, air.sky)
+  return {
+    ...profile,
+    horizon,
+    sky,
+    skyFill: mixColor(horizon, sky, lightBalance.zenithShare),
+    sun: tinted(profile.sun, air.sun),
+    sunlight: profile.sunlight * (air.sunlight ?? 1),
+    ambient: profile.ambient * (air.ambient ?? 1),
+    fill: profile.fill * (air.ambient ?? 1),
+    fog: profile.fog * (air.fog ?? 1),
+  }
+}
+
 export const airScatter = { clear: [0.86, 1, 1.24], from: 0.0012, to: 0.003 } as const
 
 export function scatterFor(density: number) {
@@ -252,16 +274,21 @@ function mixProfiles(from: AtmosphereProfile, to: AtmosphereProfile, amount: num
 }
 
 export function atmosphereProfile(
-  settings: Pick<Settings, 'daylight' | 'weather' | 'season'>,
+  settings: Pick<Settings, 'daylight' | 'weather' | 'season'> &
+    Partial<Pick<Settings, 'landscape'>>,
   clock = 0,
 ): AtmosphereProfile {
+  const air = settings.landscape ? landscapeProfiles[settings.landscape].air : undefined
   if (settings.daylight !== 'cycle')
-    return phaseProfile(settings.daylight, settings.weather, settings.season)
+    return aired(phaseProfile(settings.daylight, settings.weather, settings.season), air)
   const stage = cycleStage(clock)
   const from = phaseProfile(stage.from, settings.weather, settings.season)
-  return stage.blend
-    ? mixProfiles(from, phaseProfile(stage.to, settings.weather, settings.season), stage.blend)
-    : from
+  return aired(
+    stage.blend
+      ? mixProfiles(from, phaseProfile(stage.to, settings.weather, settings.season), stage.blend)
+      : from,
+    air,
+  )
 }
 
 export const reflectionSize = { full: 256, coarse: 64 }

@@ -11,6 +11,7 @@ import {
   Gauge,
   History,
   Leaf,
+  type LucideIcon,
   Moon,
   Motorbike,
   Mountain,
@@ -25,49 +26,28 @@ import {
   Waves,
   Zap,
 } from 'lucide-react'
+import { type Landscape, landscapeIds, landscapeProfiles } from '../game/landscapes'
 import type { Drivetrain } from '../game/vehicles'
 import type { Vehicle } from '../game/world'
 
 export { cameras } from '../game/settings'
-export const landscapes = [
-  {
-    id: 'highlands',
-    title: 'The Highlands',
-    subtitle: 'Rolling hills. Open horizons.',
-    icon: Trees,
-  },
-  {
-    id: 'alpine',
-    title: 'Alpine Pass',
-    subtitle: 'A little closer to the clouds.',
-    icon: Mountain,
-  },
-  { id: 'desert', title: 'Desert Highway', subtitle: 'Quiet sands. Endless skies.', icon: Sun },
-  {
-    id: 'forest',
-    title: 'Old Forest',
-    subtitle: 'Tall pines. Soft light.',
-    icon: TreePine,
-  },
-  {
-    id: 'canyon',
-    title: 'Red Canyon',
-    subtitle: 'Mesas and long shadows.',
-    icon: Sunrise,
-  },
-  {
-    id: 'fjord',
-    title: 'Northern Lakes',
-    subtitle: 'Still water. Snowy tops.',
-    icon: Waves,
-  },
-  {
-    id: 'jungle',
-    title: 'Monsoon Jungle',
-    subtitle: 'Thick canopy. Falling water.',
-    icon: TreePalm,
-  },
-] as const
+
+const landscapeIcons: Record<Landscape, LucideIcon> = {
+  highlands: Trees,
+  alpine: Mountain,
+  desert: Sun,
+  forest: TreePine,
+  canyon: Sunrise,
+  fjord: Waves,
+  jungle: TreePalm,
+}
+export const landscapes = landscapeIds.map((id) => ({
+  id,
+  title: landscapeProfiles[id].title,
+  subtitle: landscapeProfiles[id].subtitle,
+  swatch: landscapeProfiles[id].swatch,
+  icon: landscapeIcons[id],
+}))
 export const seasons = [
   { id: 'summer', label: 'Summer', icon: Sun },
   { id: 'autumn', label: 'Autumn', icon: Leaf },

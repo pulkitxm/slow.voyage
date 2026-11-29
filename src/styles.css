@@ -394,29 +394,10 @@ svg {
   border-radius: 4px;
   overflow: hidden;
   position: relative;
-  background: linear-gradient(180deg, #bad3cf 0 43%, #9bad73 44% 70%, #687f58 71%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #f2f2e5;
-}
-.landscape-preview.alpine {
-  background: linear-gradient(180deg, #b9ced1 0 40%, #dee3db 41% 53%, #80947e 54% 70%, #6d806e 71%);
-}
-.landscape-preview.desert {
-  background: linear-gradient(180deg, #d7c5ae 0 43%, #d0b27f 44% 70%, #b59668 71%);
-}
-.landscape-preview.forest {
-  background: linear-gradient(180deg, #c3d3cc 0 38%, #55724f 39% 70%, #3f5a40 71%);
-}
-.landscape-preview.canyon {
-  background: linear-gradient(180deg, #e3c6a8 0 43%, #c9774b 44% 70%, #a55a39 71%);
-}
-.landscape-preview.fjord {
-  background: linear-gradient(180deg, #c9d8dd 0 40%, #e4e9e6 41% 50%, #6f8fa3 51% 72%, #8c9160 73%);
-}
-.landscape-preview.jungle {
-  background: linear-gradient(180deg, #bcd3c4 0 36%, #3f7a3a 37% 70%, #2c5a2c 71%);
 }
 .mini-mountain {
   position: absolute;

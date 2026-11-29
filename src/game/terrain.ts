@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asphaltTexture } from './asphalt'
-import { type Boulder, Boulders, planBoulders, planPlants } from './boulders'
+import { type Boulder, Boulders, planBoulders, planFlora } from './boulders'
 import { CanopyIndex, canopyShade, shadeStops, shadeTone, tuftLight } from './canopy'
 import { clearance, type Trunk, trunkRadius } from './collision'
 import { evergreenRelief, evergreenTile, Foliage, plantTint } from './foliage'
@@ -32,7 +32,7 @@ import { groundLayout } from './ground-grid'
 import { GroundSampler } from './ground-sample'
 import { guardRailMaterial, guardRails } from './guard-rail'
 import { landmarkFootprints, landmarkGeometry, landmarksBetween } from './landmarks'
-import { landscapeProfiles } from './landscapes'
+import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
 import { OpenGround } from './open-ground'
 import { easySceneryLayout, lightSceneryLayout, OpenScenery, sceneryLayout } from './open-scenery'
@@ -87,8 +87,7 @@ export const palettes = {
 }
 function terrainColors(settings: Settings) {
   const palette = palettes[settings.season]
-  const profile = landscapeProfiles[settings.landscape]
-  const ground = profile.sand || settings.season !== 'winter' ? profile.ground : null
+  const ground = groundTones(settings)
   return {
     base: new THREE.Color(ground?.base ?? palette.grass),
     light: new THREE.Color(ground?.light ?? palette.light),
@@ -275,13 +274,16 @@ export class Terrain {
     this.open.group.userData.label = 'open-ground'
     scene.add(this.open.group)
     this.foliage = new Foliage(world.settings.season, software)
+    this.foliage.use(landscapeProfiles[world.settings.landscape].trees)
     this.tintFoliage(world.settings)
+    this.boulders = software ? null : new Boulders(world.settings.landscape)
     this.scenery = new OpenScenery(
       world,
       this.foliage,
       this.shadeMaterial ? { material: this.shadeMaterial, disc: this.shadeDisc } : null,
       quality,
       view.scenery,
+      this.boulders,
     )
     this.scenery.group.userData.label = 'open-scenery'
     scene.add(this.scenery.group)
@@ -340,7 +342,6 @@ export class Terrain {
     scene.add(this.fallWarmUp)
     this.roadPhoto = software ? null : loadRoadSurface()
     this.grassMaterial.fieldUniforms.fieldStoneMap.value = this.roadPhoto?.albedo ?? null
-    this.boulders = software ? null : new Boulders()
     if (this.boulders) scene.add(this.boulders.group)
     this.roadSurface = new RoadSurface(
       this.asphalt,
@@ -566,7 +567,7 @@ export class Terrain {
       water.renderOrder = 2
       this.addMesh(
         group,
-        cragGeometry(this.world, fall, profile.field?.rock ?? '#807d74'),
+        cragGeometry(this.world, fall, fieldTone(settings, 'rock', '#807d74')),
         this.landmarkMaterial,
       ).castShadow = true
       trunks.push(...cragFootprint(fall))
@@ -577,7 +578,7 @@ export class Terrain {
       if (built.glow) this.addMesh(group, built.glow, this.glowMaterial)
       trunks.push({ x: landmark.x, s: landmark.s, radius: landmarkFootprints[landmark.kind] })
     }
-    if (this.boulders?.loaded) {
+    if (this.boulders && !this.boulders.failed) {
       const scattered = planBoulders(
         this.world,
         start,
@@ -603,12 +604,7 @@ export class Terrain {
           radius: boulder.radius,
           ...standing(boulder),
         })
-      const planted = planPlants(
-        this.world,
-        start,
-        groundLayout.tileLength,
-        random(Math.imul(id, 389) + settings.seed * 97 + 11),
-      ).filter(
+      const planted = planFlora(this.world, start, groundLayout.tileLength, id).filter(
         (plant) =>
           !waterfallClearing(falls, plant.x, plant.s) &&
           !garageClearing(this.world, plant.x, plant.s) &&
@@ -1051,9 +1047,11 @@ export class Terrain {
       | undefined
     const gap = id - this.current
     const near = gap < -stoneReach.behind || gap > stoneReach.ahead ? null : Math.abs(gap) <= 1
-    if (!stones || !this.boulders || stones.near === near) return
+    const settled = stones?.near === near && group.userData.loaded === this.boulders?.revision
+    if (!stones || !this.boulders || settled) return
     group.userData.release?.()
     stones.near = near
+    group.userData.loaded = this.boulders.revision
     group.userData.release =
       near === null ? undefined : this.boulders.add(stones.list, stones.ground, near)
   }
@@ -1093,6 +1091,8 @@ export class Terrain {
     this.fogFloor = view.fog
     this.clear()
     this.rebuilding = true
+    this.boulders?.use(settings.landscape)
+    this.foliage.use(landscapeProfiles[settings.landscape].trees)
     this.foliage.update(settings.season)
     this.tintFoliage(settings)
     this.grassMaterial.setAppearance(settings)

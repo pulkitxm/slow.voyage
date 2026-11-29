@@ -1,231 +1,48 @@
-export type Landscape = 'highlands' | 'alpine' | 'desert' | 'forest' | 'canyon' | 'fjord' | 'jungle'
+import { alpine } from './scenes/alpine'
+import { canyon } from './scenes/canyon'
+import { desert } from './scenes/desert'
+import { fjord } from './scenes/fjord'
+import { forest } from './scenes/forest'
+import { highlands } from './scenes/highlands'
+import { jungle } from './scenes/jungle'
+import type { GroundTones, Scene } from './scenes/scene'
+import type { Season } from './world'
 
-type Tone = [number, number, number]
+export const landscapeProfiles = { highlands, alpine, desert, forest, canyon, fjord, jungle }
 
-export interface LandscapeProfile {
-  road: readonly [base: number, rise: number, crest: number]
-  relief: number
-  terrace: number
-  passSpacing: number
-  coast: 'none' | 'side' | 'both'
-  sand: boolean
-  shore: boolean
-  snowLine: number | null
-  treeLine: number | null
-  woodland: { threshold: number; evergreen: number; start: number } | null
-  roadside: { trees: number; shrubs: number; conifers: number; narrow: number }
-  grass: number
-  ground: { base: string; light: string } | null
-  field: {
-    dry: string
-    dryness: number
-    shade: Tone
-    rock: string
-    soil: string
-    gravel: string
-  } | null
-  reflection: string | null
-  foliage: string | null
-  map: { low: Tone; high: Tone } | null
-  falls: number
-  palms: number
-  boulders: number
-  plants: number
-}
-
-export const landscapeProfiles: Record<Landscape, LandscapeProfile> = {
-  highlands: {
-    road: [24, 10, 3],
-    relief: 1,
-    terrace: 0,
-    passSpacing: 0,
-    coast: 'side',
-    sand: false,
-    shore: true,
-    snowLine: null,
-    treeLine: null,
-    woodland: { threshold: 0.08, evergreen: 0.3, start: 60 },
-    roadside: { trees: 28, shrubs: 180, conifers: 0.3, narrow: 0.15 },
-    grass: 10000,
-    ground: null,
-    field: null,
-    reflection: null,
-    foliage: null,
-    map: null,
-    falls: 3,
-    palms: 0,
-    boulders: 5,
-    plants: 7,
-  },
-  alpine: {
-    road: [100, 28, 8],
-    relief: 2.4,
-    terrace: 0,
-    passSpacing: 6000,
-    coast: 'none',
-    sand: false,
-    shore: true,
-    snowLine: 120,
-    treeLine: 220,
-    woodland: { threshold: -0.02, evergreen: 0.7, start: 60 },
-    roadside: { trees: 28, shrubs: 180, conifers: 0.7, narrow: 0.15 },
-    grass: 10000,
-    ground: null,
-    field: null,
-    reflection: null,
-    foliage: null,
-    map: null,
-    falls: 7,
-    palms: 0,
-    boulders: 9,
-    plants: 6,
-  },
-  desert: {
-    road: [18, 4, 1],
-    relief: 0.45,
-    terrace: 0,
-    passSpacing: 0,
-    coast: 'none',
-    sand: true,
-    shore: false,
-    snowLine: null,
-    treeLine: null,
-    woodland: null,
-    roadside: { trees: 4, shrubs: 12, conifers: 0, narrow: 0 },
-    grass: 1200,
-    ground: { base: '#c8ad7f', light: '#ddc291' },
-    field: {
-      dry: '#c5ae7b',
-      dryness: 0.24,
-      shade: [0.83, 0.77, 0.66],
-      rock: '#9f8160',
-      soil: '#a2855e',
-      gravel: '#b39a75',
-    },
-    reflection: '#8d7554',
-    foliage: '#ffc266',
-    map: { low: [196, 168, 120], high: [226, 201, 152] },
-    falls: 0,
-    palms: 0,
-    boulders: 7,
-    plants: 7,
-  },
-  forest: {
-    road: [34, 14, 4],
-    relief: 1.15,
-    terrace: 0,
-    passSpacing: 0,
-    coast: 'none',
-    sand: false,
-    shore: true,
-    snowLine: null,
-    treeLine: null,
-    woodland: { threshold: -0.42, evergreen: 0.82, start: 24 },
-    roadside: { trees: 44, shrubs: 220, conifers: 0.8, narrow: 0.1 },
-    grass: 9000,
-    ground: null,
-    field: null,
-    reflection: '#3f5536',
-    foliage: null,
-    map: null,
-    falls: 4,
-    palms: 0,
-    boulders: 4,
-    plants: 12,
-  },
-  canyon: {
-    road: [46, 16, 4],
-    relief: 1.7,
-    terrace: 26,
-    passSpacing: 6000,
-    coast: 'none',
-    sand: false,
-    shore: false,
-    snowLine: null,
-    treeLine: null,
-    woodland: null,
-    roadside: { trees: 3, shrubs: 46, conifers: 0, narrow: 0 },
-    grass: 1600,
-    ground: { base: '#b9714a', light: '#d99a66' },
-    field: {
-      dry: '#cfa06a',
-      dryness: 0.3,
-      shade: [0.86, 0.72, 0.6],
-      rock: '#a8573a',
-      soil: '#a9623f',
-      gravel: '#b98866',
-    },
-    reflection: '#8a5236',
-    foliage: '#ffbf66',
-    map: { low: [176, 104, 68], high: [222, 158, 108] },
-    falls: 2,
-    palms: 0,
-    boulders: 10,
-    plants: 7,
-  },
-  fjord: {
-    road: [9, 5, 1.6],
-    relief: 1.25,
-    terrace: 0,
-    passSpacing: 0,
-    coast: 'both',
-    sand: false,
-    shore: true,
-    snowLine: 62,
-    treeLine: 54,
-    woodland: { threshold: 0.2, evergreen: 0.9, start: 40 },
-    roadside: { trees: 12, shrubs: 120, conifers: 0.85, narrow: 0.1 },
-    grass: 7000,
-    ground: { base: '#8a8f58', light: '#b4b077' },
-    field: {
-      dry: '#b5a467',
-      dryness: 0.55,
-      shade: [0.74, 0.78, 0.62],
-      rock: '#7f8186',
-      soil: '#77705a',
-      gravel: '#a3a6a4',
-    },
-    reflection: '#59663f',
-    foliage: '#f2e6a0',
-    map: { low: [132, 140, 92], high: [186, 186, 138] },
-    falls: 6,
-    palms: 0,
-    boulders: 8,
-    plants: 9,
-  },
-  jungle: {
-    road: [30, 12, 4],
-    relief: 1.35,
-    terrace: 0,
-    passSpacing: 0,
-    coast: 'none',
-    sand: false,
-    shore: true,
-    snowLine: null,
-    treeLine: null,
-    woodland: { threshold: -0.6, evergreen: 0.04, start: 16 },
-    roadside: { trees: 56, shrubs: 400, conifers: 0, narrow: 0.3 },
-    grass: 14000,
-    ground: { base: '#4c7a33', light: '#7aa646' },
-    field: {
-      dry: '#8ba24c',
-      dryness: 0.08,
-      shade: [0.68, 0.82, 0.58],
-      rock: '#5f5c4d',
-      soil: '#5b4630',
-      gravel: '#7a735e',
-    },
-    reflection: '#2f4a26',
-    foliage: '#c9eeb0',
-    map: { low: [66, 108, 52], high: [118, 158, 76] },
-    falls: 8,
-    palms: 34,
-    boulders: 5,
-    plants: 18,
-  },
-}
+export type Landscape = keyof typeof landscapeProfiles
 
 export const landscapeIds = Object.keys(landscapeProfiles) as Landscape[]
+
+interface Chosen {
+  landscape: Landscape
+  season: Season
+}
+
+export function seasonLook(settings: Chosen) {
+  const scene: Scene = landscapeProfiles[settings.landscape]
+  return scene.seasons?.[settings.season]
+}
+
+export function groundTones(settings: Chosen): GroundTones | null {
+  const scene = landscapeProfiles[settings.landscape]
+  return (
+    seasonLook(settings)?.ground ??
+    (scene.sand || settings.season !== 'winter' ? scene.ground : null)
+  )
+}
+
+export function fieldTone(
+  settings: Chosen,
+  tone: 'rock' | 'soil' | 'gravel',
+  plain: string,
+  snowy?: string,
+) {
+  const own = seasonLook(settings)?.field?.[tone]
+  if (own) return own
+  if (snowy && settings.season === 'winter') return snowy
+  return landscapeProfiles[settings.landscape].field?.[tone] ?? plain
+}
 
 export function terraced(value: number, step: number, smooth: (t: number) => number) {
   if (!step) return value

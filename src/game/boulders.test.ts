@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
-import { boulderLayout, planBoulders, planPlants, plantKinds, plantLook } from './boulders'
+import { boulderLayout, planBoulders, planPlants, plantLook } from './boulders'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
+import type { RoadsideKind } from './scenes/scene'
 import { defaults, random, shoreHeight, World } from './world'
 
 test('boulders are scattered beside the road, never on it or in water, the same way every time', () => {
@@ -12,7 +13,7 @@ test('boulders are scattered beside the road, never on it or in water, the same 
       const list = planBoulders(world, tile * 120, 120, random(tile * 613 + 5))
       const again = planBoulders(world, tile * 120, 120, random(tile * 613 + 5))
       expect(again).toEqual(list)
-      expect(list.length).toBeLessThanOrEqual(landscapeProfiles[landscape].boulders * 3)
+      expect(list.length).toBeLessThanOrEqual(landscapeProfiles[landscape].rocks.count * 3)
       for (const boulder of list) {
         placed++
         const offset = Math.abs(roadCoordinates(world, boulder.x, boulder.s).distance)
@@ -22,20 +23,21 @@ test('boulders are scattered beside the road, never on it or in water, the same 
         expect(boulder.radius).toBeLessThan(1.6)
       }
     }
-    expect(placed).toBeGreaterThan(landscapeProfiles[landscape].boulders * 10)
+    expect(placed).toBeGreaterThan(landscapeProfiles[landscape].rocks.count * 10)
   }
 })
 
 test('each landscape plants only its own plants, beside the road and out of the water', () => {
   for (const landscape of landscapeIds) {
     const world = new World({ ...defaults, landscape })
+    const group = landscapeProfiles[landscape].flora[0]
     let planted = 0
     for (let tile = 0; tile < 30; tile++) {
       const list = planPlants(world, tile * 120, 120, random(tile * 389 + 11))
-      expect(list.length).toBeLessThanOrEqual(landscapeProfiles[landscape].plants)
+      expect(list.length).toBeLessThanOrEqual(group?.count ?? 0)
       for (const plant of list) {
         planted++
-        expect(plantKinds[landscape]).toContain(plant.kind)
+        expect(group?.kinds).toContain(plant.kind)
         expect(Math.abs(roadCoordinates(world, plant.x, plant.s).distance)).toBeGreaterThan(
           boulderLayout.plantNearest - 1.5,
         )
@@ -43,40 +45,49 @@ test('each landscape plants only its own plants, beside the road and out of the 
         expect(plant.radius).toBeLessThan(0.7)
       }
     }
-    expect(planted).toBeGreaterThan(landscapeProfiles[landscape].plants * 10)
+    expect(planted).toBeGreaterThan((group?.count ?? 0) * 10)
   }
 })
 
 test('shrubs, bushes and jungle plants can be driven through and every landscape has its own', () => {
-  const kinds = boulderLayout.kinds
-  const added = kinds.slice(8)
-  expect(added.length).toBe(7)
-  for (const plant of added) {
-    expect(plant.rock).toBe(false)
+  const soft = ['shrub', 'wideShrub', 'bush', 'smallBush', 'scrub', 'pachira', 'calathea']
+  const added = new Map<string, RoadsideKind>()
+  for (const landscape of landscapeIds)
+    for (const name of soft) {
+      const kind: RoadsideKind | undefined = landscapeProfiles[landscape].kinds[name]
+      if (kind) added.set(name, kind)
+    }
+  expect(added.size).toBe(7)
+  for (const plant of added.values()) {
+    expect(plant.rock ?? false).toBe(false)
     expect(plant.solid).toBe(0)
     expect(plant.size[1]).toBeLessThanOrEqual(3)
   }
+  const planted = (landscape: (typeof landscapeIds)[number]) =>
+    landscapeProfiles[landscape].flora[0]?.kinds ?? []
   for (const landscape of landscapeIds) {
-    expect(new Set(plantKinds[landscape]).size).toBeGreaterThanOrEqual(3)
-    expect(plantKinds[landscape].some((kind) => kind >= 8)).toBe(true)
-    for (const kind of plantKinds[landscape]) expect(kinds[kind]).toBeDefined()
+    const kinds: Record<string, RoadsideKind> = landscapeProfiles[landscape].kinds
+    expect(new Set(planted(landscape)).size).toBeGreaterThanOrEqual(3)
+    expect(planted(landscape).some((kind) => soft.includes(kind))).toBe(true)
+    for (const kind of planted(landscape)) expect(kinds[kind]).toBeDefined()
   }
-  expect(plantKinds.desert).toContain(12)
-  expect(plantKinds.jungle).toContain(13)
-  expect(plantKinds.forest).not.toContain(12)
+  expect(planted('desert')).toContain('scrub')
+  expect(planted('jungle')).toContain('pachira')
+  expect(planted('forest')).not.toContain('scrub')
 })
 
 test('leafy shrubs and bushes are left out in winter while other plants stay', () => {
   for (const landscape of ['highlands', 'forest', 'fjord'] as const) {
     const summer = new World({ ...defaults, landscape })
     const winter = new World({ ...defaults, landscape, season: 'winter' })
+    const kinds: Record<string, RoadsideKind> = landscapeProfiles[landscape].kinds
     let leafy = 0
     let kept = 0
     for (let tile = 0; tile < 40; tile++) {
       for (const plant of planPlants(summer, tile * 120, 120, random(tile * 389 + 11)))
-        if ('leafy' in (boulderLayout.kinds[plant.kind] ?? {})) leafy++
+        if (kinds[plant.kind]?.leafy) leafy++
       for (const plant of planPlants(winter, tile * 120, 120, random(tile * 389 + 11))) {
-        expect('leafy' in (boulderLayout.kinds[plant.kind] ?? {})).toBe(false)
+        expect(kinds[plant.kind]?.leafy ?? false).toBe(false)
         kept++
       }
     }

@@ -1,4 +1,5 @@
 import argparse
+import importlib.util
 import os
 import sys
 import tempfile
@@ -22,8 +23,16 @@ def arguments():
     parser.add_argument("--output", required=True)
     parser.add_argument("--previews")
     parser.add_argument("--only", nargs="*")
+    parser.add_argument("--species")
     parser.add_argument("--quality", type=int, default=90)
     return parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
+
+
+def scene_species(path):
+    spec = importlib.util.spec_from_file_location("scene_trees", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.SPECIES
 
 
 def capture(scene, scratch, strength):
@@ -46,11 +55,12 @@ def publish(pixels, name, options, sheet):
 
 def main():
     options = arguments()
-    names = options.only or list(SPECIES)
+    species = scene_species(options.species) if options.species else SPECIES
+    names = options.only or list(species)
     sheet = []
     with tempfile.TemporaryDirectory() as scratch:
         for name in names:
-            spec = SPECIES[name]
+            spec = species[name]
             plant = plants.conifer(spec) if spec["kind"] == "conifer" else plants.broadleaf(spec)
             scene = staging.reset(128)
             staging.bark_object(scene, plant, spec.get("bark", 1.0))

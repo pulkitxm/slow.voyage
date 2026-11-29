@@ -1,6 +1,7 @@
 import { landmarksBetween } from './landmarks'
-import { type LandscapeProfile, landscapeProfiles } from './landscapes'
+import { landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
+import type { Scene } from './scenes/scene'
 import { woodlandCoverage } from './woodland'
 import { clamp, type Settings, shoreHeight, type World } from './world'
 
@@ -62,7 +63,7 @@ export function terrainTone(
   return snowCapped(profile, tone, height)
 }
 
-function snowCapped(profile: LandscapeProfile, tone: Tone, height: number) {
+function snowCapped(profile: Scene, tone: Tone, height: number) {
   if (profile.snowLine === null) return tone
   const rock = mix(tone, rockTone, clamp((height - profile.snowLine * 1.25) / 70, 0, 1))
   return mix(rock, snowTone, clamp((height - profile.snowLine * 1.25 - 65) / 40, 0, 1))

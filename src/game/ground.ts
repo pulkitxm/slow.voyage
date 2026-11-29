@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { sharpness } from './graphics'
 import { groundLayout, groundOffsets } from './ground-grid'
-import { landscapeProfiles } from './landscapes'
+import { landscapeProfiles, seasonLook } from './landscapes'
 import { openLayout } from './open-grid'
 import { type RoadSample, roadCoordinates, roadLayout } from './road'
 import { loadGroundDetail, loadRockSurface } from './rock'
@@ -537,23 +537,30 @@ if (rockBlend > 0.0) {
   setAppearance(settings: Settings) {
     const winter = settings.season === 'winter',
       autumn = settings.season === 'autumn',
-      field = landscapeProfiles[settings.landscape].field,
+      own = seasonLook(settings)?.field,
+      field = own ?? (winter ? null : landscapeProfiles[settings.landscape].field),
       sand = landscapeProfiles[settings.landscape].sand
     this.fieldUniforms.fieldDryGrass.value.set(
-      winter ? '#d2dad4' : field ? field.dry : autumn ? '#b5a66b' : '#aaa66d',
+      field ? field.dry : winter ? '#d2dad4' : autumn ? '#b5a66b' : '#aaa66d',
     )
-    this.fieldUniforms.fieldDryness.value = winter ? 0.08 : autumn ? 0.7 : (field?.dryness ?? 0.38)
+    this.fieldUniforms.fieldDryness.value = own
+      ? own.dryness
+      : winter
+        ? 0.08
+        : autumn
+          ? 0.7
+          : (field?.dryness ?? 0.38)
     const shade = field?.shade
     this.fieldUniforms.fieldMeadowShade.value.setRGB(
-      winter ? 0.87 : shade ? shade[0] : autumn ? 0.75 : 0.65,
-      winter ? 0.92 : shade ? shade[1] : autumn ? 0.74 : 0.78,
-      winter ? 0.94 : shade ? shade[2] : autumn ? 0.61 : 0.55,
+      shade ? shade[0] : winter ? 0.87 : autumn ? 0.75 : 0.65,
+      shade ? shade[1] : winter ? 0.92 : autumn ? 0.74 : 0.78,
+      shade ? shade[2] : winter ? 0.94 : autumn ? 0.61 : 0.55,
     )
-    this.fieldUniforms.fieldRock.value.set(winter ? '#aab2b0' : field ? field.rock : '#8c877a')
+    this.fieldUniforms.fieldRock.value.set(field ? field.rock : winter ? '#aab2b0' : '#8c877a')
     this.fieldUniforms.fieldSoil.value.set(
-      winter ? '#969b8e' : field ? field.soil : autumn ? '#8a7755' : '#807350',
+      field ? field.soil : winter ? '#969b8e' : autumn ? '#8a7755' : '#807350',
     )
-    this.fieldUniforms.fieldGravel.value.set(winter ? '#c1c9c6' : field ? field.gravel : '#a9a99b')
+    this.fieldUniforms.fieldGravel.value.set(field ? field.gravel : winter ? '#c1c9c6' : '#a9a99b')
     this.fieldUniforms.fieldScrubTint.value.fromArray(
       winter ? groundBreakup.frost : sand ? groundBreakup.pavement : groundBreakup.scrub,
     )
