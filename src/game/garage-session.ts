@@ -183,6 +183,7 @@ export const wheelLayout = {
   out: 0.62,
   along: 0.22,
   pace: 1.8,
+  tempo: 0.8,
   back: 0.18,
   fresh: 0.6,
   wait: 1.25,
@@ -197,7 +198,7 @@ export const workLayout = {
   stations: 3,
   side: 0.62,
   stamp: { paint: 0.24, foam: 0.42, rinse: 0.4, dry: 0.36 },
-  gain: { paint: 0.14, foam: 1, rinse: 1, dry: 1 },
+  gain: { paint: 0.2, foam: 1, rinse: 1, dry: 1 },
   wipe: 0.26,
   aim: { car: 0.08, post: 0.12 },
 } as const
@@ -2300,7 +2301,7 @@ export class GarageSession {
         run: (t) => {
           this.arc(from, spentAt, ease(span(t, 0, 0.6)), ease(span(t, 0.35, 1)), place.position)
           place.yaw = turnToward(fromYaw, layYaw, ease(t))
-          place.tilt = (Math.PI / 2) * ease(span(t, 0.2, 0.85))
+          place.tilt = this.flat(index) * ease(span(t, 0.2, 0.85))
           member.lean = 0.08 + 0.4 * Math.sin(t * Math.PI * 0.85)
           this.hands(member, place.position, size.radius)
         },
@@ -2308,7 +2309,7 @@ export class GarageSession {
           const props = this.wheelProps[wheel]
           if (props) {
             props.spent.position.copy(spentAt)
-            props.spent.rotation.set(0, layYaw, Math.PI / 2, 'YXZ')
+            props.spent.rotation.set(0, layYaw, this.flat(index), 'YXZ')
             props.spent.visible = true
             props.fresh.visible = false
           }
@@ -2316,7 +2317,7 @@ export class GarageSession {
           this.hooks.wheelSwap(wheel, style, finish)
           place.position.copy(freshAt)
           place.yaw = freshYaw
-          place.tilt = Math.PI / 2
+          place.tilt = this.flat(index)
           this.wheelCarrier[wheel] = null
           member.grip(null, null)
           member.lean = 0.1
@@ -2341,7 +2342,7 @@ export class GarageSession {
             carryYaw(member.facing, axleOut),
             ease(span(t, 0.15, 0.8)),
           )
-          place.tilt = (Math.PI / 2) * (1 - ease(span(t, 0.15, 0.7)))
+          place.tilt = this.flat(index) * (1 - ease(span(t, 0.15, 0.7)))
           member.lean = 0.1 + 0.3 * Math.sin(t * Math.PI) - 0.02 * t
           this.hands(member, place.position, size.radius)
         },
@@ -2510,7 +2511,11 @@ export class GarageSession {
         },
       },
     )
+    for (const step of steps) step.time *= wheelLayout.tempo
     return steps
+  }
+  private flat(index: number) {
+    return (Math.PI / 2) * (this.memberSide(index) * this.side > 0 ? -1 : 1)
   }
   private arc(
     from: THREE.Vector3,
@@ -2571,7 +2576,7 @@ export class GarageSession {
       props.spent.rotation.set(
         0,
         carryYaw(this.facingTo(0, fore ? 1 : -1), axleOut),
-        Math.PI / 2,
+        this.flat(index),
         'YXZ',
       )
       props.spent.visible = true
@@ -2597,7 +2602,7 @@ export class GarageSession {
       const onHub = this.bayYaw - (this.site?.rotation.y ?? 0)
       const axleOut = Math.sign(-Math.sin(onHub) * -side) || 1
       this.place(at.u, at.v, carryLayout.floor + size.width / 2 + 0.005, fresh.position)
-      fresh.rotation.set(0, carryYaw(this.facingTo(side, 0), axleOut), Math.PI / 2, 'YXZ')
+      fresh.rotation.set(0, carryYaw(this.facingTo(side, 0), axleOut), this.flat(index), 'YXZ')
       spent.visible = false
       this.site?.add(fresh, spent)
       this.wheelProps.push({ fresh, spent })

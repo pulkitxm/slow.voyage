@@ -175,7 +175,7 @@ export class Workshop {
       washed: () => {
         this.setLevel(0)
         this.clearSweeps()
-        this.grime.wet.value = Math.min(this.grime.wet.value, 0.3)
+        this.grime.wet.value = 0
       },
       painted: (color) => {
         this.grime.scrub.value = 0

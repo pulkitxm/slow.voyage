@@ -406,14 +406,16 @@ export type Shot = 'arrive' | 'ready' | 'leave' | 'high' | 'tips' | 'quarter' | 
 
 export const shotFov: Record<Shot, number> = {
   arrive: 50,
-  ready: 40,
-  leave: 38,
+  ready: 48,
+  leave: 36,
   high: 42,
   tips: 30,
-  quarter: 36,
-  bow: 36,
+  quarter: 30,
+  bow: 30,
   hub: 20,
 }
+
+export const shotLayout = { flank: 6.5, rise: 2.4, back: 4.2, leave: 7, across: 4 } as const
 
 export const shotIndoors: Record<Shot, boolean> = {
   arrive: false,
@@ -459,10 +461,10 @@ export function shotFrame(
     aim(eye, pose.u - cos * 6.6 + sin * 1.6, pose.v - sin * 6.6 - cos * 1.6, 1.9)
     aim(look, pose.u + cos * 0.8, pose.v + sin * 0.8, 0.75)
   } else if (shot === 'ready') {
-    aim(eye, bay.u + 2.2 + drift * 0.2, Math.min(front - 1.8, tail - 3.6), 1.75)
-    aim(look, bay.u - 0.1, centre - 0.3, 0.7 + lift * 0.5)
+    aim(eye, bay.u + 0.3 + drift * 0.2, Math.min(front - shotLayout.back, tail - 6), 2.3)
+    aim(look, bay.u, centre - 0.6, 0.6 + lift * 0.5)
   } else if (shot === 'leave') {
-    aim(eye, bay.u + scene.direction * 9.5, 6.2, 2.1)
+    aim(eye, bay.u + scene.direction * shotLayout.leave, shotLayout.across, 2.6)
     aim(look, pose.u, pose.v, 0.7)
   } else if (shot === 'high') {
     aim(eye, bay.u + 0.5, Math.min(front - 2.2, tail - 3.6), 3)
@@ -471,10 +473,10 @@ export function shotFrame(
     aim(eye, bay.u + 1.5, tail - 3.4, 0.6)
     aim(look, bay.u, tail + 0.2, 0.45 + lift)
   } else if (shot === 'quarter') {
-    aim(eye, bay.u + Math.max(car.halfWidth + 4.45, apart), front + 1, 1.5)
+    aim(eye, bay.u + Math.max(car.halfWidth + shotLayout.flank, apart), front + 1, shotLayout.rise)
     aim(look, focus.u, focus.v, scene.height)
   } else if (shot === 'bow') {
-    aim(eye, bay.u + Math.max(car.halfWidth + 4.45, apart), back - 1.9, 1.55)
+    aim(eye, bay.u + Math.max(car.halfWidth + shotLayout.flank, apart), back - 1.9, shotLayout.rise)
     aim(look, focus.u, focus.v, scene.height)
   } else {
     aim(
