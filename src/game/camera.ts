@@ -47,7 +47,7 @@ export class DrivingCamera {
   private mode: CameraMode = 'cinematic'
   private anchor = new THREE.Vector3()
   private position = new THREE.Vector3()
-  readonly target = new THREE.Vector3()
+  private target = new THREE.Vector3()
   private forward = new THREE.Vector3()
   private side = new THREE.Vector3()
   private drag: { id: number; x: number; y: number; mode: CameraMode } | null = null

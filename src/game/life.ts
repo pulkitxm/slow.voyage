@@ -11,7 +11,6 @@ import {
   type Species,
   species,
 } from './creatures'
-import { garageLayout, garagesNear } from './garages'
 import { type Landscape, landscapeIds } from './landscapes'
 import {
   alarm,
@@ -28,8 +27,7 @@ import {
   type Trail,
   threatened,
 } from './reactions'
-import { guardrailAt, roadPoint } from './road'
-import { chevronSpots, roadsideLayout } from './roadside'
+import { roadPoint } from './road'
 import type { CryVoice } from './sound-design'
 import { type LifeLevel, random, type Settings, shoreHeight, type World } from './world'
 
@@ -49,9 +47,6 @@ export const lifeLayout = {
   walkers: { quiet: 0.14, lively: 0.46 },
   herds: { quiet: 0.14, lively: 0.34 },
   calmShare: 0.5,
-  body: 0.3,
-  sign: 0.42,
-  railEnd: 3.2,
 } as const
 
 const herds: Record<Landscape, readonly Species[]> = {
@@ -92,87 +87,6 @@ interface Plan {
   side: number
   walkers: boolean
   members: Member[]
-  posts: Trunk[]
-}
-
-export function walkRange(base: number) {
-  return { from: base + 8 - lifeLayout.turn - 1.6, to: base + 8 + lifeLayout.stride + 3.6 }
-}
-
-export function walkBlocked(world: World, base: number, side: number) {
-  const { from, to } = walkRange(base)
-  for (let s = from - lifeLayout.railEnd; s <= to + lifeLayout.railEnd; s += 2.5)
-    if (guardrailAt(world, s, side)) return true
-  const reach = garageLayout.apron.u + garageLayout.approach
-  for (const garage of garagesNear(world, (from + to) / 2, (to - from) / 2 + reach))
-    if (garage.s > from - reach && garage.s < to + reach) return true
-  return false
-}
-
-export function walkPosts(world: World, base: number, side: number): Trunk[] {
-  const { from, to } = walkRange(base)
-  const posts: Trunk[] = []
-  for (const spot of chevronSpots(world, from - 20, to - from + 40))
-    if (spot.side === side) posts.push({ x: spot.x, s: spot.s, radius: lifeLayout.sign })
-  const { postSpacing, postOffset } = roadsideLayout
-  for (let s = Math.ceil((from - 5) / postSpacing) * postSpacing; s < to + 5; s += postSpacing) {
-    const point = roadPoint(world.road(s), s, side * postOffset)
-    posts.push({ x: point.x, s: point.s, radius: 0.07 })
-  }
-  return posts
-}
-
-const nearby: Trunk[] = []
-
-export function clearOf(
-  spot: { x: number; s: number },
-  body: number,
-  away: { x: number; s: number },
-  ...groups: (Iterable<Trunk> | null)[]
-) {
-  nearby.length = 0
-  for (const group of groups)
-    if (group)
-      for (const solid of group) {
-        const reach = solid.radius + body + 2
-        if (Math.abs(solid.x - spot.x) < reach && Math.abs(solid.s - spot.s) < reach)
-          nearby.push(solid)
-      }
-  if (!nearby.length) return spot
-  const free = (x: number, s: number) => {
-    for (const solid of nearby)
-      if (Math.hypot(x - solid.x, s - solid.s) < solid.radius + body) return false
-    return true
-  }
-  const startX = spot.x
-  const startS = spot.s
-  for (let pass = 0; pass < 8; pass++) {
-    let moved = false
-    for (const solid of nearby) {
-      const reach = solid.radius + body
-      const dx = spot.x - solid.x
-      const ds = spot.s - solid.s
-      const gap = Math.hypot(dx, ds)
-      if (gap >= reach) continue
-      const ax = gap > 1e-4 ? dx / gap : away.x
-      const as = gap > 1e-4 ? ds / gap : away.s
-      spot.x = solid.x + ax * (reach + 0.004)
-      spot.s = solid.s + as * (reach + 0.004)
-      moved = true
-    }
-    if (!moved) return spot
-  }
-  if (free(spot.x, spot.s)) return spot
-  for (let step = 1; step <= 60; step++)
-    for (const sign of [1, -1]) {
-      const x = startX + away.x * sign * step * 0.1
-      const s = startS + away.s * sign * step * 0.1
-      if (!free(x, s)) continue
-      spot.x = x
-      spot.s = s
-      return spot
-    }
-  return spot
 }
 
 export interface Placed {
@@ -243,7 +157,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
         }
         if (world.guardrail(s, side)) flat = false
       }
-      if (!flat || walkBlocked(world, base, side)) continue
+      if (!flat) continue
       const count = 1 + Math.floor(rng() * rng() * 6.9)
       const heading = rng() > 0.5 ? 1 : -1
       const pace = 1.15 + rng() * 0.35
@@ -268,7 +182,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
           ],
         })
       }
-      return { base, side, walkers: true, members, posts: walkPosts(world, base, side) }
+      return { base, side, walkers: true, members }
     }
     return null
   }
@@ -319,7 +233,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
           tints: [new THREE.Color(coat), new THREE.Color(patch), new THREE.Color(coat)],
         })
       }
-      return { base, side, walkers: false, members, posts: [] }
+      return { base, side, walkers: false, members }
     }
   }
   return null
@@ -469,7 +383,6 @@ export function placeMember(
   member: Member,
   time: number,
   car: { x: number; s: number },
-  solids: ((s: number, x: number) => Iterable<Trunk>) | null = null,
 ): Placed {
   if (member.kind === 'person') {
     const travelled = time * member.pace + member.phase
@@ -485,13 +398,6 @@ export function placeMember(
     const cos = Math.cos(road.yaw)
     const headX = -sin * walk.headAlong + plan.side * cos * walk.headOut
     const headS = cos * walk.headAlong + plan.side * sin * walk.headOut
-    clearOf(
-      point,
-      lifeLayout.body * member.scale,
-      { x: plan.side * cos, s: plan.side * sin },
-      plan.posts,
-      solids ? solids(point.s, point.x) : null,
-    )
     const ground = world.surface(point.x, point.s)
     return {
       kind: 'person',
@@ -704,7 +610,6 @@ export class Life {
   startled: { voice: CryVoice; distance: number; x: number; s: number }[] = []
   stage: Stage | null = null
   shadeAt: ((x: number, s: number) => number) | null = null
-  solids: ((s: number, x: number) => Iterable<Trunk>) | null = null
   private clock = 0
   placed: Placed[] = []
   private material = lifeMaterial()
@@ -770,7 +675,7 @@ export class Life {
           const troupe = this.troupes.get(member.kind)
           const index = counts.get(member.kind) ?? 0
           if (!troupe || index >= lifeLayout.capacity) continue
-          const spot = placeMember(this.world, plan, member, time, car, this.solids)
+          const spot = placeMember(this.world, plan, member, time, car)
           const reach = creatureRadius[member.kind] * member.scale
           let fate = this.fates.get(member)
           const near = Math.hypot(spot.x - car.x, spot.s - car.s)

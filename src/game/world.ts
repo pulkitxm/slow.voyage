@@ -1,14 +1,11 @@
 import type { ControllerBindings, ControllerMode } from './controller-bindings'
 import type { EngineId } from './engine-catalog'
 import { roadCurve, smoothStep, terrainField } from './field'
-import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
 import { type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
 import { openSurface } from './open-grid'
 import { roadCoordinates, roadLayout } from './road'
 import { potholeDepth, type RoadWear } from './road-condition'
-import type { Exhaust, RimFinish, WheelStyle } from './styling'
-import type { SupercarModel } from './supercars'
 
 export { type EngineId, engineIds } from './engine-catalog'
 export type { Landscape } from './landscapes'
@@ -53,10 +50,6 @@ export interface Settings {
   life: LifeLevel
   blood: boolean
   vehicle: Vehicle
-  supercarModel: SupercarModel
-  wheelStyle: WheelStyle
-  rimFinish: RimFinish
-  exhaust: Exhaust
   engine: EngineId
   engineView: 'car' | 'engine'
   engineCar: string
@@ -95,10 +88,6 @@ export const defaults: Settings = {
   life: 'lively',
   blood: true,
   vehicle: 'touring',
-  supercarModel: 'classic',
-  wheelStyle: 'factory',
-  rimFinish: 'silver',
-  exhaust: 'sport',
   engine: 'stock',
   engineView: 'car',
   engineCar: '',
@@ -139,12 +128,6 @@ export const coastBasin = { start: 700, fade: 600 }
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 export const damp = (a: number, b: number, rate: number, dt: number) =>
   a + (b - a) * (1 - Math.exp(-rate * dt))
-export function chase(value: number, from: number, to: number, rate: number, dt: number) {
-  if (dt <= 0) return value
-  const step = rate * dt
-  const kept = Math.exp(-step)
-  return to + (value - from) * kept - ((to - from) * (1 - kept)) / step
-}
 export const angleDifference = (a: number, b: number) =>
   Math.atan2(Math.sin(a - b), Math.cos(a - b))
 export function random(seed: number) {
@@ -177,12 +160,6 @@ export class World {
     return { x, y, dx, dy, yaw: Math.atan2(-dx, 1) }
   }
   height(position: number, s: number) {
-    return this.ground(position, s, true)
-  }
-  natural(position: number, s: number) {
-    return this.ground(position, s, false)
-  }
-  private ground(position: number, s: number, padded: boolean) {
     const center = this.road(s)
     const x = position
     const offset = x - center.x
@@ -212,8 +189,7 @@ export class World {
     const blend = smoothStep(
       clamp((distance - roadLayout.halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),
     )
-    const natural = shelved(level - roadLayout.surfaceRecess + blend * relief)
-    return padded ? levelled(this, x, s, distance, natural) : natural
+    return shelved(level - roadLayout.surfaceRecess + blend * relief)
   }
 
   guardrail(s: number, side: number) {

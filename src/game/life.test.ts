@@ -1,20 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { Trunk } from './collision'
-import { garageLayout, garagesNear } from './garages'
 import { landscapeIds } from './landscapes'
-import {
-  clearOf,
-  lifeLayout,
-  placeMember,
-  planSlot,
-  stroll,
-  walkRange,
-  wander,
-  wanderLayout,
-} from './life'
-import { guardrailAt, roadCoordinates, roadLayout, roadPoint } from './road'
-import { chevronSpots, roadsideLayout } from './roadside'
-import { defaults, random, shoreHeight, World } from './world'
+import { lifeLayout, placeMember, planSlot, stroll, wander, wanderLayout } from './life'
+import { roadCoordinates, roadLayout } from './road'
+import { defaults, shoreHeight, World } from './world'
 
 const cells = Math.round(12000 / lifeLayout.slot)
 
@@ -184,85 +172,4 @@ test('walkers turn round on a small walked arc instead of flipping on the spot',
     expect(turn / 0.05).toBeLessThan((member.pace / lifeLayout.turn) * 1.5)
     last = spot
   }
-})
-
-test('nobody on foot ever touches a guard rail, a sign, a marker post or a garage', () => {
-  const lap = ((lifeLayout.stride + Math.PI * lifeLayout.turn) * 2) / 1.15
-  let walked = 0
-  for (const landscape of landscapeIds)
-    for (const seed of [defaults.seed]) {
-      const world = new World({ ...defaults, landscape, seed })
-      for (const plan of plans(world, 'lively')) {
-        if (!plan.walkers) continue
-        const { from, to } = walkRange(plan.base)
-        const signs = chevronSpots(world, from - 30, to - from + 60)
-        const garages = garagesNear(world, plan.base, 400)
-        for (const member of plan.members)
-          for (const near of [false, true])
-            for (let time = member.phase % 1; time < lap * 1.05; time += 1.3) {
-              const far = { x: world.road(0).x + 900, s: -900 }
-              const quiet = placeMember(world, plan, member, time, far)
-              const spot = near ? placeMember(world, plan, member, time, quiet) : quiet
-              walked++
-              const { distance, s } = roadCoordinates(world, spot.x, spot.s)
-              expect(distance * plan.side).toBeGreaterThan(roadLayout.railOffset + 0.5)
-              expect(s).toBeGreaterThan(from)
-              expect(s).toBeLessThan(to)
-              for (const reach of [-2.7, -1.3, 0, 1.3, 2.7])
-                expect(guardrailAt(world, s + reach, plan.side)).toBe(false)
-              const body = lifeLayout.body * member.scale
-              for (const sign of signs)
-                if (sign.side === plan.side)
-                  expect(Math.hypot(sign.x - spot.x, sign.s - spot.s)).toBeGreaterThanOrEqual(
-                    body + 0.4,
-                  )
-              const post = Math.round(s / roadsideLayout.postSpacing) * roadsideLayout.postSpacing
-              const marker = roadPoint(
-                world.road(post),
-                post,
-                plan.side * roadsideLayout.postOffset,
-              )
-              expect(Math.hypot(marker.x - spot.x, marker.s - spot.s)).toBeGreaterThanOrEqual(
-                body + 0.06,
-              )
-              for (const garage of garages)
-                expect(Math.abs(garage.s - s)).toBeGreaterThan(garageLayout.apron.u + 10)
-            }
-      }
-    }
-  expect(walked).toBeGreaterThan(3000)
-})
-
-test('a walker steps around every tree and rock in the way without ever overlapping one', () => {
-  const world = new World({ ...defaults })
-  const plan = plans(world, 'lively').find((candidate) => candidate.walkers)
-  if (!plan) throw new Error('No walkers were planned')
-  const rng = random(5)
-  const { from, to } = walkRange(plan.base)
-  const scenery: Trunk[] = []
-  for (let index = 0; index < 60; index++) {
-    const s = from + rng() * (to - from)
-    const point = roadPoint(world.road(s), s, plan.side * (4.2 + rng() * 3.4))
-    scenery.push({ x: point.x, s: point.s, radius: 0.15 + rng() * 0.7 })
-  }
-  const far = { x: world.road(0).x + 900, s: -900 }
-  let stepped = 0
-  for (const member of plan.members) {
-    let last: { x: number; s: number } | null = null
-    for (let time = 0; time < 110; time += 0.05) {
-      const free = placeMember(world, plan, member, time, far)
-      const spot = placeMember(world, plan, member, time, far, () => scenery)
-      if (Math.hypot(free.x - spot.x, free.s - spot.s) > 0.01) stepped++
-      for (const solid of scenery)
-        expect(Math.hypot(solid.x - spot.x, solid.s - spot.s)).toBeGreaterThanOrEqual(
-          solid.radius + lifeLayout.body * member.scale,
-        )
-      if (last) expect(Math.hypot(spot.x - last.x, spot.s - last.s)).toBeLessThan(6.5)
-      last = { x: spot.x, s: spot.s }
-    }
-  }
-  expect(stepped).toBeGreaterThan(20)
-  const spot = { x: 1, s: 1 }
-  clearOf(spot, 0.3, { x: 1, s: 0 }, [{ x: 1, s: 1, radius: 0.5 }])
-  expect(Math.hypot(spot.x - 1, spot.s - 1)).toBeGreaterThanOrEqual(0.8)
 })
