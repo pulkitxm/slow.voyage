@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Landscape } from './landscapes'
+import { landscapeProfiles } from './landscapes'
 import type { Settings, Vehicle } from './world'
 
 export const grimeRates = {
@@ -38,18 +38,8 @@ export function accumulate(level: number, gain: number) {
   return Math.min(1, level + gain * (0.35 + 0.65 * room))
 }
 
-export const grimeTints: Record<Landscape, string> = {
-  highlands: '#5b4a35',
-  alpine: '#6a6256',
-  desert: '#b59a72',
-  forest: '#463a2b',
-  canyon: '#9a5a3a',
-  fjord: '#5c5750',
-  jungle: '#4b3a26',
-}
-
 export function grimeTint(settings: Pick<Settings, 'landscape' | 'season'>) {
-  return settings.season === 'winter' ? '#b9b8b0' : grimeTints[settings.landscape]
+  return settings.season === 'winter' ? '#b9b8b0' : landscapeProfiles[settings.landscape].grime
 }
 
 const storageKey = 'slow-voyage-grime'
@@ -160,7 +150,7 @@ export class Coverage {
 
 export class GrimeUniforms {
   level = { value: 0 }
-  tint = { value: new THREE.Color(grimeTints.highlands) }
+  tint = { value: new THREE.Color(landscapeProfiles.highlands.grime) }
   frame = { value: new THREE.Matrix4() }
   span = { value: new THREE.Vector4(-2.3, 2.3, 0.345, 1.3) }
   wet = { value: 0 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { type Boulder, type Boulders, planFarFlora } from './boulders'
 import { CanopyIndex, canopyShade } from './canopy'
 import { type Trunk, trunkRadius } from './collision'
 import { atlasShift, evergreenRelief, evergreenTile, type Foliage, plantTint } from './foliage'
@@ -35,6 +36,7 @@ interface Grove {
   pools: number[]
   canopy: CanopyIndex | null
   buckets: Map<string, Trunk[]> | null
+  far: Boulder[]
 }
 
 const variants = [0, 1, 4, 5] as const
@@ -42,6 +44,7 @@ const variants = [0, 1, 4, 5] as const
 export class OpenScenery {
   group = new StaticGroup()
   field: LodField<Grove>
+  private undressed = new Set<Grove>()
 
   constructor(
     private world: World,
@@ -49,6 +52,7 @@ export class OpenScenery {
     private shade: { material: THREE.Material; disc: THREE.BufferGeometry } | null,
     public quality: Settings['quality'],
     layout: GridLayout = sceneryLayout,
+    private flora: Boulders | null = null,
   ) {
     this.field = new LodField<Grove>(
       layout,
@@ -57,6 +61,7 @@ export class OpenScenery {
         grove.group.visible = visible
       },
       (grove) => {
+        this.undressed.delete(grove)
         this.group.remove(grove.group)
         grove.cards?.geometry.dispose()
         grove.group.traverse((child) => {
@@ -89,6 +94,7 @@ export class OpenScenery {
       pools: [],
       canopy: null,
       buckets: null,
+      far: [],
     }
     const close = node.level === 0
     const bands = Math.max(1, Math.round(size / sceneryLayout.band))
@@ -120,6 +126,15 @@ export class OpenScenery {
       yield
     }
     grove.group.visible = false
+    if (this.flora) {
+      grove.far = planFarFlora(this.world, left, near, size, size, node.level).filter(
+        (plant) => !waterfallClearing(falls, plant.x, plant.s),
+      )
+      if (grove.far.length) this.undressed.add(grove)
+      if (close)
+        for (const plant of grove.far)
+          if (plant.radius > 0) grove.trunks.push({ x: plant.x, s: plant.s, radius: plant.radius })
+    }
     const cardGeometry = this.foliage.distantTreeGeometries[0]
     const pose = new THREE.Object3D()
     const color = new THREE.Color()
@@ -217,6 +232,11 @@ export class OpenScenery {
 
   update(x: number, s: number) {
     this.field.update(x, s)
+    if (this.undressed.size && this.flora?.loaded) {
+      for (const grove of this.undressed)
+        for (const mesh of this.flora.stand(grove.far)) grove.group.add(mesh)
+      this.undressed.clear()
+    }
     const { show, hide } = sceneryLayout.crowns
     for (const { item } of this.field.visible(0)) {
       if (!item.crowns || !item.cards) continue

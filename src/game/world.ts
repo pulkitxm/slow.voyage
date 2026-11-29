@@ -207,7 +207,8 @@ export class World {
     const coast =
       Math.min(110, Math.max(0, distance - roadLayout.halfWidth) * 0.26) * coastFactor * basin
     const easing = passEasing(s, profile.passSpacing, this.settings.seed, smoothStep)
-    const relief = terraced(hills * profile.relief * easing, profile.terrace, smoothStep) - coast
+    const shaped = terraced(hills * profile.relief * easing, profile.terrace, smoothStep) - coast
+    const relief = profile.landform?.(shaped, x, s, d, this.settings.seed) ?? shaped
     const cut = smoothStep(clamp((relief - 0.6) / 3, 0, 1))
     const blend = smoothStep(
       clamp((distance - roadLayout.halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),

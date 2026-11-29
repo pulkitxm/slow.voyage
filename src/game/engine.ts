@@ -52,7 +52,7 @@ import {
 import { railLook } from './guard-rail'
 import { beamHaze, Lamps } from './lamps'
 import { type LandmarkKind, landmarkLayout, landmarksBetween } from './landmarks'
-import { landscapeProfiles } from './landscapes'
+import { fieldTone, landscapeProfiles } from './landscapes'
 import { castKinds, Life } from './life'
 import { Minimap, roadGuide } from './minimap'
 import {
@@ -1166,7 +1166,7 @@ export class RoadEngine {
     this.sun.intensity = profile.sunlight
     this.ambient.intensity = profile.fill
     fillColor(this.ambient.color, profile.skyFill)
-    this.terrain.boulders?.tint(landscapeProfiles[this.settings.landscape].field?.rock ?? '#8c877a')
+    this.terrain.boulders?.tint(fieldTone(this.settings, 'rock', '#8c877a'))
     this.terrain.boulders?.dress(this.settings.season)
     const glow = Math.max(
       profile.night ? 0.38 : 0.2,
@@ -1190,13 +1190,9 @@ export class RoadEngine {
       this.settings.roadWear,
       profile.wet ? puddleLevel(this.settings.weather) : 2,
       profile.wet,
-      this.settings.season === 'winter'
-        ? '#b9bcb8'
-        : (landscapeProfiles[this.settings.landscape].field?.soil ?? '#7d6a4f'),
+      fieldTone(this.settings, 'soil', '#7d6a4f', '#b9bcb8'),
       this.skyTone.set(profile.horizon).multiplyScalar(clamp(profile.ambient / 2.6, 0.12, 1) * 0.9),
-      this.settings.season === 'winter'
-        ? '#b4bab8'
-        : (landscapeProfiles[this.settings.landscape].field?.gravel ?? '#a9a99b'),
+      fieldTone(this.settings, 'gravel', '#a9a99b', '#b4bab8'),
     )
     this.terrain.roadMaterial.color.set(profile.wet ? '#a9b1b6' : '#cbc9c4')
     this.terrain.roadMaterial.envMapIntensity = (profile.wet ? 0.8 : 0.2) * this.atmosphere.level

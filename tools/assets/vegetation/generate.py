@@ -11,14 +11,26 @@ import plants
 import sculpt
 
 
+def scene_builders(folder):
+    if not folder:
+        return {}, {}
+    sys.path.insert(0, folder)
+    import flora
+
+    return getattr(flora, "SCULPTS", {}), getattr(flora, "BUILDERS", {})
+
+
 def main():
-    name, target = sys.argv[sys.argv.index("--") + 1 :][:2]
+    name, target, *scene = sys.argv[sys.argv.index("--") + 1 :][:3]
     stem = os.path.splitext(target)[0]
+    sculpts, growers = scene_builders(scene[0] if scene else None)
+    sculpts = {**sculpt.BUILDERS, **sculpts}
+    growers = {**plants.BUILDERS, **growers}
     blend.reset_scene()
-    if name in sculpt.BUILDERS:
-        masked = sculpt.BUILDERS[name](stem)
+    if name in sculpts:
+        masked = sculpts[name](stem)
     else:
-        plan = plants.BUILDERS[name]()
+        plan = growers[name]()
         masked = sorted(plan["masked"])
         pixels = plan["atlas"].finish(plan["glow"], opaque=not masked)
         image = paint.save_image(pixels, stem + "-atlas.png")

@@ -1,23 +1,12 @@
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import bushUrl from '../assets/models/plants/bush.glb?url'
-import smallBushUrl from '../assets/models/plants/bush-small.glb?url'
-import calatheaUrl from '../assets/models/plants/calathea.glb?url'
-import fernUrl from '../assets/models/plants/fern.glb?url'
-import pachiraUrl from '../assets/models/plants/pachira.glb?url'
-import quiverUrl from '../assets/models/plants/quiver.glb?url'
-import scrubUrl from '../assets/models/plants/scrub.glb?url'
-import shrubUrl from '../assets/models/plants/shrub.glb?url'
-import wideShrubUrl from '../assets/models/plants/shrub-wide.glb?url'
-import stumpUrl from '../assets/models/plants/stump.glb?url'
-import stoneUrl from '../assets/models/rocks/rock-a.glb?url'
-import slabUrl from '../assets/models/rocks/rock-b.glb?url'
-import boulderUrl from '../assets/models/rocks/rock-c.glb?url'
+import { latticeValue } from './field'
 import { type Landscape, landscapeProfiles } from './landscapes'
 import { roadCoordinates, roadPoint } from './road'
+import type { FloraGroup, RoadsideKind } from './scenes/scene'
 import { StaticGroup } from './static-group'
-import { type Season, shoreHeight, type World } from './world'
+import { random, type Season, shoreHeight, type World } from './world'
 
 export const boulderLayout = {
   nearest: 7.5,
@@ -26,39 +15,7 @@ export const boulderLayout = {
   cluster: 3.2,
   plantNearest: 6,
   plantFarthest: 40,
-  kinds: [
-    { url: stoneUrl, part: '', glow: 1, size: [0.5, 1.3], rock: true, solid: 0.42 },
-    { url: slabUrl, part: '', glow: 1, size: [0.6, 1.5], rock: true, solid: 0.42 },
-    { url: boulderUrl, part: '', glow: 1, size: [1.3, 3.4], rock: true, solid: 0.42 },
-    { url: quiverUrl, part: '', size: [2.2, 3.6], rock: false, solid: 0.14, glow: 2.1 },
-    { url: stumpUrl, part: '', size: [1.1, 1.9], rock: false, solid: 0.3, glow: 1.7 },
-    { url: fernUrl, part: 'fern_tall', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
-    { url: fernUrl, part: 'fern_wide', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
-    { url: fernUrl, part: 'fern_small', size: [0.9, 1.5], rock: false, solid: 0, glow: 2.6 },
-    { url: shrubUrl, part: '', size: [1.3, 2.1], rock: false, solid: 0, glow: 1.9, leafy: true },
-    {
-      url: wideShrubUrl,
-      part: '',
-      size: [1.8, 2.8],
-      rock: false,
-      solid: 0,
-      glow: 1.9,
-      leafy: true,
-    },
-    { url: bushUrl, part: '', size: [1.2, 2], rock: false, solid: 0, glow: 1.9, leafy: true },
-    {
-      url: smallBushUrl,
-      part: '',
-      size: [0.7, 1.3],
-      rock: false,
-      solid: 0,
-      glow: 1.9,
-      leafy: true,
-    },
-    { url: scrubUrl, part: '', size: [0.7, 1.4], rock: false, solid: 0, glow: 1.8 },
-    { url: pachiraUrl, part: '', size: [1.2, 2.2], rock: false, solid: 0, glow: 1.4 },
-    { url: calatheaUrl, part: '', size: [0.7, 1.2], rock: false, solid: 0, glow: 1.8 },
-  ],
+  plantBias: 2.6,
 } as const
 
 export const plantLook = {
@@ -119,77 +76,161 @@ export const plantSeasons = {
   autumn: [1.3, 0.92, 0.5],
 } as const
 
-export const plantKinds: Record<Landscape, readonly number[]> = {
-  highlands: [4, 8, 9, 10, 11, 11],
-  alpine: [4, 8, 10, 11, 11],
-  desert: [3, 3, 3, 4, 12, 12, 12],
-  forest: [4, 5, 6, 7, 8, 9, 10, 11],
-  canyon: [3, 3, 4, 12, 12, 12],
-  fjord: [4, 5, 7, 8, 10, 11],
-  jungle: [5, 6, 7, 4, 13, 13, 13, 14, 14, 9],
-}
-
-export function planPlants(world: World, start: number, length: number, rng: () => number) {
-  const landscape = world.settings.landscape
-  const options = plantKinds[landscape]
-  const wanted = landscapeProfiles[landscape].plants
-  const list: Boulder[] = []
-  const { plantNearest, plantFarthest, kinds } = boulderLayout
-  for (let attempt = 0; attempt < wanted * 3 && list.length < wanted; attempt++) {
-    const s = start + rng() * length
-    const side = rng() > 0.5 ? 1 : -1
-    const reach = plantNearest + rng() ** 2.6 * (plantFarthest - plantNearest)
-    const kind = options[Math.floor(rng() * options.length)] ?? 4
-    const yaw = rng() * Math.PI * 2
-    const spec = kinds[kind]
-    const bare = world.settings.season === 'winter' && spec && 'leafy' in spec
-    const [least, most] = spec?.size ?? [1, 1]
-    const size = least + rng() * (most - least)
-    const point = roadPoint(world.road(s), s, side * reach)
-    if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
-    if (world.surface(point.x, point.s).onRoad || bare) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * (spec?.solid ?? 0) })
-  }
-  return list
-}
-
 export interface Boulder {
-  kind: number
+  kind: string
   x: number
   s: number
   yaw: number
   size: number
   radius: number
+  ground?: number
+}
+
+function grows(group: FloraGroup, season: Season) {
+  return !group.seasons || group.seasons.includes(season)
+}
+
+function suits(group: FloraGroup, height: number, slopeX: number, slopeS: number) {
+  if (group.slope !== undefined && Math.hypot(slopeX, slopeS) > group.slope) return false
+  return !group.altitude || (height >= group.altitude[0] && height <= group.altitude[1])
+}
+
+export function planPlants(
+  world: World,
+  start: number,
+  length: number,
+  rng: () => number,
+  group: FloraGroup | undefined = landscapeProfiles[world.settings.landscape].flora[0],
+) {
+  const list: Boulder[] = []
+  if (!group || !grows(group, world.settings.season)) return list
+  const kinds = landscapeProfiles[world.settings.landscape].kinds
+  const options = group.kinds
+  const wanted = group.count
+  const [nearest, farthest] = group.band ?? [
+    boulderLayout.plantNearest,
+    boulderLayout.plantFarthest,
+  ]
+  const bias = group.bias ?? boulderLayout.plantBias
+  for (let attempt = 0; attempt < wanted * 3 && list.length < wanted; attempt++) {
+    const s = start + rng() * length
+    const side = rng() > 0.5 ? 1 : -1
+    const reach = nearest + rng() ** bias * (farthest - nearest)
+    const kind = options[Math.floor(rng() * options.length)] ?? ''
+    const yaw = rng() * Math.PI * 2
+    const spec = kinds[kind]
+    const bare = world.settings.season === 'winter' && spec?.leafy === true
+    const [least, most] = spec?.size ?? [1, 1]
+    const size = least + rng() * (most - least)
+    const point = roadPoint(world.road(s), s, side * reach)
+    if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
+    const surface = world.surface(point.x, point.s)
+    if (surface.onRoad || bare || !spec) continue
+    if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
+    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * spec.solid })
+  }
+  return list
+}
+
+export function planFlora(world: World, start: number, length: number, tile: number) {
+  return landscapeProfiles[world.settings.landscape].flora.flatMap((group, index) =>
+    planPlants(
+      world,
+      start,
+      length,
+      random(Math.imul(tile, 389) + world.settings.seed * 97 + 11 + index * 7919),
+      group,
+    ),
+  )
+}
+
+export const farFlora = { cell: 32, jitter: 24, thinning: 3 } as const
+
+export function planFarFlora(
+  world: World,
+  left: number,
+  near: number,
+  width: number,
+  length: number,
+  level: number,
+) {
+  const list: Boulder[] = []
+  const { landscape, seed, season } = world.settings
+  const scene = landscapeProfiles[landscape]
+  const { cell, jitter, thinning } = farFlora
+  for (const [index, group] of scene.flora.entries()) {
+    const far = group.far
+    if (!far || level >= far.levels || !grows(group, season)) continue
+    const share = far.share / thinning ** level
+    const clear = (group.band ?? [0, boulderLayout.plantFarthest])[1]
+    const lastRow = Math.ceil((near + length) / cell)
+    const lastColumn = Math.ceil((left + width) / cell)
+    for (let row = Math.floor(near / cell); row < lastRow; row++)
+      for (let column = Math.floor(left / cell); column < lastColumn; column++) {
+        if ((latticeValue(column, row, seed + 6211 + index * 131) + 1) / 2 >= share) continue
+        const rng = random(Math.imul(row, 40503) ^ Math.imul(column, 69061) ^ (seed + index * 977))
+        const x = (column + 0.5) * cell + (rng() - 0.5) * jitter
+        const s = (row + 0.5) * cell + (rng() - 0.5) * jitter
+        if (Math.abs(x - world.road(s).x) < clear) continue
+        const kind = group.kinds[Math.floor(rng() * group.kinds.length)] ?? ''
+        const spec = scene.kinds[kind]
+        if (!spec || (season === 'winter' && spec.leafy)) continue
+        const surface = world.surface(x, s)
+        if (surface.height < shoreHeight + 0.3) continue
+        if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
+        const size = spec.size[0] + rng() * (spec.size[1] - spec.size[0])
+        list.push({
+          kind,
+          x,
+          s,
+          yaw: rng() * Math.PI * 2,
+          size,
+          radius: size * spec.solid,
+          ground: surface.height,
+        })
+      }
+  }
+  return list
 }
 
 export function planBoulders(world: World, start: number, length: number, rng: () => number) {
-  const wanted = landscapeProfiles[world.settings.landscape].boulders
+  const scene = landscapeProfiles[world.settings.landscape]
+  const { count: wanted, large, small } = scene.rocks
+  const kinds = scene.kinds
   const list: Boulder[] = []
-  const { nearest, farthest, kinds } = boulderLayout
+  const { nearest, farthest } = boulderLayout
   for (let attempt = 0; attempt < wanted * 3 && list.length < wanted; attempt++) {
     const s = start + rng() * length
     const side = rng() > 0.5 ? 1 : -1
     const reach = nearest + rng() ** 1.6 * (farthest - nearest)
-    const kind = rng() < 0.3 ? 2 : rng() < 0.5 ? 0 : 1
+    const kind = rng() < 0.3 ? large : rng() < 0.5 ? small[0] : small[1]
     const yaw = rng() * Math.PI * 2
-    const [least, most] = kinds[kind]?.size ?? [1, 1]
+    const spec = kinds[kind]
+    const [least, most] = spec?.size ?? [1, 1]
     const size = least + rng() ** 1.5 * (most - least)
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     if (world.surface(point.x, point.s).onRoad) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * 0.42 })
+    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * (spec?.solid ?? 0) })
     const companions = Math.floor(rng() * 3)
     for (let extra = 0; extra < companions; extra++) {
       const angle = rng() * Math.PI * 2
       const apart = size * 0.7 + rng() * boulderLayout.cluster
-      const small = Math.floor(rng() * 2)
-      const [low, high] = kinds[small]?.size ?? [1, 1]
+      const pebble = small[Math.floor(rng() * 2)] ?? small[0]
+      const [low, high] = kinds[pebble]?.size ?? [1, 1]
       const girth = low + rng() ** 2 * (high - low)
       const x = point.x + Math.cos(angle) * apart
       const along = point.s + Math.sin(angle) * apart
       if (world.height(x, along) < shoreHeight + 0.3 || world.surface(x, along).onRoad) continue
       if (Math.abs(roadCoordinates(world, x, along).distance) < nearest - 1) continue
-      list.push({ kind: small, x, s: along, yaw: rng() * 6.283, size: girth, radius: girth * 0.42 })
+      list.push({
+        kind: pebble,
+        x,
+        s: along,
+        yaw: rng() * 6.283,
+        size: girth,
+        radius: girth * (kinds[pebble]?.solid ?? 0),
+      })
     }
   }
   return list
@@ -217,101 +258,125 @@ const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
 
 export class Boulders {
   group = new StaticGroup()
-  private pools = new Map<number, Pool>()
-  private models: (PlantModel | null)[] = boulderLayout.kinds.map(() => null)
+  private pools = new Map<PlantModel, Map<boolean, Pool>>()
+  private models = new Map<RoadsideKind, PlantModel | null>()
+  private files = new Map<string, Promise<THREE.Object3D>>()
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  private kinds: Record<string, RoadsideKind> = {}
   private pose = new THREE.Object3D()
   private plain = new THREE.Color('#ffffff')
   private tone = new THREE.Color('#8c877a')
   private season: Season = 'summer'
+  private disposed = false
   loaded = false
-  ready: Promise<void>
-  constructor() {
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    const files = new Map<string, Promise<THREE.Object3D>>()
-    const fetched = (url: string) => {
-      let file = files.get(url)
-      if (!file) {
-        file = loader.loadAsync(url).then((gltf) => {
-          gltf.scene.updateMatrixWorld(true)
-          return gltf.scene
-        })
-        files.set(url, file)
-      }
-      return file
+  failed = false
+  revision = 0
+  ready: Promise<void> = Promise.resolve()
+  constructor(landscape: Landscape) {
+    this.use(landscape)
+  }
+  use(landscape: Landscape) {
+    const kinds = landscapeProfiles[landscape].kinds
+    if (kinds === this.kinds) return
+    this.kinds = kinds
+    const missing = Object.values(kinds).filter((kind) => !this.models.has(kind))
+    if (!missing.length) {
+      this.loaded = true
+      this.failed = false
+      return
     }
-    this.ready = Promise.all(
-      boulderLayout.kinds.map((kind, index) =>
-        fetched(kind.url).then((scene) => {
-          const root = kind.part ? scene.getObjectByName(kind.part) : scene
-          const parts: PlantModel['parts'] = []
-          const box = new THREE.Box3()
-          root?.traverse((part) => {
-            if (!(part instanceof THREE.Mesh) || (kind.rock && parts.length)) return
-            const geometry = part.geometry.clone()
-            for (const name of ['position', 'normal']) {
-              const packed = geometry.getAttribute(name)
-              if (!packed) continue
-              const plain = new Float32Array(packed.count * 3)
-              for (let vertex = 0; vertex < packed.count; vertex++)
-                plain.set(
-                  [packed.getX(vertex), packed.getY(vertex), packed.getZ(vertex)],
-                  vertex * 3,
-                )
-              geometry.setAttribute(name, new THREE.BufferAttribute(plain, 3))
-            }
-            geometry.applyMatrix4(part.matrixWorld)
-            geometry.deleteAttribute('color')
-            geometry.computeBoundingBox()
-            if (geometry.boundingBox) box.union(geometry.boundingBox)
-            const source = Array.isArray(part.material) ? part.material[0] : part.material
-            if (!source) return
-            const material = kind.rock ? source : source.clone()
-            if (material instanceof THREE.MeshStandardMaterial) {
-              material.envMapIntensity = 0.4
-              material.vertexColors = false
-              if (!kind.rock) {
-                material.metalness = 0
-                material.metalnessMap = null
-                material.side = THREE.DoubleSide
-                material.color.setScalar(kind.glow * plantLook.level)
-              }
-            }
-            parts.push({ geometry, material })
-          })
-          if (!parts.length) return
-          for (const part of parts) {
-            part.geometry.translate(-(box.min.x + box.max.x) / 2, 0, -(box.min.z + box.max.z) / 2)
-            part.geometry.computeVertexNormals()
-          }
-          if (!kind.rock)
-            for (const part of parts)
-              if (part.material instanceof THREE.MeshStandardMaterial)
-                shadePlant(part.material, box.min.y, box.max.y - box.min.y)
-          this.models[index] = {
-            parts,
-            rock: kind.rock,
-            leafy: 'leafy' in kind,
-            glow: kind.glow,
-            span: Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.001),
-            base: box.min.y,
-          }
-        }),
-      ),
-    ).then(
+    this.loaded = false
+    this.ready = Promise.all(missing.map((kind) => this.load(kind))).then(
       () => {
+        if (this.kinds !== kinds || this.disposed) return
         this.loaded = true
+        this.failed = false
+        this.revision++
         this.tint(this.tone)
         this.dress(this.season)
       },
       () => {
+        if (this.kinds !== kinds) return
         this.loaded = false
+        this.failed = true
       },
     )
+  }
+  private fetched(url: string) {
+    let file = this.files.get(url)
+    if (!file) {
+      file = this.loader.loadAsync(url).then((gltf) => {
+        gltf.scene.updateMatrixWorld(true)
+        return gltf.scene
+      })
+      this.files.set(url, file)
+      file.catch(() => this.files.delete(url))
+    }
+    return file
+  }
+  private async load(kind: RoadsideKind) {
+    const scene = await this.fetched(kind.url)
+    if (this.models.has(kind)) return
+    const rock = kind.rock === true
+    const glow = kind.glow ?? 1
+    const root = kind.part ? scene.getObjectByName(kind.part) : scene
+    const parts: PlantModel['parts'] = []
+    const box = new THREE.Box3()
+    root?.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || (rock && parts.length)) return
+      const geometry = part.geometry.clone()
+      for (const name of ['position', 'normal']) {
+        const packed = geometry.getAttribute(name)
+        if (!packed) continue
+        const plain = new Float32Array(packed.count * 3)
+        for (let vertex = 0; vertex < packed.count; vertex++)
+          plain.set([packed.getX(vertex), packed.getY(vertex), packed.getZ(vertex)], vertex * 3)
+        geometry.setAttribute(name, new THREE.BufferAttribute(plain, 3))
+      }
+      geometry.applyMatrix4(part.matrixWorld)
+      geometry.deleteAttribute('color')
+      geometry.computeBoundingBox()
+      if (geometry.boundingBox) box.union(geometry.boundingBox)
+      const source = Array.isArray(part.material) ? part.material[0] : part.material
+      if (!source) return
+      const material = rock ? source : source.clone()
+      if (material instanceof THREE.MeshStandardMaterial) {
+        material.envMapIntensity = 0.4
+        material.vertexColors = false
+        if (!rock) {
+          material.metalness = 0
+          material.metalnessMap = null
+          material.side = THREE.DoubleSide
+          material.color.setScalar(glow * plantLook.level)
+        }
+      }
+      parts.push({ geometry, material })
+    })
+    if (!parts.length) {
+      this.models.set(kind, null)
+      return
+    }
+    for (const part of parts) {
+      part.geometry.translate(-(box.min.x + box.max.x) / 2, 0, -(box.min.z + box.max.z) / 2)
+      part.geometry.computeVertexNormals()
+    }
+    if (!rock)
+      for (const part of parts)
+        if (part.material instanceof THREE.MeshStandardMaterial)
+          shadePlant(part.material, box.min.y, box.max.y - box.min.y)
+    this.models.set(kind, {
+      parts,
+      rock,
+      leafy: kind.leafy === true,
+      glow,
+      span: Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.001),
+      base: box.min.y,
+    })
   }
   dress(season: Season) {
     this.season = season
     const [red, green, blue] = season === 'autumn' ? plantSeasons.autumn : [1, 1, 1]
-    for (const model of this.models)
+    for (const model of this.models.values())
       if (model?.leafy)
         for (const part of model.parts)
           if (part.material instanceof THREE.MeshStandardMaterial && part.material.alphaTest > 0)
@@ -323,33 +388,39 @@ export class Boulders {
   }
   tint(rock: THREE.ColorRepresentation) {
     this.tone.set(rock)
-    for (const model of this.models)
+    for (const model of this.models.values())
       for (const part of model?.rock ? model.parts : [])
         if (part.material instanceof THREE.MeshStandardMaterial)
           part.material.color.copy(this.tone).lerp(this.plain, 0.35).multiplyScalar(1.9)
+  }
+  private model(kind: string) {
+    const spec = this.kinds[kind]
+    return (spec && this.models.get(spec)) || null
+  }
+  private placed(boulder: Boulder, model: PlantModel, ground: number) {
+    const scale = boulder.size / model.span
+    this.pose.position.set(
+      boulder.x,
+      ground - model.base * scale - (model.rock ? boulder.size * boulderLayout.sink : 0.04),
+      -boulder.s,
+    )
+    this.pose.rotation.set(0, boulder.yaw, 0)
+    this.pose.scale.setScalar(scale)
+    this.pose.updateMatrix()
+    return this.pose.matrix
   }
   add(list: Boulder[], ground: (x: number, s: number) => number, shadowed: boolean) {
     const held: [Pool, number][] = []
     if (!this.loaded) return () => {}
     for (const boulder of list) {
-      const model = this.models[boulder.kind]
+      const model = this.model(boulder.kind)
       if (!model) continue
-      const scale = boulder.size / model.span
-      this.pose.position.set(
-        boulder.x,
-        ground(boulder.x, boulder.s) -
-          model.base * scale -
-          (model.rock ? boulder.size * boulderLayout.sink : 0.04),
-        -boulder.s,
-      )
-      this.pose.rotation.set(0, boulder.yaw, 0)
-      this.pose.scale.setScalar(scale)
-      this.pose.updateMatrix()
-      const pool = this.pool(boulder.kind, model, shadowed)
+      const matrix = this.placed(boulder, model, ground(boulder.x, boulder.s))
+      const pool = this.pool(model, shadowed)
       const slot = pool.free.pop() ?? pool.used++
       if (slot >= pool.capacity) this.grow(pool)
       for (const mesh of pool.meshes) {
-        mesh.setMatrixAt(slot, this.pose.matrix)
+        mesh.setMatrixAt(slot, matrix)
         mesh.count = pool.used
         mesh.instanceMatrix.needsUpdate = true
       }
@@ -365,12 +436,38 @@ export class Boulders {
       }
     }
   }
-  private pool(kind: number, model: PlantModel, shadowed: boolean) {
-    const key = shadowed ? kind : -1 - kind
-    let pool = this.pools.get(key)
+  stand(list: Boulder[]) {
+    const meshes: THREE.InstancedMesh[] = []
+    if (!this.loaded) return meshes
+    const sorted = new Map<PlantModel, Boulder[]>()
+    for (const boulder of list) {
+      const model = this.model(boulder.kind)
+      if (!model) continue
+      const same = sorted.get(model)
+      if (same) same.push(boulder)
+      else sorted.set(model, [boulder])
+    }
+    for (const [model, members] of sorted)
+      for (const part of model.parts) {
+        const mesh = new THREE.InstancedMesh(part.geometry, part.material, members.length)
+        for (const [index, boulder] of members.entries())
+          mesh.setMatrixAt(index, this.placed(boulder, model, boulder.ground ?? 0))
+        mesh.receiveShadow = true
+        mesh.computeBoundingSphere()
+        meshes.push(mesh)
+      }
+    return meshes
+  }
+  private pool(model: PlantModel, shadowed: boolean) {
+    let pair = this.pools.get(model)
+    if (!pair) {
+      pair = new Map()
+      this.pools.set(model, pair)
+    }
+    let pool = pair.get(shadowed)
     if (!pool) {
       pool = { model, shadowed, meshes: [], free: [], used: 0, capacity: 0 }
-      this.pools.set(key, pool)
+      pair.set(shadowed, pool)
       this.grow(pool)
     }
     return pool
@@ -396,10 +493,12 @@ export class Boulders {
     pool.capacity = capacity
   }
   dispose() {
-    for (const pool of this.pools.values()) for (const mesh of pool.meshes) mesh.dispose()
+    this.disposed = true
+    for (const pair of this.pools.values())
+      for (const pool of pair.values()) for (const mesh of pool.meshes) mesh.dispose()
     this.pools.clear()
     this.group.clear()
-    for (const model of this.models)
+    for (const model of this.models.values())
       for (const part of model?.parts ?? []) {
         part.geometry.dispose()
         for (const value of Object.values(part.material))

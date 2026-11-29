@@ -12,7 +12,7 @@ import {
   species,
 } from './creatures'
 import { garageLayout, garagesNear } from './garages'
-import { type Landscape, landscapeIds } from './landscapes'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import {
   alarm,
   bulky,
@@ -54,18 +54,10 @@ export const lifeLayout = {
   railEnd: 3.2,
 } as const
 
-const herds: Record<Landscape, readonly Species[]> = {
-  highlands: ['cow', 'sheep', 'horse', 'cow'],
-  alpine: ['goat', 'cow', 'deer'],
-  desert: ['camel', 'goat', 'camel'],
-  forest: ['deer', 'deer', 'horse'],
-  canyon: ['horse', 'goat'],
-  fjord: ['sheep', 'deer', 'cow'],
-  jungle: ['elephant', 'deer', 'elephant', 'goat'],
-}
-
 export function castKinds(settings: Settings): Creature[] {
-  return settings.life === 'none' ? [] : ['person', ...herds[settings.landscape]]
+  return settings.life === 'none'
+    ? []
+    : ['person', ...landscapeProfiles[settings.landscape].herds.species]
 }
 
 const herdSize: Record<Species, [fewest: number, most: number]> = {
@@ -277,7 +269,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
     return null
   }
   if (roll < walkers + grazing) {
-    const pool = herds[landscape]
+    const { species: pool, ceiling } = landscapeProfiles[landscape].herds
     const kind = pool[Math.floor(rng() * pool.length)] ?? 'cow'
     for (const side of [firstSide, -firstSide]) {
       const across = 17 + rng() * 16
@@ -300,7 +292,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
           ) / 1
         if (here < shoreHeight + 0.7 || slope > 0.3) open = false
       }
-      const snow = world.settings.landscape === 'alpine' && world.height(home.x, home.s) > 150
+      const snow = ceiling !== undefined && world.height(home.x, home.s) > ceiling
       if (!open || snow) continue
       const [fewest, most] = herdSize[kind]
       const count = fewest + Math.floor(rng() * (most - fewest + 1))

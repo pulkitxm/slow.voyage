@@ -146,8 +146,8 @@ export function ambienceLevels(
   const dry = settings.weather === 'clear' || settings.weather === 'overcast' ? 1 : 0
   const calm = settings.weather === 'storm' ? 0 : settings.weather === 'rain' ? 0.25 : 1
   const green = clamp(0.3 + around.forest + (profile.woodland ? 0.2 : 0), 0, 1)
-  const hot = settings.landscape === 'desert' || settings.landscape === 'canyon'
-  const lush = settings.landscape === 'jungle'
+  const hot = profile.sound.climate === 'hot'
+  const lush = profile.sound.climate === 'lush'
   out.birds = hours.birds * calm * green * (winter ? 0.35 : 1) * (hot ? 0.4 : 1)
   out.insects = winter ? 0 : hours.insects * calm * (hot ? 0.6 : lush ? 1.3 : 1)
   out.cicadas =

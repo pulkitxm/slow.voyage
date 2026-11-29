@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { type Landscape, landscapeIds } from './landscapes'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { random, shoreHeight, type World } from './world'
 
 export type LandmarkKind =
@@ -46,16 +46,6 @@ export const landmarkFootprints: Record<LandmarkKind, number> = {
   cairn: 1.2,
 }
 
-const pools: Record<Landscape, readonly LandmarkKind[]> = {
-  highlands: ['lighthouse', 'barn', 'turbine', 'cabin', 'mast'],
-  alpine: ['cabin', 'cairn', 'mast', 'lookout'],
-  desert: ['tower', 'mast', 'turbine', 'cairn'],
-  forest: ['lookout', 'cabin', 'cairn', 'mast'],
-  canyon: ['tower', 'cairn', 'mast', 'cabin'],
-  fjord: ['lighthouse', 'cabin', 'cairn', 'turbine'],
-  jungle: ['lookout', 'cabin', 'cairn', 'tower'],
-}
-
 let cached: { key: string; slots: Map<number, Landmark | null> } | null = null
 
 function slotLandmark(world: World, slot: number): Landmark | null {
@@ -64,7 +54,7 @@ function slotLandmark(world: World, slot: number): Landmark | null {
   if (cached?.key !== key) cached = { key, slots: new Map() }
   const known = cached.slots.get(slot)
   if (known !== undefined) return known
-  const pool = pools[landscape]
+  const pool = landscapeProfiles[landscape].landmarks
   const { spacing, nearest, farthest } = landmarkLayout
   const rng = random(seed * 7919 + Math.imul(slot, 104729) + landscapeIds.indexOf(landscape) * 31)
   const kind = pool[Math.floor(rng() * pool.length)] ?? 'cairn'

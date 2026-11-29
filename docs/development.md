@@ -224,6 +224,18 @@ the capture. This viewer is available only in development.
 Review visual findings, change one related concern, and capture again with a new
 label. Verify handling changes with measured input-response and simulation checks.
 
+## Scene review
+
+`bun scripts/scenes.ts --url http://127.0.0.1:3002/ --landscape desert --out .review/scenes/desert`
+captures one landscape for judging: eight vantage points chosen from the road
+for the seed, each in the chase view and in a wide view across the country, in
+summer daylight, autumn sunset, winter, night and rain, with a contact sheet, a
+browsable page, a manifest, and frame times, draw calls, triangles and instances
+for Easy on the engine and Ultra. Captures of the same code match pixel for
+pixel. `--compare first --against second --out folder` writes one page with two
+capture sets side by side and the share of pixels that differ. The flags and the
+landscape designer guide are in `world.md`.
+
 ## Sound
 
 Every sound is synthesised live, with no recordings. An audio worklet models
@@ -242,5 +254,7 @@ every vehicle through the full mix into WAV files and spectrograms there.
 - `src/useDrive.ts`: browser lifecycle, preferences, and interface state.
 - `worker/sw.ts`: the offline worker.
 - `scripts/offline.ts`: content-addressed precache generation and worker bundling.
+- `src/game/scenes`: one definition per landscape, the shared roadside models and the scene type.
 - `scripts/frame-times.ts`: median and 95th percentile frame times per detail level.
+- `scripts/scenes.ts`: repeatable landscape captures, frame costs and side by side comparison.
 - `tests/offline.test.ts`: production worker tests against an unavailable origin.
