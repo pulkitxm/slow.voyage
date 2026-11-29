@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { type Landscape, landscapeProfiles } from './landscapes'
+import { groundCover, groundTone } from './dirt'
+import { landscapeProfiles } from './landscapes'
 import { type EffectsLevel, Particles, particleKind } from './particles'
 import type { CarPhysics } from './physics'
 import { roadCoordinates, roadLayout } from './road'
@@ -11,6 +12,14 @@ export const effectsLayout = {
   smokeSpan: 0.35,
   dustStart: 2.5,
   dustFull: 24,
+  frontDust: 0.5,
+  roostSlip: 0.3,
+  roostSpan: 0.6,
+  roostPace: 0.45,
+  mireSpray: 0.8,
+  hazeFloor: 0.04,
+  hazeShare: 0.3,
+  hazeReach: 0.45,
   sprayStart: 7,
   sprayFull: 30,
   dropStart: 10,
@@ -20,17 +29,7 @@ export const effectsLayout = {
   sparkHold: 0.35,
 } as const
 
-const dustTones: Record<Landscape, string> = {
-  highlands: '#bdb092',
-  alpine: '#b7b0a2',
-  desert: '#e3c899',
-  forest: '#a08b6c',
-  canyon: '#dc9f6e',
-  fjord: '#b0aa90',
-  jungle: '#977c5c',
-}
-
-const plumeRates = { smoke: 70, dust: 50, spray: 300, splash: 340 } as const
+const plumeRates = { smoke: 70, dust: 80, spray: 300, splash: 340 } as const
 const dropRates = { spray: 600, splash: 800 } as const
 
 const winds: Record<Settings['weather'], number> = {
@@ -50,17 +49,31 @@ export interface Plume {
   kind: 'smoke' | 'dust' | 'spray' | 'splash' | null
   strength: number
   water: number
+  roost: number
+  reach: number
+  soil: boolean
+}
+
+export function stillPlume(): Plume {
+  return { kind: null, strength: 0, water: 0, roost: 0, reach: 1, soil: false }
+}
+
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, value))
 }
 
 export function wheelPlume(
   out: Plume,
   wheel: Pick<WheelState, 'onRoad' | 'sand' | 'slip' | 'locked' | 'puddle' | 'contact'>,
   speed: number,
-  ground: { wet: boolean; snowy: boolean; wading: boolean; cover: number },
+  ground: { wet: boolean; snowy: boolean; wading: boolean; cover: number; tyres: number },
 ) {
   out.kind = null
   out.strength = 0
   out.water = 0
+  out.roost = 0
+  out.reach = 1
+  out.soil = false
   if (!wheel.contact) return out
   if (ground.wading) {
     out.kind = 'splash'
@@ -68,13 +81,22 @@ export function wheelPlume(
     out.water = 1
     return out
   }
+  const pace = clamp01(
+    (speed - effectsLayout.dustStart) / (effectsLayout.dustFull - effectsLayout.dustStart),
+  )
   if (!wheel.onRoad) {
-    if (ground.wet && !ground.snowy) return out
-    const pace =
-      (speed - effectsLayout.dustStart) / (effectsLayout.dustFull - effectsLayout.dustStart)
-    if (pace <= 0) return out
+    const roost = clamp01((wheel.slip - effectsLayout.roostSlip) / effectsLayout.roostSpan)
+    const drive = Math.max(pace, roost * effectsLayout.roostPace)
+    if (drive <= 0) return out
+    if (ground.wet && !ground.snowy) {
+      out.kind = 'spray'
+      out.soil = true
+      out.strength = drive ** 0.8 * effectsLayout.mireSpray * (1 + roost * 0.5)
+      return out
+    }
     out.kind = 'dust'
-    out.strength = Math.min(1, pace) * ground.cover * (1 + Math.min(1, wheel.slip))
+    out.roost = roost
+    out.strength = drive * ground.cover * (1 + Math.min(1, wheel.slip))
     return out
   }
   const spin = Math.max(
@@ -86,14 +108,21 @@ export function wheelPlume(
     out.strength = Math.min(1, spin)
     return out
   }
-  const pace =
-    (speed - effectsLayout.sprayStart) / (effectsLayout.sprayFull - effectsLayout.sprayStart)
-  if (ground.wet && pace > 0) {
+  if (ground.wet) {
+    const spray =
+      (speed - effectsLayout.sprayStart) / (effectsLayout.sprayFull - effectsLayout.sprayStart)
+    if (spray <= 0) return out
     out.kind = 'spray'
     out.water = Math.min(1, wheel.puddle * 1.5)
-    out.strength = Math.min(1, pace) ** 0.8 * (0.65 + out.water * 0.5)
+    out.strength = Math.min(1, spray) ** 0.8 * (0.65 + out.water * 0.5)
     out.strength += Math.max(0, spin) * 0.4
+    return out
   }
+  const haze = ground.tyres * pace
+  if (haze <= effectsLayout.hazeFloor) return out
+  out.kind = 'dust'
+  out.strength = haze * effectsLayout.hazeShare
+  out.reach = effectsLayout.hazeReach
   return out
 }
 
@@ -101,12 +130,14 @@ export class RoadEffects {
   particles: Particles
   private carry = new Float32Array(16)
   private dropCarry = new Float32Array(16)
-  private plume: Plume = { kind: null, strength: 0, water: 0 }
+  private plume = stillPlume()
+  private ground = { wet: false, snowy: false, wading: false, cover: 0, tyres: 0 }
   private dust = new THREE.Color()
   private verge = new THREE.Color()
   private pale = new THREE.Color('#f6efe2')
   private smoke = new THREE.Color('#d7dbdd')
   private mist = new THREE.Color('#dfe7ec')
+  private mire = new THREE.Color()
   private drop = new THREE.Color('#c4d0d8')
   private spark = new THREE.Color()
   private emberRail = new THREE.Color(14, 6.5, 2)
@@ -114,7 +145,7 @@ export class RoadEffects {
   private tone = new THREE.Color()
   private wet = false
   private snowy = false
-  private grassy = false
+  private grass = 0
   private hits = 0
   private sparkCarry = 0
   private grind = { left: 0, pace: 0, x: 0, s: 0, outX: 0, outZ: 0, rock: false }
@@ -132,8 +163,10 @@ export class RoadEffects {
     const landscape = landscapeProfiles[settings.landscape]
     this.wet = wet
     this.snowy = winter
-    this.grassy = !winter && landscape.grass >= 5000
-    this.dust.set(winter ? '#f3f6f8' : dustTones[settings.landscape])
+    const tone = groundTone(settings)
+    this.grass = landscape.grass
+    this.dust.set(tone.plume)
+    this.mire.set(tone.mud).lerp(this.mist, 0.45)
     this.verge.set(winter ? '#e8ecee' : (landscape.field?.gravel ?? '#b3ab9c'))
     this.verge.lerp(this.dust, 0.35).lerp(this.pale, 0.25)
     this.dust.lerp(this.pale, 0.3)
@@ -141,7 +174,7 @@ export class RoadEffects {
     wind.set(0.94, 0, 0.33).multiplyScalar(winds[settings.weather])
   }
 
-  update(p: CarPhysics, world: World, active: boolean, seconds: number, dt: number) {
+  update(p: CarPhysics, world: World, active: boolean, seconds: number, dt: number, tyres = 0) {
     const particles = this.particles
     if (!particles.capacity) return
     const speed = Math.abs(p.speed)
@@ -153,6 +186,11 @@ export class RoadEffects {
     const moveZ = forwardZ * p.speed + rightZ * p.lateralSpeed
     const scale = particles.rate * dt
     const wheels = p.suspension.wheels
+    const ground = this.ground
+    ground.wet = this.wet
+    ground.snowy = this.snowy
+    ground.wading = p.wading > 0
+    ground.tyres = tyres
     for (let index = 0; index < wheels.length; index++) {
       const wheel = wheels[index]
       if (!wheel) continue
@@ -160,23 +198,29 @@ export class RoadEffects {
         this.carry[index] = this.dropCarry[index] = 0
         continue
       }
-      let cover = 0
+      ground.cover = 0
       if (!wheel.onRoad && !p.wading) {
         const verge =
           Math.abs(roadCoordinates(world, wheel.x, wheel.s).distance) <
           roadLayout.halfWidth + roadLayout.shoulder + roadLayout.verge
-        cover = this.snowy ? 1 : wheel.sand ? 1.15 : verge ? 0.95 : this.grassy ? 0.28 : 0.8
+        ground.cover = groundCover(this.snowy, wheel.sand, verge, this.grass)
         this.tone.copy(verge ? this.verge : this.dust)
-      }
-      const plume = wheelPlume(this.plume, wheel, speed, {
-        wet: this.wet,
-        snowy: this.snowy,
-        wading: p.wading > 0,
-        cover,
-      })
+      } else this.tone.copy(this.dust)
+      const plume = wheelPlume(this.plume, wheel, speed, ground)
+      const leading = wheel.front && wheels.length > 2
       if (plume.kind === 'spray' || plume.kind === 'splash') {
-        const share = wheel.front && wheels.length > 2 ? effectsLayout.frontSpray : 1
-        this.spray(index, wheel, plume.kind, plume.strength, plume.water, share, p, seconds, dt)
+        this.spray(
+          index,
+          wheel,
+          plume.kind,
+          plume.strength,
+          plume.water,
+          leading ? effectsLayout.frontSpray : 1,
+          plume.soil ? this.mire : this.mist,
+          p,
+          seconds,
+          dt,
+        )
         continue
       }
       this.dropCarry[index] = 0
@@ -189,7 +233,8 @@ export class RoadEffects {
       const z = -wheel.s + forwardZ * -0.3
       const y = wheel.ground
       let carry = this.carry[index] ?? 0
-      carry += plumeRates[plume.kind] * plume.strength * scale
+      const share = plume.kind === 'dust' && leading ? effectsLayout.frontDust : 1
+      carry += plumeRates[plume.kind] * plume.strength * share * scale
       while (carry >= 1) {
         carry -= 1
         const r1 = Math.random() - 0.5
@@ -214,20 +259,23 @@ export class RoadEffects {
           )
         } else if (plume.kind === 'dust') {
           const lift = Math.min(1, speed / effectsLayout.dustFull)
+          const reach = plume.reach
+          const fling = plume.roost * (2 + r3 * 5) * (p.speed < -0.5 ? -1 : 1)
+          const fan = outward * (1 + r3 * 2.2 * lift)
           particles.emit(
             particleKind.dust,
             x + r1 * 0.4,
             y + 0.2,
             z + r2 * 0.4,
-            moveX * 0.5 + r1 * 1.6 + rightX * outward * (1 + r3 * 2.2 * lift),
-            0.8 + r3 * 3 * lift,
-            moveZ * 0.5 + r2 * 1.6 + rightZ * outward * (1 + r3 * 2.2 * lift),
-            2.2 + r3 * 2,
-            0.45 + lift * 0.2,
-            2.4 + lift * 1.4,
+            moveX * 0.5 + r1 * 1.6 + rightX * fan - forwardX * fling,
+            (0.8 + r3 * 3 * lift) * reach + plume.roost * (1 + r3 * 2.5),
+            moveZ * 0.5 + r2 * 1.6 + rightZ * fan - forwardZ * fling,
+            (3.4 + r3 * 3.2) * reach,
+            (0.55 + lift * 0.3) * (0.55 + 0.45 * reach),
+            2.8 + lift * 1.8,
             0.2,
             this.tone,
-            Math.min(0.7, 0.34 + plume.strength * 0.3),
+            Math.min(0.82, 0.2 + plume.strength * 0.45 + plume.roost * 0.1),
             seconds,
           )
         }
@@ -245,6 +293,7 @@ export class RoadEffects {
     strength: number,
     water: number,
     share: number,
+    tone: THREE.Color,
     p: CarPhysics,
     seconds: number,
     dt: number,
@@ -286,7 +335,7 @@ export class RoadEffects {
         (0.17 + water * 0.04) * Math.sqrt(fill),
         3.6,
         lift,
-        this.mist,
+        tone,
         Math.min(1, (0.45 + strength * 0.3) * fill),
         seconds - lag,
       )

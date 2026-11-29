@@ -1,83 +1,5 @@
 import * as THREE from 'three'
-import type { Landscape } from './landscapes'
-import type { Settings, Vehicle } from './world'
-
-export const grimeRates = {
-  base: 0.0065,
-  wet: 2.6,
-  storm: 3.6,
-  loose: 9,
-  wading: 30,
-  snow: 2.2,
-  standing: 0,
-} as const
-
-export interface GrimeConditions {
-  metres: number
-  offroad: boolean
-  wading: boolean
-  weather: Settings['weather']
-  season: Settings['season']
-}
-
-export function grimeGain(conditions: GrimeConditions) {
-  if (conditions.metres <= 0) return 0
-  const km = conditions.metres / 1000
-  let rate = 1
-  if (conditions.weather === 'rain') rate *= grimeRates.wet
-  if (conditions.weather === 'storm') rate *= grimeRates.storm
-  if (conditions.season === 'winter') rate *= grimeRates.snow
-  if (conditions.offroad) rate *= grimeRates.loose
-  if (conditions.wading) rate *= grimeRates.wading
-  return grimeRates.base * rate * km * 10
-}
-
-export function accumulate(level: number, gain: number) {
-  if (gain <= 0) return level
-  const room = 1 - level
-  return Math.min(1, level + gain * (0.35 + 0.65 * room))
-}
-
-export const grimeTints: Record<Landscape, string> = {
-  highlands: '#5b4a35',
-  alpine: '#6a6256',
-  desert: '#b59a72',
-  forest: '#463a2b',
-  canyon: '#9a5a3a',
-  fjord: '#5c5750',
-  jungle: '#4b3a26',
-}
-
-export function grimeTint(settings: Pick<Settings, 'landscape' | 'season'>) {
-  return settings.season === 'winter' ? '#b9b8b0' : grimeTints[settings.landscape]
-}
-
-const storageKey = 'slow-voyage-grime'
-
-export function loadGrime(
-  storage: Pick<Storage, 'getItem'> | null,
-): Partial<Record<Vehicle, number>> {
-  try {
-    const stored = JSON.parse(storage?.getItem(storageKey) ?? 'null') as unknown
-    if (!stored || typeof stored !== 'object') return {}
-    const levels: Partial<Record<Vehicle, number>> = {}
-    for (const [key, value] of Object.entries(stored))
-      if (typeof value === 'number' && Number.isFinite(value))
-        levels[key as Vehicle] = Math.max(0, Math.min(1, value))
-    return levels
-  } catch {
-    return {}
-  }
-}
-
-export function keepGrime(
-  storage: Pick<Storage, 'setItem'> | null,
-  levels: Partial<Record<Vehicle, number>>,
-) {
-  try {
-    storage?.setItem(storageKey, JSON.stringify(levels))
-  } catch {}
-}
+import { type DirtState, groundTones } from './dirt'
 
 export const coverLayout = { columns: 96, rows: 32, tall: 1.9, wide: 1.25 } as const
 
@@ -159,8 +81,14 @@ export class Coverage {
 }
 
 export class GrimeUniforms {
-  level = { value: 0 }
-  tint = { value: new THREE.Color(grimeTints.highlands) }
+  layers = { value: new THREE.Vector4() }
+  tint = { value: new THREE.Color(groundTones.highlands.film) }
+  mudTint = { value: new THREE.Color(groundTones.highlands.mud) }
+  soak = { value: 0 }
+  show(state: DirtState) {
+    this.layers.value.set(state.dust, state.spatter, state.mud, state.crust)
+    this.soak.value = state.wet
+  }
   frame = { value: new THREE.Matrix4() }
   span = { value: new THREE.Vector4(-2.3, 2.3, 0.345, 1.3) }
   wet = { value: 0 }
@@ -185,8 +113,10 @@ export class GrimeUniforms {
 }
 
 const grimeCommon = `
-uniform float grimeLevel;
+uniform vec4 grimeLayers;
 uniform vec3 grimeTint;
+uniform vec3 grimeMudTint;
+uniform float grimeSoak;
 uniform vec4 grimeSpan;
 uniform float grimeWet;
 uniform vec3 grimePaintNext;
@@ -226,16 +156,24 @@ float grimeBlotch = grimeNoise(vGrimePosition * 3.1) * 0.65 + grimeNoise(vGrimeP
 float grimeFleck = grimeNoise(vGrimePosition * 41.0);
 float grimeLow = 1.0 - smoothstep(0.22, 0.95, vGrimePosition.y);
 float grimeArc = 0.0;
+float grimeWake = 0.0;
 for (int axle = 0; axle < 2; axle++) {
   float grimeAxle = axle == 0 ? grimeSpan.w : -grimeSpan.w;
   vec2 grimeHub = vec2(vGrimePosition.z - grimeAxle, vGrimePosition.y - grimeSpan.z);
   float grimeReach = length(grimeHub);
   grimeArc = max(grimeArc, (1.0 - smoothstep(grimeSpan.z + 0.08, grimeSpan.z + 0.55, grimeReach)) * smoothstep(-0.3, 0.2, grimeHub.y + 0.25));
+  grimeWake = max(grimeWake, smoothstep(grimeSpan.z * 0.6, grimeSpan.z + 0.2, grimeHub.x) * (1.0 - smoothstep(grimeSpan.z + 0.5, grimeSpan.z + 1.5, grimeHub.x)) * (1.0 - smoothstep(0.05, 0.6, grimeHub.y)));
 }
 float grimeUp = smoothstep(0.75, 1.3, vGrimePosition.y);
-float grimeCover = grimeLevel * (0.18 + 1.25 * grimeLow + 0.9 * grimeArc + 0.12 * grimeUp);
-grimeCover += (grimeBlotch - 0.5) * 0.7 * grimeLevel + (grimeFleck - 0.5) * 0.25 * grimeLevel;
-float grimeMask = smoothstep(0.12, 0.8, grimeCover) * smoothstep(0.0, 0.08, grimeLevel);
+float grimeGrain = (grimeBlotch - 0.5) * 0.7 + (grimeFleck - 0.5) * 0.25;
+float grimeDust = min(1.0, grimeLayers.x * 1.6);
+float grimeVeil = grimeDust * (0.3 + 1.1 * grimeLow + 0.8 * grimeArc + 0.18 * grimeUp + grimeGrain);
+float grimeRoost = grimeLayers.y * (grimeArc + 1.5 * grimeWake + 0.12 * grimeLow + grimeGrain * 0.6);
+float grimeFilmed = smoothstep(0.1, 0.75, max(grimeVeil, 0.0) + max(grimeRoost, 0.0)) * smoothstep(0.0, 0.06, grimeDust + grimeLayers.y);
+float grimeCake = grimeLayers.z + grimeLayers.w;
+float grimeClod = grimeCake * (0.12 + 1.5 * grimeLow + 1.2 * grimeArc + grimeWake + grimeGrain * 1.5);
+float grimeCaked = smoothstep(0.22, 0.6, grimeClod) * smoothstep(0.0, 0.05, grimeCake);
+float grimeCrusted = grimeLayers.w / max(0.001, grimeCake);
 vec3 grimeFacing = normalize(vGrimeNormal);
 float grimeTopward = max(grimeFacing.y, abs(grimeFacing.z) * 0.9);
 float grimeBand = grimeTopward > abs(grimeFacing.x) ? 2.0 : (vGrimePosition.x < 0.0 ? 0.0 : 1.0);
@@ -247,18 +185,22 @@ float grimeFoamed = texture2D(grimeCoats, vec2(grimeAlong, (clamp(grimeAcross + 
 float grimeEdge = (grimeBlotch - 0.5) * 0.3 + (grimeFleck - 0.5) * 0.12;
 float grimeRinsed = smoothstep(0.3, 0.55, grimeCovered.b + grimeEdge);
 float grimeDried = smoothstep(0.3, 0.6, grimeCovered.a + grimeEdge);
-grimeMask *= 1.0 - max(grimeRinsed, grimeDried);
+float grimeKept = 1.0 - max(grimeRinsed, grimeDried);
 float grimeBubbles = grimeNoise(vGrimePosition * 16.0) * 0.6 + grimeNoise(vGrimePosition * 47.0) * 0.4;
 float grimeLather = smoothstep(0.18, 0.4, max(grimeCovered.g, grimeFoamed * 0.9));
 grimeLather *= 1.0 - grimeRinsed;
 float grimeWiped = grimeScrub * smoothstep(0.2, 0.7, grimeCovered.r);
 float grimeStreak = grimeNoise(vec3(vGrimePosition.z * 3.0, vGrimePosition.y * 46.0 + vGrimePosition.x * 46.0, 7.0));
 grimeLather *= 1.0 - grimeWiped * (0.5 + 0.45 * smoothstep(0.3, 0.62, grimeStreak));
-grimeMask *= 1.0 - grimeWiped * 0.55 * smoothstep(0.25, 0.7, grimeStreak);
+grimeKept *= 1.0 - grimeWiped * 0.55 * smoothstep(0.25, 0.7, grimeStreak);
+grimeFilmed *= grimeKept;
+grimeCaked *= grimeKept;
+float grimeMask = max(grimeFilmed * 0.85, grimeCaked);
 float grimeThick = grimeLather;
 float grimeSprayed = (1.0 - grimeScrub) * smoothstep(0.08, 0.5, grimeCovered.r);
-float grimeDamp = grimeWet * (1.0 - grimeDried);
-float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * grimeDamp * grimeRinsed;
+float grimeHosed = grimeWet * (1.0 - grimeDried);
+float grimeDamp = max(grimeHosed, grimeSoak);
+float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * max(grimeHosed * grimeRinsed, grimeSoak * (1.0 - grimeMask));
 `
 
 export function applyGrime(material: THREE.MeshStandardMaterial, uniforms: GrimeUniforms) {
@@ -266,8 +208,10 @@ export function applyGrime(material: THREE.MeshStandardMaterial, uniforms: Grime
   const key = material.customProgramCacheKey()
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
-    shader.uniforms.grimeLevel = uniforms.level
+    shader.uniforms.grimeLayers = uniforms.layers
     shader.uniforms.grimeTint = uniforms.tint
+    shader.uniforms.grimeMudTint = uniforms.mudTint
+    shader.uniforms.grimeSoak = uniforms.soak
     shader.uniforms.grimeFrame = uniforms.frame
     shader.uniforms.grimeSpan = uniforms.span
     shader.uniforms.grimeWet = uniforms.wet
@@ -290,8 +234,11 @@ vGrimeNormal = mat3(grimeFrame) * mat3(modelMatrix) * objectNormal;`,
         `#include <color_fragment>
 ${grimeSurface}
 diffuseColor.rgb = mix(diffuseColor.rgb, grimePaintNext, grimeSprayed);
-vec3 grimeMud = grimeTint * (0.72 + 0.5 * grimeBlotch) * (0.85 + 0.3 * grimeFleck);
-diffuseColor.rgb = mix(diffuseColor.rgb, grimeMud, grimeMask * 0.94);
+vec3 grimeFilm = grimeTint * (0.72 + 0.5 * grimeBlotch) * (0.85 + 0.3 * grimeFleck) * (1.0 - 0.28 * grimeSoak);
+vec3 grimeWetMud = grimeMudTint * (0.84 + 0.5 * grimeBlotch) * (0.85 + 0.3 * grimeFleck);
+vec3 grimeDryMud = mix(grimeMudTint, grimeTint, 0.55) * (0.78 + 0.34 * grimeBubbles) * (0.9 + 0.2 * grimeFleck);
+diffuseColor.rgb = mix(diffuseColor.rgb, grimeFilm, grimeFilmed * 0.82);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(grimeWetMud, grimeDryMud, grimeCrusted), grimeCaked * 0.96);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.98, 1.0) * (0.9 + 0.1 * grimeBubbles), grimeThick);
 diffuseColor.rgb += vec3(0.1, 0.11, 0.12) * grimeBeads;`,
       )
@@ -299,6 +246,7 @@ diffuseColor.rgb += vec3(0.1, 0.11, 0.12) * grimeBeads;`,
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.97, grimeMask);
+roughnessFactor = mix(roughnessFactor, 0.42, grimeCaked * (1.0 - grimeCrusted) * 0.85);
 roughnessFactor = mix(roughnessFactor, 0.32, grimeLather);
 roughnessFactor = mix(roughnessFactor, 0.1, grimeDamp * (1.0 - grimeMask) * (1.0 - grimeLather));`,
       )
@@ -319,6 +267,6 @@ material.clearcoat *= 1.0 - max(grimeMask, grimeLather * 0.7);
         'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeMask * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
       )
   }
-  material.customProgramCacheKey = () => `${key}-grime-scrub`
+  material.customProgramCacheKey = () => `${key}-grime-layers`
   material.needsUpdate = true
 }

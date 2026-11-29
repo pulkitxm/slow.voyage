@@ -1,66 +1,33 @@
 import { describe, expect, it } from 'bun:test'
-import {
-  accumulate,
-  Coverage,
-  coverKinds,
-  GrimeUniforms,
-  grimeGain,
-  grimeTint,
-  keepGrime,
-  loadGrime,
-} from './grime'
-
-const dry = {
-  metres: 1000,
-  offroad: false,
-  wading: false,
-  weather: 'clear',
-  season: 'summer',
-} as const
+import * as THREE from 'three'
+import { cleanDirt } from './dirt'
+import { applyGrime, Coverage, coverKinds, GrimeUniforms } from './grime'
 
 describe('grime', () => {
-  it('builds slowly on a dry road and faster in rain, off the tarmac and through water', () => {
-    const base = grimeGain(dry)
-    expect(base).toBeGreaterThan(0)
-    expect(base).toBeLessThan(0.1)
-    expect(grimeGain({ ...dry, weather: 'rain' })).toBeGreaterThan(base * 2)
-    expect(grimeGain({ ...dry, offroad: true })).toBeGreaterThan(base * 5)
-    expect(grimeGain({ ...dry, wading: true })).toBeGreaterThan(
-      grimeGain({ ...dry, offroad: true }),
-    )
-    expect(grimeGain({ ...dry, metres: 0 })).toBe(0)
-  })
-  it('takes many kilometres of clean road to reach full dirt and never overshoots', () => {
-    let level = 0
-    let kilometres = 0
-    while (level < 0.95 && kilometres < 1000) {
-      level = accumulate(level, grimeGain(dry))
-      kilometres++
+  it('hands each dirt layer and the body wetness to the paint shader', () => {
+    const grime = new GrimeUniforms()
+    grime.show({ ...cleanDirt(), dust: 0.1, spatter: 0.2, mud: 0.3, crust: 0.4, wet: 0.5 })
+    expect(grime.layers.value.toArray()).toEqual([0.1, 0.2, 0.3, 0.4])
+    expect(grime.soak.value).toBe(0.5)
+    const material = new THREE.MeshPhysicalMaterial()
+    applyGrime(material, grime)
+    const shader = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader: '#include <common>\n#include <worldpos_vertex>',
+      fragmentShader:
+        '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <emissivemap_fragment>\n#include <lights_physical_fragment>',
     }
-    expect(kilometres).toBeGreaterThan(15)
-    for (let step = 0; step < 500; step++)
-      level = accumulate(level, grimeGain({ ...dry, wading: true }))
-    expect(level).toBeLessThanOrEqual(1)
-  })
-  it('tints dirt for the landscape and turns to salt in winter', () => {
-    expect(grimeTint({ landscape: 'desert', season: 'summer' })).not.toBe(
-      grimeTint({ landscape: 'forest', season: 'summer' }),
+    material.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      null as unknown as THREE.WebGLRenderer,
     )
-    expect(grimeTint({ landscape: 'desert', season: 'winter' })).toBe(
-      grimeTint({ landscape: 'forest', season: 'winter' }),
-    )
-  })
-  it('keeps levels per vehicle and rejects damaged storage', () => {
-    const store = new Map<string, string>()
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-    }
-    keepGrime(storage, { touring: 0.4, supercar: 2 })
-    expect(loadGrime(storage)).toEqual({ touring: 0.4, supercar: 1 })
-    store.set('slow-voyage-grime', '{broken')
-    expect(loadGrime(storage)).toEqual({})
-    expect(loadGrime(null)).toEqual({})
+    expect(shader.uniforms.grimeLayers).toBe(grime.layers)
+    expect(shader.uniforms.grimeMudTint).toBe(grime.mudTint)
+    expect(shader.uniforms.grimeSoak).toBe(grime.soak)
+    for (const part of ['float grimeFilmed', 'float grimeCaked', 'float grimeWake', 'grimeDryMud'])
+      expect(shader.fragmentShader).toContain(part)
+    expect(material.customProgramCacheKey()).toContain('grime-layers')
+    material.dispose()
   })
   it('marks paint, foam, rinse and drying only where the tool lands', () => {
     const cover = new Coverage()
