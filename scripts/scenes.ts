@@ -298,9 +298,8 @@ async function capture() {
   const onlyVantages = option('vantages')?.split(',')
   const shown = reviewed.filter((name) => !onlyConditions || onlyConditions.includes(name))
   const settings: Settings = { ...defaults, landscape, seed }
-  const vantages = findVantages(settings, reach).filter(
-    (vantage) => !onlyVantages || onlyVantages.includes(vantage.kind),
-  )
+  const visited = findVantages(settings, reach)
+  const vantages = visited.filter((vantage) => !onlyVantages || onlyVantages.includes(vantage.kind))
   await mkdir(out, { recursive: true })
   const shots: Shot[] = []
   const errors: string[] = []
@@ -340,7 +339,7 @@ async function capture() {
       await settle(page, traffic)
       await pace(page, 1)
       await advance(page, liveFrames * 2)
-      for (const vantage of vantages) {
+      for (const vantage of visited) {
         await pace(page, frozen)
         await direct(page, null)
         await travel(page, vantage.s)
@@ -348,6 +347,7 @@ async function capture() {
         await pace(page, 1)
         await advance(page, liveFrames)
         await pace(page, frozen)
+        if (!vantages.includes(vantage)) continue
         for (const view of views) {
           if (view === 'scenic') await direct(page, scenicRig(settings, vantage))
           const state = await settle(page, traffic)

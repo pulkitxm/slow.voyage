@@ -438,8 +438,12 @@ kinds: { ...stockRocks, stump, scrub, saguaro },
 
 `solid` is the collision radius as a share of the size, and 0 lets the car
 drive through. `rise` is how tall the solid part stands above the ground, also as
-a share of the size, so a car in the air can pass over a rock or a stump; leave
-it out for anything as tall as a tree, which is then solid at any height. `rock: true` gives the shared stone look, tinted by the field
+a share of the size. The physics reads it: a car in the air passes over what it
+clears, and anything that stands no more than 1.6 wheel radii is driven over as a
+mound instead of stopping the car, so the pickup crosses slabs that halt a low
+car. Measure `rise` from the model for every rock, log, kerb or low wall (the
+stock rocks are 0.53, 0.23 and 0.58, the stump 0.55), and leave it out only for
+things as tall as a tree, which are then solid at any height. `rock: true` gives the shared stone look, tinted by the field
 rock tone and sunk a little into the ground. `glow` scales the painted
 brightness of a plant. `leafy: true` turns the leaves in autumn and leaves the
 plant out in winter. Only the kinds of the landscape being driven are loaded.
@@ -565,6 +569,14 @@ mesh, the minimap and the tests all sample it, in any order. Keep the first
 off the road that never climbs more than 20 percent and a pickup that can drive
 out 600 m and back.
 
+### Known issue: tall roadside shrubs
+
+The roadside shrubs drawn from the `bush` and `leafyBush` pictures are soft: a
+car that brushes one flattens it at once to a sixth of its height. They stand 2
+to 6 m tall, so for the tall ones that reads as a tree vanishing. Whoever
+reworks roadside vegetation should let only genuinely low bushes flatten and
+make the tall ones solid or leave them standing.
+
 ### Making a model
 
 Plants are grown in `tools/assets/scenes/<name>/flora.py`, a file of builder
@@ -583,6 +595,44 @@ and meshopt compression, and a preview picture of each. Import the file with
 a `SPECIES` table in `tools/assets/scenes/<name>/trees.py` and run
 `python3 tools/assets/trees/generate.py --scene <name> --previews .review/<name>-trees`.
 See `assets.md` for what the kits do.
+
+### Budget
+
+Measured with the capture tool on an Apple M4 Pro through Metal at 1600 by 900,
+over twelve seconds of autodrive from 400 m with the display pacing lifted.
+Triangles and draw calls are per frame across every pass (shadows, the paint
+reflection and the picture), instances are the instanced copies in view at the
+end of the run, and the time is the median frame.
+
+| Landscape      | Easy triangles | draws | instances | ms  | Ultra triangles | draws | instances | ms  |
+| -------------- | -------------- | ----- | --------- | --- | --------------- | ----- | --------- | --- |
+| Highlands      | 0.93 M         | 356   | 19.3 k    | 2.9 | 2.09 M          | 685   | 75.1 k    | 5.8 |
+| Alpine         | 0.93 M         | 366   | 17.5 k    | 4.7 | 2.09 M          | 682   | 70.5 k    | 6.8 |
+| Desert         | 1.02 M         | 358   | 7.6 k     | 5.3 | 1.84 M          | 606   | 16.3 k    | 5.0 |
+| Forest         | 1.00 M         | 386   | 29.3 k    | 3.5 | 2.43 M          | 718   | 120.6 k   | 6.2 |
+| Canyon         | 1.07 M         | 299   | 8.8 k     | 5.1 | 1.92 M          | 542   | 18.1 k    | 4.5 |
+| Northern Lakes | 0.96 M         | 338   | 13.2 k    | 3.2 | 1.88 M          | 594   | 37.4 k    | 6.8 |
+| Jungle         | 1.43 M         | 451   | 32.1 k    | 3.7 | 3.93 M          | 796   | 145.1 k   | 7.2 |
+
+The jungle is the ceiling today: about 1.4 million triangles and 32 thousand
+instances on Easy on the engine, and 3.9 million and 145 thousand on Ultra. Keep
+a reworked landscape at or under the jungle on both levels, and judge a change
+by capturing before and after in the same session, because frame times on a busy
+machine move by a millisecond or two on their own.
+
+Per 120 m of road the jungle places 14,000 grass tufts (2,800 at most on Easy),
+400 shrubs and 56 trees (seven eighteenths and four sevenths of that on Easy),
+34 palms with their ferns (half on Easy), 18 model plants and 5 rock clusters.
+Easy also builds 8 sections ahead instead of 14 and thins the far woodland to a
+third. A generated plant is 700 to 3,000 triangles and a rock 1,500 to 2,000,
+and those within one section of the car are drawn again for their shadows.
+
+Flora beyond the road is the costly hook, since every far plant is a full
+model. In a trial the desert with quiver trees at a share of 0.5 on two rings
+and 0.25 on three went from 1.84 to 8.86 million triangles on Ultra (5.2 to
+8.7 ms) and from 1.02 to 3.83 million on Easy. Keep far shares around 0.05 to
+0.15, prefer one ring and light models, and use the tree pictures for anything
+shaped like a tree: those are one draw of flat cards per chunk.
 
 ### Looking at it
 
@@ -612,7 +662,9 @@ in the manifest.
 
 `--seed`, `--reach` (metres of road searched, 12000), `--quality`, `--width`
 and `--height` change the setup; `--only summer-day,rain` and
-`--vantages start,crest` narrow it; `--frame-seconds 0` skips the timing. The
+`--vantages start,crest` narrow it; `--frame-seconds 0` skips the timing. A
+narrowed capture still drives to every vantage point so that the clock, and with
+it the grass, clouds and water, matches the full set picture for picture. The
 compare mode takes two capture folders, or two folders of capture folders, and
 writes one page with each pair side by side, a difference picture, and the share
 of pixels that moved, with a `compare.json` of the numbers.
