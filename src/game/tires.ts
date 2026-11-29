@@ -247,7 +247,9 @@ export function solveTires(
     const rolling =
       0.1 +
       metrics.rollingResistance * Math.abs(motion.longitudinal) +
-      wheel.puddle * (standingWater.drag + standingWater.surge * motion.longitudinal ** 2)
+      wheel.puddle *
+        (standingWater.drag +
+          standingWater.surge * Math.min(Math.abs(motion.longitudinal), standingWater.planing) ** 2)
     const brakeDemand = Math.min(
       brake * metrics.mass * (brakeShare[i] ?? 0) * dt,
       settings.brakeDistribution || wheel.front

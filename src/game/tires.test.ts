@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { CarPhysics, type Input } from './physics'
-import { antilock, solveTires } from './tires'
+import { antilock, solveTires, standingWater } from './tires'
 import { vehicleMetrics, yawInertia } from './vehicles'
 import { defaults, random, type Settings, vehicles, World } from './world'
 
@@ -342,4 +342,26 @@ test('sand lies past the shoulder in the desert and along low shores, never on t
   expect(highlands.sandy(0.5, 20)).toBe(true)
   expect(highlands.sandy(5, 20)).toBe(false)
   expect(highlands.sandy(0.5, 3)).toBe(false)
+})
+
+test('standing water stops slowing the car harder once the tyres are planing', () => {
+  const slowing = (speed: number) => {
+    const body = car()
+    body.speed = speed
+    for (const wheel of body.suspension.wheels) wheel.puddle = 1
+    const before = body.speed
+    solveTires(step, body, body.suspension.wheels, defaults, 0, 0, false)
+    return (before - body.speed) / step
+  }
+  const dry = (speed: number) => {
+    const body = car()
+    body.speed = speed
+    const before = body.speed
+    solveTires(step, body, body.suspension.wheels, defaults, 0, 0, false)
+    return (before - body.speed) / step
+  }
+  const water = (speed: number) => slowing(speed) - dry(speed)
+  expect(water(standingWater.planing / 2)).toBeLessThan(water(standingWater.planing))
+  expect(water(standingWater.planing * 1.5)).toBeCloseTo(water(standingWater.planing), 1)
+  expect(water(standingWater.planing * 1.5)).toBeLessThan(6)
 })
