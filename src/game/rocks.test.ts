@@ -98,6 +98,8 @@ describe('driving over rocks', () => {
     expect(run.jolt).toBeGreaterThan(0.2)
     expect(run.car.hits).toBeGreaterThan(0)
     expect(run.car.hitMaterial).toBe('rock')
+    expect(Math.abs(run.car.scrapeX - 0.7)).toBeLessThan(1)
+    expect(Math.abs(run.car.scrapeS - 20)).toBeLessThan(1)
   })
 
   test('a rock that passes between the wheels is not felt', () => {

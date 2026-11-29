@@ -20,7 +20,7 @@ import { NitroTank, nitroForce } from './nitro'
 import { engineProfiles, Gearbox } from './powertrain'
 import { stabilize } from './stability'
 import { Steering, steeringLimit } from './steering'
-import { Suspension } from './suspension'
+import { Suspension, type WheelState } from './suspension'
 import { solveTires } from './tires'
 import {
   angleDifference,
@@ -70,7 +70,7 @@ const gripSteeringShare = 1.5
 const shudder = 0.12
 export const aidLamps = { hold: 0.3, stability: 0.6 }
 export const feathering = { ease: 3, recover: 0.4, floor: 0.3 }
-export const rocks = { brisk: 12, drag: 3, felt: 0.15, shake: 0.8, toss: 2, buck: 1.2 }
+export const rocks = { brisk: 12, drag: 3, felt: 0.15, shake: 0.8, toss: 2, buck: 1.2, grind: 3 }
 
 export class CarPhysics {
   x = 0
@@ -448,18 +448,26 @@ export class CarPhysics {
         Math.sign(this.lateralSpeed) * Math.min(Math.abs(this.lateralSpeed), slowdown)
     }
     this.suspension.update(dt, this, acceleration.forward, acceleration.lateral, handbrake)
-    const mounted = this.suspension.wheels.reduce(
-      (most, wheel) => (wheel.contact ? Math.max(most, wheel.lift) : most),
-      0,
+    const climber = this.suspension.wheels.reduce<WheelState | null>(
+      (highest, wheel) => (wheel.contact && wheel.lift > (highest?.lift ?? 0) ? wheel : highest),
+      null,
     )
-    if (mounted > 0) {
+    const mounted = climber?.lift ?? 0
+    if (climber) {
       const jolt =
         clamp(mounted / wheelRadius, 0, 1) * clamp(Math.abs(this.speed) / rocks.brisk, 0, 1)
       this.speed *= Math.exp(-rocks.drag * jolt * dt)
-      if (jolt > rocks.felt && this.mounted === 0) {
-        this.hits++
-        this.hitStrength = jolt
-        this.hitMaterial = 'rock'
+      if (jolt > rocks.felt) {
+        if (this.mounted === 0) {
+          this.hits++
+          this.hitStrength = jolt
+          this.hitMaterial = 'rock'
+        }
+        this.scrape = Math.min(Math.abs(this.speed), rocks.grind)
+        this.scrapeMaterial = 'rock'
+        this.scrapeX = climber.x
+        this.scrapeS = climber.s
+        this.scrapeNormalX = this.scrapeNormalS = 0
       }
       this.impact = Math.max(this.impact, jolt * rocks.shake)
       this.verticalSpeed = Math.min(this.verticalSpeed, rocks.toss)
