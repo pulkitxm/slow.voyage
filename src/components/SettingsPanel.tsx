@@ -139,7 +139,7 @@ export function SettingsPanel({
                     className={`landscape-option ${settings.landscape === item.id ? 'selected' : ''}`}
                     onClick={() => update('landscape', item.id)}
                   >
-                    <div className={`landscape-preview ${item.id}`}>
+                    <div className="landscape-preview" style={{ background: item.swatch }}>
                       <item.icon size={25} />
                     </div>
                     <span>

@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { boulderLayout, planBoulders } from './boulders'
+import { planBoulders } from './boulders'
 import { clearance, mound, moundAt, rideable, type Trunk } from './collision'
 import { neutralInput } from './controls'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { CarPhysics, type Input } from './physics'
+import type { RoadsideKind } from './scenes/scene'
 import { vehicleMetrics } from './vehicles'
 import { defaults, random, type Settings, type Vehicle, vehicles, World } from './world'
 
@@ -45,9 +47,12 @@ function cross(vehicle: Vehicle, stone: Trunk, speed: number, seconds = 4) {
 
 describe('rock heights', () => {
   test('every rock kind states how tall it stands for its width', () => {
-    for (const kind of boulderLayout.kinds.filter((kind) => kind.rock)) {
-      expect('rise' in kind && kind.rise).toBeGreaterThan(0.1)
-      expect('rise' in kind && kind.rise).toBeLessThan(0.9)
+    for (const landscape of landscapeIds) {
+      const kinds: RoadsideKind[] = Object.values(landscapeProfiles[landscape].kinds)
+      for (const kind of kinds.filter((kind) => kind.rock)) {
+        expect(kind.rise).toBeGreaterThan(0.1)
+        expect(kind.rise).toBeLessThan(0.9)
+      }
     }
   })
 
@@ -56,8 +61,8 @@ describe('rock heights', () => {
     const rocks = planBoulders(world, 1200, 120, random(7))
     expect(rocks.length).toBeGreaterThan(3)
     for (const stone of rocks) {
-      const kind = boulderLayout.kinds[stone.kind]
-      expect(stone.rise).toBeCloseTo(stone.size * (kind && 'rise' in kind ? kind.rise : 0), 10)
+      const kind: RoadsideKind | undefined = landscapeProfiles.canyon.kinds[stone.kind]
+      expect(stone.rise).toBeCloseTo(stone.size * (kind?.rise ?? 0), 10)
     }
   })
 

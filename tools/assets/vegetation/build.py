@@ -24,9 +24,14 @@ ASSETS = {
     "bush": ("src/assets/models/plants/bush.glb", 1.9),
     "bush-small": ("src/assets/models/plants/bush-small.glb", 1.9),
     "scrub": ("src/assets/models/plants/scrub.glb", 1.8),
-    "pachira": ("src/assets/models/plants/pachira.glb", 1.4),
-    "calathea": ("src/assets/models/plants/calathea.glb", 1.8),
 }
+SCENES = os.path.join(HERE, "..", "scenes")
+
+
+def scene_assets(scene):
+    with open(os.path.join(SCENES, scene, "assets.json")) as handle:
+        glows = json.load(handle)
+    return {name: ("src/assets/scenes/%s/%s.glb" % (scene, name), glow) for name, glow in glows.items()}
 
 
 def run(command):
@@ -68,10 +73,10 @@ def set_material_modes(path, masked):
         handle.write(struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body)
 
 
-def build(name, work, previews):
-    target, glow = ASSETS[name]
+def build(name, work, previews, assets, scene):
+    target, glow = assets[name]
     raw = os.path.join(work, name + ".glb")
-    log = blender("generate.py", name, raw)
+    log = blender("generate.py", name, raw, *([os.path.join(SCENES, scene)] if scene else []))
     with open(os.path.join(work, name + ".json")) as handle:
         masked = set(json.load(handle)["masked"])
     set_material_modes(raw, masked)
@@ -90,16 +95,19 @@ def build(name, work, previews):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("names", nargs="*", default=list(ASSETS))
+    parser.add_argument("names", nargs="*")
+    parser.add_argument("--scene")
     parser.add_argument("--previews")
     parser.add_argument("--work")
     options = parser.parse_args()
+    assets = scene_assets(options.scene) if options.scene else ASSETS
+    names = options.names or list(assets)
     work = options.work or tempfile.mkdtemp(prefix="vegetation-")
     os.makedirs(work, exist_ok=True)
     if options.previews:
         os.makedirs(options.previews, exist_ok=True)
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for name, size, counts in pool.map(lambda name: build(name, work, options.previews), options.names):
+        for name, size, counts in pool.map(lambda name: build(name, work, options.previews, assets, options.scene), names):
             print(name, size, "bytes", *counts)
 
 

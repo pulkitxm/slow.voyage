@@ -12,6 +12,7 @@ import coniferUrl from '../assets/trees/conifer.webp'
 import slenderUrl from '../assets/trees/slender.webp'
 import bareSlenderUrl from '../assets/trees/slender-bare.webp'
 import { sharpness } from './graphics'
+import { type Scene, treeSlots } from './scenes/scene'
 import { random, type Season } from './world'
 
 export const treePhotos = [
@@ -473,6 +474,8 @@ export class Foliage {
   photos: (HTMLImageElement | null)[] = treePhotos.map(() => null)
   bare: (HTMLImageElement | null)[] = bareTreePhotos.map(() => null)
   private bareLoading: Promise<void> | null = null
+  private pictures: Scene['trees']
+  private own = new Map<string, HTMLImageElement | null>()
   ready: Promise<void>
   private season: Season
   private disposed = false
@@ -696,6 +699,34 @@ outgoingLight = mix(outgoingLight, foliageDirect + foliageLamps + reflectedLight
       for (const plane of planes) plane.dispose()
     }
   }
+  use(pictures: Scene['trees']) {
+    if (pictures === this.pictures) return
+    this.pictures = pictures
+    const wanted = Object.values(pictures ?? {})
+      .flatMap((picture) => [picture.leafed, picture.bare])
+      .filter((url): url is string => url !== undefined && !this.own.has(url))
+    if (!wanted.length) return
+    const loading = Promise.all(
+      wanted.map(
+        (url) =>
+          new Promise<void>((resolve) => {
+            const image = new Image()
+            image.onload = () => {
+              this.own.set(url, image)
+              resolve()
+            }
+            image.onerror = () => {
+              this.own.set(url, null)
+              resolve()
+            }
+            image.src = url
+          }),
+      ),
+    ).then(() => {
+      if (!this.disposed && this.pictures === pictures) this.update(this.season)
+    })
+    this.ready = Promise.all([this.ready, loading]).then(() => {})
+  }
   loadBare() {
     this.bareLoading ??= Promise.all(
       bareTreePhotos.map(
@@ -730,8 +761,15 @@ outgoingLight = mix(outgoingLight, foliageDirect + foliageLamps + reflectedLight
       const tileSize = this.tile
       const left = (variant % atlasColumns) * tileSize
       const top = (atlasRows - 1 - Math.floor(variant / atlasColumns)) * tileSize
-      const leafless = season === 'winter' && variant !== evergreenTile
-      const photo = leafless ? this.bare[variant] : this.photos[variant]
+      const picture = this.pictures?.[treeSlots[variant] ?? 'broadleaf']
+      const own = picture ? this.own.get(picture.leafed) : null
+      const leafless =
+        season === 'winter' && variant !== evergreenTile && (!own || picture?.bare !== undefined)
+      const photo = own
+        ? ((leafless ? this.own.get(picture?.bare ?? '') : null) ?? own)
+        : leafless
+          ? this.bare[variant]
+          : this.photos[variant]
       if (photo) {
         drawPhoto(context, photo, left, top, variant, season, tileSize, leafless)
         continue

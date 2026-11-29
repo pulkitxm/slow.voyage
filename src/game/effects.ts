@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { type Landscape, landscapeProfiles } from './landscapes'
+import { fieldTone, landscapeProfiles } from './landscapes'
 import { type EffectsLevel, Particles, particleKind } from './particles'
 import type { CarPhysics } from './physics'
 import { roadCoordinates, roadLayout } from './road'
@@ -19,16 +19,6 @@ export const effectsLayout = {
   sparkScrape: 2,
   sparkHold: 0.35,
 } as const
-
-const dustTones: Record<Landscape, string> = {
-  highlands: '#bdb092',
-  alpine: '#b7b0a2',
-  desert: '#e3c899',
-  forest: '#a08b6c',
-  canyon: '#dc9f6e',
-  fjord: '#b0aa90',
-  jungle: '#977c5c',
-}
 
 const plumeRates = { smoke: 70, dust: 50, spray: 300, splash: 340 } as const
 const dropRates = { spray: 600, splash: 800 } as const
@@ -133,8 +123,8 @@ export class RoadEffects {
     this.wet = wet
     this.snowy = winter
     this.grassy = !winter && landscape.grass >= 5000
-    this.dust.set(winter ? '#f3f6f8' : dustTones[settings.landscape])
-    this.verge.set(winter ? '#e8ecee' : (landscape.field?.gravel ?? '#b3ab9c'))
+    this.dust.set(winter ? '#f3f6f8' : landscape.dust)
+    this.verge.set(fieldTone(settings, 'gravel', '#b3ab9c', '#e8ecee'))
     this.verge.lerp(this.dust, 0.35).lerp(this.pale, 0.25)
     this.dust.lerp(this.pale, 0.3)
     const wind = this.particles.light.wind.value

@@ -1,6 +1,6 @@
 import type { ObstacleMaterial } from './collision'
 import { smoothStep } from './field'
-import type { Landscape } from './landscapes'
+import { type Landscape, landscapeProfiles } from './landscapes'
 import type { RoadWear } from './road-condition'
 import { clamp, type Season, type Vehicle, type Weather } from './world'
 
@@ -409,7 +409,7 @@ export function rainLevel(weather: Weather) {
 }
 
 export function looseGround(landscape: Landscape, season: Season, grassy: boolean) {
-  if (season === 'winter' && landscape !== 'desert' && landscape !== 'canyon')
+  if (season === 'winter' && landscapeProfiles[landscape].sound.snowUnderfoot)
     return { gravel: 0.2, grass: 0.8 }
   return grassy ? { gravel: 0.3, grass: 0.7 } : { gravel: 1, grass: 0 }
 }

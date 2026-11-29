@@ -1,0 +1,110 @@
+import type { Species } from '../creatures'
+import type { LandmarkKind } from '../landmarks'
+import type { Season } from '../world'
+
+export type Tone = [number, number, number]
+
+export interface RoadsideKind {
+  url: string
+  part?: string
+  size: readonly [least: number, most: number]
+  solid: number
+  rise?: number
+  rock?: boolean
+  glow?: number
+  leafy?: boolean
+}
+
+export interface FloraGroup {
+  kinds: readonly string[]
+  count: number
+  band?: readonly [nearest: number, farthest: number]
+  bias?: number
+  slope?: number
+  altitude?: readonly [lowest: number, highest: number]
+  seasons?: readonly Season[]
+  far?: { share: number; levels: 1 | 2 | 3 }
+}
+
+export interface GroundTones {
+  base: string
+  light: string
+}
+
+export interface FieldTones {
+  dry: string
+  dryness: number
+  shade: Tone
+  rock: string
+  soil: string
+  gravel: string
+}
+
+export interface Air {
+  fog?: number
+  haze?: string
+  sky?: string
+  sun?: string
+  sunlight?: number
+  ambient?: number
+}
+
+export type Landform = (
+  relief: number,
+  x: number,
+  s: number,
+  distance: number,
+  seed: number,
+) => number
+
+export const treeSlots = [
+  'broadleaf',
+  'spreading',
+  'bush',
+  'leafyBush',
+  'conifer',
+  'slender',
+] as const
+export type TreeSlot = (typeof treeSlots)[number]
+
+export interface TreePicture {
+  leafed: string
+  bare?: string
+}
+
+export interface Scene {
+  title: string
+  subtitle: string
+  swatch: string
+  road: readonly [base: number, rise: number, crest: number]
+  relief: number
+  terrace: number
+  passSpacing: number
+  coast: 'none' | 'side' | 'both'
+  sand: boolean
+  shore: boolean
+  snowLine: number | null
+  treeLine: number | null
+  woodland: { threshold: number; evergreen: number; start: number } | null
+  roadside: { trees: number; shrubs: number; conifers: number; narrow: number }
+  grass: number
+  ground: GroundTones | null
+  field: FieldTones | null
+  seasons?: Partial<Record<Season, { ground?: GroundTones; field?: FieldTones }>>
+  reflection: string | null
+  foliage: string | null
+  map: { low: Tone; high: Tone } | null
+  falls: number
+  palms: number
+  kinds: Record<string, RoadsideKind>
+  rocks: { count: number; large: string; small: readonly [string, string] }
+  flora: readonly FloraGroup[]
+  trees?: Partial<Record<TreeSlot, TreePicture>>
+  air?: Air
+  landform?: Landform
+  herds: { species: readonly Species[]; ceiling?: number }
+  landmarks: readonly LandmarkKind[]
+  dust: string
+  grime: string
+  sound: { climate: 'temperate' | 'hot' | 'lush'; snowUnderfoot: boolean }
+}

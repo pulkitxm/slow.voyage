@@ -77,9 +77,10 @@ export async function stage(page: Page, base: string, scene: Scene) {
     localStorage.setItem('slow-voyage-ultra', 'offered')
   }, settings)
   await page.goto(`${base}?scene=${scene.name}#${scene.hash}`)
-  for (let wait = 0; wait < 900; wait++) {
+  for (let wait = 0; wait < 3600; wait++) {
     await page.clock.runFor(100)
     if (await page.locator('.intro .primary-button:not([disabled])').count()) break
+    await Bun.sleep(50)
   }
   await page.locator('.intro .primary-button').click()
   if (scene.park) {

@@ -17,6 +17,8 @@ textures, Python with numpy and Pillow.
 | People           | `src/assets/models/man.glb`, `woman.glb`                          | `python3 tools/assets/people/generate.py`                                                             |
 | Animals          | `src/assets/models/{sheep,horse,deer,cattle,bull,elephant}.glb`   | `python3 tools/assets/animals/generate.py`                                                            |
 | Rocks and plants | `src/assets/models/rocks/*.glb`, `src/assets/models/plants/*.glb` | `python3 tools/assets/vegetation/build.py`                                                            |
+| Landscape plants | `src/assets/scenes/<landscape>/*.glb`                             | `python3 tools/assets/vegetation/build.py --scene <landscape>`                                        |
+| Landscape trees  | `src/assets/scenes/<landscape>/*.webp`                            | `python3 tools/assets/trees/generate.py --scene <landscape>`                                          |
 | Trees            | `src/assets/trees/*.webp`                                         | `python3 tools/assets/trees/generate.py`                                                              |
 | Textures         | `src/assets/rock-*`, `asphalt-*`, `ground-detail.webp`            | `uv run --with-requirements tools/assets/textures/requirements.txt tools/assets/textures/generate.py` |
 
@@ -94,6 +96,13 @@ and baked to a 512 pixel albedo and normal map. Plants are grown from tubes and
 leaf cards with painted 512 pixel leaf atlases. Wood and leaves use separate
 materials so only leaves turn in autumn and leafy plants are left out in winter.
 Software rendering leaves them out.
+
+Models that belong to one landscape are kept apart from the shared ones. Their
+builders are in `tools/assets/scenes/<landscape>/flora.py`, on the same kit, with
+the names to build listed in `assets.json` beside it, and `--scene <landscape>`
+writes them to `src/assets/scenes/<landscape>/`. The jungle's pachira and
+calathea are built this way. A landscape's own tree pictures come from a
+`SPECIES` table in `tools/assets/scenes/<landscape>/trees.py` in the same way.
 
 ## Trees
 
