@@ -11,6 +11,7 @@ import {
   sunOffset,
 } from './atmosphere'
 import { DriveAudio } from './audio'
+import { away, idleTime, resting } from './away'
 import { DrivingCamera } from './camera'
 import { bodyFootprint, bodyFor, withholdBodies } from './car-bodies'
 import { Cast } from './cast'
@@ -240,6 +241,7 @@ export class RoadEngine {
   sunHeight = 110
   started = false
   paused = false
+  idle = 0
   assistance: AssistanceMode = 'off'
   controlsBlocked = false
   keys = new Set<string>()
@@ -396,10 +398,18 @@ export class RoadEngine {
     this.physics.steeringControl.releaseInput()
     this.cancelLook()
   }
+  rest() {
+    this.idle = 0
+    if (this.started && !this.paused && !this.photo) this.setPaused(true)
+  }
+  leave = () => {
+    this.blur()
+    this.rest()
+  }
   visibility = () => {
     this.lastTime = 0
     this.simulation.reset()
-    if (document.hidden) this.blur()
+    if (document.hidden) this.leave()
   }
   pointerMove = (event: PointerEvent) => {
     if (this.controlsBlocked || this.paused) return
@@ -592,7 +602,7 @@ export class RoadEngine {
     window.addEventListener('resize', this.resize)
     window.addEventListener('keydown', this.keyDown)
     window.addEventListener('keyup', this.keyUp)
-    window.addEventListener('blur', this.blur)
+    window.addEventListener('blur', this.leave)
     document.addEventListener('visibilitychange', this.visibility)
     canvas.addEventListener('pointermove', this.pointerMove)
     canvas.addEventListener('pointerdown', this.pointerDown)
@@ -1470,6 +1480,18 @@ export class RoadEngine {
         this.physics.update(step, input, this.settings)
       })
     }
+    this.idle = idleTime(
+      this.idle,
+      Math.min(elapsed, 0.25),
+      this.started &&
+        !this.paused &&
+        !this.photo &&
+        !this.controlsBlocked &&
+        !this.workshop.session.active &&
+        this.assistance !== 'full' &&
+        resting({ ...input, speed: this.physics.speed }),
+    )
+    if (this.idle > away.idle) this.rest()
     if (this.started && !this.paused && !this.photo && !document.hidden) this.advanceSky(dt)
     const p = this.present()
     this.water.update(p.x, p.s, time / 1000)
@@ -1763,7 +1785,7 @@ export class RoadEngine {
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.keyDown)
     window.removeEventListener('keyup', this.keyUp)
-    window.removeEventListener('blur', this.blur)
+    window.removeEventListener('blur', this.leave)
     document.removeEventListener('visibilitychange', this.visibility)
     this.canvas.removeEventListener('pointermove', this.pointerMove)
     this.canvas.removeEventListener('pointerdown', this.pointerDown)
