@@ -12,17 +12,9 @@ import {
   roomSolids,
   type Solid,
 } from './garage-clearance'
-import {
-  type BayCar,
-  bayPlan,
-  cameraRoom,
-  crewSpace,
-  exitLane,
-  exitLayout,
-  liftGeometry,
-  liftRise,
-} from './garage-plan'
+import { type BayCar, bayPlan, cameraRoom, crewSpace, liftGeometry, liftRise } from './garage-plan'
 import { buildBayRig, stepDoor } from './garage-rig'
+import { exitLane, routeLayout } from './garage-route'
 import {
   type Audit,
   type GarageHooks,
@@ -32,6 +24,7 @@ import {
 } from './garage-session'
 import { type Garage, garageLayout } from './garages'
 import { type CoverKind, coverKinds } from './grime'
+import { random } from './world'
 
 const { bay, front } = garageLayout
 
@@ -229,61 +222,6 @@ const moved = new Set(['car', 'wheel', 'arm', 'pad', 'carriage'])
 
 function fail(session: GarageSession, text: string): never {
   const status = session.status()
-  if (process.env.DBG) {
-    for (const [w, place] of session.wheelPlaces.entries())
-      if (place.held)
-        console.log(
-          'wheel',
-          w,
-          (-place.position.z).toFixed(2),
-          place.position.x.toFixed(2),
-          place.position.y.toFixed(2),
-          'yaw',
-          place.yaw.toFixed(2),
-          'tilt',
-          place.tilt.toFixed(2),
-        )
-  }
-  if (process.env.DBG)
-    for (const m of session.crew)
-      console.log(
-        'root',
-        (-m.root.position.z).toFixed(2),
-        m.root.position.x.toFixed(2),
-        'face',
-        m.facing.toFixed(2),
-        'hand',
-        m.hand.toArray().map((n) => n.toFixed(2)),
-        'tip',
-        m.tip.toArray().map((n) => n.toFixed(2)),
-        'off',
-        m.offHand.toArray().map((n) => n.toFixed(2)),
-        m.tool,
-        'kneel',
-        m.kneel,
-        'walking',
-        m.walking,
-      )
-  if (process.env.DBG)
-    for (const part of session.props.parts)
-      if (part.visible)
-        console.log(
-          'part',
-          (-part.position.z).toFixed(2),
-          part.position.x.toFixed(2),
-          part.position.y.toFixed(2),
-          part.rotation.y.toFixed(2),
-        )
-  if (process.env.DBG) {
-    const live = session as unknown as {
-      stages: { tracks: { index: number; clock: number }[] }[]
-      stage: number
-    }
-    console.log(
-      'tracks',
-      live.stages[live.stage]?.tracks.map((t) => `${t.index}@${t.clock.toFixed(2)}`),
-    )
-  }
   throw new Error(`${text} during ${status.step || status.phase} on the ${session.shot} shot`)
 }
 
@@ -452,8 +390,8 @@ describe('garage session', () => {
         expect(drive.time).toBeGreaterThan(2.5)
         expect(drive.time).toBeLessThan(30)
         expect(rig.open).toBe(1)
-        expect(opened).toBeGreaterThan(4)
-        expect(opened).toBeLessThan(6)
+        expect(opened).toBeGreaterThan(1.5)
+        expect(opened).toBeLessThan(2.1)
         const parked = group.worldToLocal(
           new THREE.Vector3(session.pose.x, session.pose.y, session.pose.z),
         )
@@ -471,16 +409,7 @@ describe('garage session', () => {
           let held = 0
           let last = 0
           let busy = [0, 0]
-          let label = ''
-          let since = 0
-          let clock = 0
           const took = run(rigged, () => {
-            clock += 1 / 30
-            if (process.env.DBG && session.status().step !== label) {
-              console.log('stage', label, (clock - since).toFixed(1))
-              label = session.status().step
-              since = clock
-            }
             highest = Math.max(highest, session.lift)
             held = Math.max(held, session.wheelPlaces.filter((place) => place.held).length)
             const progress = session.status().progress
@@ -553,7 +482,7 @@ describe('garage session', () => {
         expect(out.speed).toBeGreaterThan(4)
         expect(out.time).toBeLessThan(22)
         expect(stopped).toBeLessThan(1)
-        expect(far).toBeGreaterThan(exitLayout.lane - 0.05)
+        expect(far).toBeGreaterThan(routeLayout.exit.lane - 0.05)
         expect(rig.wanted).toBe(0)
         expect(session.crew.every((member) => member.root.parent === null)).toBe(true)
         session.dispose()
@@ -829,6 +758,144 @@ describe('garage session', () => {
       }
       expect(tried).toBeGreaterThan(60)
     })
+  it('moves the car and the camera evenly at jittery frame rates, with at most one stop', () => {
+    const jitter = random(17)
+    const offset = (series: number[][], times: number[], index: number) => {
+      let size = 0
+      for (const column of [0, 1, 2]) {
+        const xs: number[] = []
+        const ys: number[] = []
+        for (let near = index - 3; near <= index + 3; near++) {
+          if (near === index) continue
+          xs.push((times[near] as number) - (times[index] as number))
+          ys.push((series[near] as number[])[column] as number)
+        }
+        const sums = [0, 0, 0, 0, 0]
+        const moments = [0, 0, 0]
+        for (const [k, x] of xs.entries()) {
+          for (let power = 0; power < 5; power++) sums[power] = (sums[power] as number) + x ** power
+          for (let power = 0; power < 3; power++)
+            moments[power] = (moments[power] as number) + (ys[k] as number) * x ** power
+        }
+        const m = [
+          [sums[0], sums[1], sums[2]],
+          [sums[1], sums[2], sums[3]],
+          [sums[2], sums[3], sums[4]],
+        ] as number[][]
+        const det = (q: number[][]) =>
+          (q[0]?.[0] as number) *
+            ((q[1]?.[1] as number) * (q[2]?.[2] as number) -
+              (q[1]?.[2] as number) * (q[2]?.[1] as number)) -
+          (q[0]?.[1] as number) *
+            ((q[1]?.[0] as number) * (q[2]?.[2] as number) -
+              (q[1]?.[2] as number) * (q[2]?.[0] as number)) +
+          (q[0]?.[2] as number) *
+            ((q[1]?.[0] as number) * (q[2]?.[1] as number) -
+              (q[1]?.[1] as number) * (q[2]?.[0] as number))
+        const fitted =
+          det([
+            [moments[0] as number, m[0]?.[1] as number, m[0]?.[2] as number],
+            [moments[1] as number, m[1]?.[1] as number, m[1]?.[2] as number],
+            [moments[2] as number, m[2]?.[1] as number, m[2]?.[2] as number],
+          ]) / det(m)
+        size = Math.hypot(size, ((series[index] as number[])[column] as number) - fitted)
+      }
+      return size
+    }
+    const car = cars.coupe as TestCar
+    for (const side of [1, -1] as const)
+      for (const [u, v, heading, reverses] of [
+        [bay.u + 0.3, 6.2, Math.PI / 2 + 0.08, 0],
+        [bay.u + 8.5, 9.3, 0, 1],
+        [bay.u + 8.5, 9.3, Math.PI, 1],
+        [bay.u - 14, 1.5, 0, 0],
+      ] as const) {
+        const rigged = bench(side, car)
+        const { session, garage, group, rig } = rigged
+        const local = new THREE.Vector3(side * v, -0.4, -u)
+        const ahead = new THREE.Vector3(side * Math.sin(heading), 0, -Math.cos(heading))
+        ahead.applyAxisAngle(new THREE.Vector3(0, 1, 0), group.rotation.y)
+        const spot = group.localToWorld(local)
+        session.enter(
+          garage,
+          { x: spot.x, y: spot.y, z: spot.z, yaw: Math.atan2(-ahead.x, -ahead.z) },
+          0,
+        )
+        expect(session.turns).toBe(reverses)
+        for (const phase of ['entering', 'leaving'] as const) {
+          if (phase === 'leaving') {
+            for (let frame = 0; frame < 30; frame++) session.update(1 / 30, () => {})
+            session.leave()
+          }
+          const times: number[] = []
+          const cars: number[][] = []
+          const views: number[][] = []
+          const yaws: number[][] = []
+          let clock = 0
+          while (session.phase === phase && clock < 60) {
+            const dt = 1 / (55 + 65 * jitter())
+            clock += dt
+            stepDoor(rig, dt)
+            session.update(dt, () => {})
+            if (session.phase !== phase) break
+            times.push(clock)
+            const at = new THREE.Vector3(session.pose.x, session.pose.y + 0.6, session.pose.z)
+            cars.push(at.toArray())
+            const sight = at.clone().sub(session.camera).normalize()
+            const look = session.look.clone().sub(session.camera).normalize()
+            views.push(sight.sub(look).toArray())
+            const last = (yaws[yaws.length - 1]?.[0] as number | undefined) ?? session.pose.yaw
+            yaws.push([
+              last +
+                Math.atan2(Math.sin(session.pose.yaw - last), Math.cos(session.pose.yaw - last)),
+              0,
+              0,
+            ])
+          }
+          let worst = 0
+          let worstView = 0
+          let worstTurn = 0
+          let still = 0
+          const stops: number[] = []
+          const starts: number[] = []
+          let moved = false
+          for (let index = 3; index < times.length - 3; index++) {
+            const step = new THREE.Vector3()
+              .fromArray(cars[index] as number[])
+              .distanceTo(new THREE.Vector3().fromArray(cars[index - 1] as number[]))
+            const dt = (times[index] as number) - (times[index - 1] as number)
+            if (step < 1e-5) still += dt
+            else {
+              if (still > 0.05) (moved ? stops : starts).push(still)
+              still = 0
+              moved = true
+            }
+            if (step < 0.004) continue
+            worst = Math.max(worst, offset(cars, times, index) / step)
+            const turn = new THREE.Vector3()
+              .fromArray(views[index] as number[])
+              .distanceTo(new THREE.Vector3().fromArray(views[index - 1] as number[]))
+            if (turn > 2e-4) worstView = Math.max(worstView, offset(views, times, index) / turn)
+            const yaw = Math.abs((yaws[index]?.[0] as number) - (yaws[index - 1]?.[0] as number))
+            if (yaw > 2e-3) worstTurn = Math.max(worstTurn, offset(yaws, times, index) / yaw)
+          }
+          expect(worst).toBeLessThan(0.04)
+          expect(worstView).toBeLessThan(0.12)
+          expect(worstTurn).toBeLessThan(0.2)
+          const turns = phase === 'entering' ? reverses : 1
+          expect(stops.length).toBe(turns)
+          if (phase === 'leaving') {
+            expect(starts.length).toBe(1)
+            stops.push(...starts)
+          }
+          for (const pause of stops) {
+            expect(pause).toBeGreaterThan(0.28)
+            expect(pause).toBeLessThan(0.52)
+          }
+        }
+        session.dispose()
+      }
+  })
   it('keeps the body level through slow and uneven frames', () => {
     const car = cars.coupe as TestCar
     const rigged = bench(1, car)

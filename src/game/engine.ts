@@ -139,7 +139,7 @@ export const garageFraming = {
   busy: 0,
   lift: 0.22,
   low: 0.06,
-  handover: 1.3,
+  handover: 2,
 }
 export const garageLight = { fill: 9, spot: 5, height: 4.4, across: 15.4, along: 3.2 }
 export const lightingPace = { step: 0.5, reflection: 6 }
@@ -265,7 +265,10 @@ export class RoadEngine {
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
   handLook = new THREE.Vector3()
   handEye = new THREE.Vector3()
-  handTurn = new THREE.Quaternion()
+  chaseEye = new THREE.Vector3()
+  blendLook = new THREE.Vector3()
+  blendTurn = new THREE.Quaternion()
+  chaseTurn = new THREE.Quaternion()
   departing = 1
   garageFov = 0
   garageCuts = 0
@@ -1459,7 +1462,7 @@ export class RoadEngine {
         this.held.yaw = yaw
         this.held.y = physics.y
         this.handEye.copy(this.camera.position)
-        this.handTurn.copy(this.camera.quaternion)
+        this.handLook.copy(this.workshop.session.look)
         this.departing = 0
         this.view.center()
         this.view.snap()
@@ -1508,6 +1511,11 @@ export class RoadEngine {
     this.view.controllerLook(this.controllerLook, cameraMode, dt)
     this.view.impact = p.impact
     this.view.frozen = this.paused || this.photo
+    const handing = !garaged && this.departing < 1
+    if (handing) {
+      this.camera.position.copy(this.chaseEye)
+      this.camera.quaternion.copy(this.chaseTurn)
+    }
     this.view.update(p, this.world, cameraMode, dt)
     if (garaged) {
       this.camera.position.copy(this.workshop.session.camera)
@@ -1520,11 +1528,15 @@ export class RoadEngine {
       this.camera.updateProjectionMatrix()
     } else {
       this.garageFov = 0
-      if (this.departing < 1) {
+      if (handing) {
+        this.chaseEye.copy(this.camera.position)
+        this.chaseTurn.copy(this.camera.quaternion)
         this.departing = Math.min(1, this.departing + dt / garageFraming.handover)
         const mix = this.departing * this.departing * (3 - 2 * this.departing)
-        this.camera.position.lerpVectors(this.handEye, this.camera.position, mix)
-        this.camera.quaternion.slerpQuaternions(this.handTurn, this.camera.quaternion, mix)
+        this.camera.position.lerpVectors(this.handEye, this.chaseEye, mix)
+        this.camera.lookAt(this.blendLook.lerpVectors(this.handLook, this.view.target, mix))
+        this.blendTurn.copy(this.camera.quaternion)
+        this.camera.quaternion.slerpQuaternions(this.blendTurn, this.chaseTurn, mix)
       }
     }
     this.frameAround(garaged, dt)

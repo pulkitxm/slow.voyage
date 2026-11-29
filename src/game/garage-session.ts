@@ -31,25 +31,16 @@ import {
   type DriveLeg,
   type DriveSample,
   distanceToRect,
-  drivePace,
-  driveSpeed,
-  entryDrive,
-  entryLayout,
-  entryPath,
-  exitLane,
-  exitLayout,
   type Framing,
   freeSpot,
   type LiftPose,
   type LiftReach,
-  leavePath,
   legClear,
   liftGeometry,
   liftPose,
   liftReach,
   liftRects,
   liftRise,
-  profileAt,
   type Rect,
   routeLength,
   type Shot,
@@ -58,9 +49,18 @@ import {
   sampleLeg,
   shotFrame,
   shotIndoors,
-  speedProfile,
 } from './garage-plan'
-import { type BayRig, doorLayout, GarageProps, nutLayout, setDoor, setLift } from './garage-rig'
+import { type BayRig, GarageProps, nutLayout, setDoor, setLift } from './garage-rig'
+import {
+  crewClear,
+  exitLane,
+  type LegTiming,
+  planEntry,
+  planExit,
+  routeLayout,
+  routePace,
+  timedAt,
+} from './garage-route'
 import {
   ease,
   easeBack,
@@ -76,7 +76,7 @@ import { GarageSpray, sprayTexture } from './garage-spray'
 import { type Garage, garageLayout } from './garages'
 import type { CoverKind } from './grime'
 import type { Exhaust, RimFinish, WheelStyle } from './styling'
-import { clamp, damp } from './world'
+import { chase, clamp, damp } from './world'
 
 export type GarageJob =
   | { kind: 'wash' }
@@ -151,7 +151,6 @@ export const garageTiming = {
   bolt: 0.7,
   blip: 1.25,
   done: 3.2,
-  passable: 0.86,
 } as const
 
 export const jobSteps: Record<GarageJob['kind'], string> = {
@@ -401,13 +400,18 @@ export class GarageSession {
   private centre: number = bay.v
   private legs: DriveLeg[] = []
   private exit: DriveLeg[] = []
+  private timings: LegTiming[] = []
+  private exitTimings: LegTiming[] = []
   private leg = 0
   private travelled = 0
+  private legClock = 0
+  private driveClock = 0
+  private doorAt = 0
+  private timed = { distance: 0, speed: 0 }
   private total = 1
   private covered = 0
   private pause = 0
-  private push = 0
-  private profiles: number[][] = []
+  private waiting = false
   private sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
   private spot: Spot = { u: 0, v: 0 }
   private rise = 0
@@ -438,6 +442,10 @@ export class GarageSession {
   private shown: Shot | null = null
   private cameraGoal = new THREE.Vector3()
   private lookGoal = new THREE.Vector3()
+  private cameraWas = new THREE.Vector3()
+  private lookWas = new THREE.Vector3()
+  private heightWas = 0
+  private slopeWas = 0
   private tip = new THREE.Vector3()
   private aim = new THREE.Vector3()
   private point = new THREE.Vector3()
@@ -564,16 +572,25 @@ export class GarageSession {
     const heading = Math.atan2(this.side * turned.x, -turned.z)
     this.direction = Math.cos(heading) >= 0 ? 1 : -1
     const begin = { u: this.startSpot.u, v: this.startSpot.v, heading }
-    this.legs = entryPath(begin, Math.abs(speed), this.car, this.centre)
-    this.exit = leavePath(this.car, this.direction, exitLane(this.side, this.direction))
-    this.beginDrive(this.legs, Math.abs(speed))
+    const nose = begin.v + Math.max(0, Math.sin(heading)) * this.car.front + this.car.halfWidth
+    if (nose > front - routeLayout.doorLead) setDoor(site.rig, 1)
+    const opened = site.rig.open > 0.01 ? site.rig.open : 0
+    const entry = planEntry(begin, Math.max(0, speed), this.car, this.centre, opened)
+    this.legs = entry.legs
+    this.timings = entry.timings
+    this.doorAt = opened > 0 ? 0 : entry.door
+    site.rig.wanted = opened > 0 ? 1 : 0
+    this.exit = []
+    this.exitTimings = []
+    this.beginDrive(this.legs, this.timings)
     this.bayYaw = this.yawOf(Math.PI / 2)
     const floor = this.toWorld(bay.u, this.centre, carryLayout.floor, this.point)
     this.bayPose = { x: floor.x, y: floor.y, z: floor.z, yaw: this.bayYaw }
     this.pose = { ...from }
     this.rise = from.y - this.hooks.ground(from.x, from.z)
     this.pitch = this.lean = this.pitchPace = this.leanPace = 0
-    this.slope = this.hooks.slope()
+    this.slope = this.slopeWas = this.hooks.slope()
+    this.heightWas = from.y
     this.lift = this.swing = this.travel = 0
     this.steer = 0
     this.pause = 0
@@ -620,21 +637,37 @@ export class GarageSession {
       this.parkStand(index)
     }
     this.homeCrew(true)
+    this.waiting = !crewClear(this.car, this.legs)
+    if (this.waiting)
+      for (const [index, member] of this.crew.entries()) {
+        const deep = this.deepSpot(index)
+        member.place(this.side * deep.v, -deep.u, this.faceCar(index))
+      }
     return true
+  }
+  private deepSpot(index: number) {
+    const side = this.memberSide(index)
+    const home = this.homeSpot(index)
+    return freeSpot(
+      { u: home.u, v: Math.min(this.centre + crewSpace.rear, this.plan.car.v1 - 0.2) },
+      this.plan.solids,
+      crewRoom(side, crewSpace.body),
+      crewSpace.body,
+    )
   }
   private around(spot: Spot, reach: number): Rect {
     return { u0: spot.u - reach, u1: spot.u + reach, v0: spot.v - reach, v1: spot.v + reach }
   }
-  private beginDrive(legs: DriveLeg[], speed: number) {
+  private beginDrive(legs: DriveLeg[], timings: LegTiming[]) {
     this.leg = 0
     this.travelled = 0
+    this.legClock = 0
+    this.driveClock = 0
     this.covered = 0
     this.total = 0
     for (const leg of legs) this.total += leg.length
     this.total = Math.max(0.01, this.total)
-    this.speed = legs[0]?.reverse ? 0 : speed
-    this.push = 0
-    this.profiles = legs.map((leg, index) => speedProfile(leg, index === 0 ? this.speed : 0))
+    this.speed = timings[0]?.speed[0] ?? 0
   }
   private memberSide(index: number): CrewSide {
     return index === 0 ? 1 : -1
@@ -753,78 +786,68 @@ export class GarageSession {
     this.pose.z = world.z
     if (dt > 0) {
       this.rise = damp(this.rise, 0, 2.5, dt)
-      this.pose.y = damp(this.pose.y, height, 16, dt)
-      this.slope = damp(this.slope, slope, 12, dt)
+      this.pose.y = chase(this.pose.y, this.heightWas, height, 16, dt)
+      this.slope = chase(this.slope, this.slopeWas, slope, 12, dt)
     } else {
       this.pose.y = height
       this.slope = slope
     }
+    this.heightWas = height
+    this.slopeWas = slope
     this.pose.yaw = this.yawOf(sample.heading)
   }
-  private drive(legs: DriveLeg[], dt: number) {
+  private drive(legs: DriveLeg[], timings: LegTiming[], dt: number) {
+    this.driveClock += dt
+    let left = dt
     const leg = legs[this.leg]
-    if (!leg) return true
-    const sample = sampleLeg(leg, this.travelled, this.sample)
+    const timing = timings[this.leg]
+    if (!leg || !timing) return true
     const direction = leg.reverse ? -1 : 1
     if (this.pause > 0) {
-      this.pause -= dt
-      const wanted = -this.side * direction * Math.atan(this.car.wheelbase * sample.bend)
-      if (dt > 0) this.steer = damp(this.steer, wanted, 5, dt)
-      this.rock(0, dt)
-      this.sway(0, dt)
-      return false
+      const used = Math.min(this.pause, left)
+      this.pause -= used
+      left -= used
+      if (this.pause > 0) {
+        sampleLeg(leg, 0, this.sample)
+        const wanted = -this.side * direction * Math.atan(this.car.wheelbase * this.sample.bend)
+        if (dt > 0) this.steer = damp(this.steer, wanted, 5, dt)
+        this.rock(0, dt)
+        this.sway(0, dt)
+        return false
+      }
     }
     const before = this.speed
-    let speed = driveSpeed(leg, this.travelled, this.speed, sample, dt)
-    const door = this.rig?.open ?? 1
-    let opening = Number.POSITIVE_INFINITY
-    if (!leg.reverse && !leg.rolling && door < garageTiming.passable) {
-      const nose = sample.v + Math.sin(sample.heading) * this.car.front
-      const wait = (garageTiming.passable - door) / doorLayout.pace
-      opening = Math.max(0, front - 0.3 - nose) / Math.max(0.3, wait)
-    }
-    const profile = this.phase === 'entering' ? this.profiles[this.leg] : undefined
-    if (profile) {
-      const left = leg.length - this.travelled
-      const planned = profileAt(profile, leg.length, this.travelled)
-      let target = Math.min(opening, planned)
-      const ahead = profileAt(profile, leg.length, this.travelled + entryDrive.step)
-      const lead = opening < planned ? 0 : (target * (ahead - target)) / entryDrive.step
-      if (left > 0.02 && opening > entryDrive.arrive)
-        target = Math.max(target, Math.min(entryDrive.arrive, left * 4))
-      const wanted = clamp(
-        lead + (target - this.speed) * entryDrive.follow,
-        -entryDrive.hardest,
-        entryDrive.hardest,
-      )
-      const most = entryDrive.jerk * dt
-      this.push += clamp(wanted - this.push, -most * entryDrive.ease, most)
-      speed = Math.max(0, this.speed + this.push * dt)
-    } else speed = Math.min(speed, opening)
-    this.speed = speed
-    const step = speed * dt
-    this.travelled += step
+    this.legClock += left
+    const at = timedAt(timing, this.legClock, this.timed)
+    const step = Math.max(0, at.distance - this.travelled)
+    this.travelled = at.distance
+    this.speed = at.speed
     this.covered += step
     this.roll += step * direction
-    sampleLeg(leg, this.travelled, sample)
+    const sample = sampleLeg(leg, this.travelled, this.sample)
     this.settleOn(sample, dt)
     const wanted = -this.side * direction * Math.atan(this.car.wheelbase * sample.bend)
     this.steer = dt > 0 ? damp(this.steer, wanted, 7, dt) : wanted
     if (dt > 0) {
-      const push = ((speed - before) / dt) * direction
+      const push = ((this.speed - before) / dt) * direction
       this.rock(clamp(push * 0.0075, -0.028, 0.022), dt)
-      const side = this.side * direction * sample.bend * speed * speed * 0.0085
+      const side = this.side * direction * sample.bend * this.speed * this.speed * 0.0085
       this.sway(clamp(side, -0.03, 0.03), dt)
     }
-    if (this.travelled < leg.length - 0.004) return false
+    if (this.legClock < timing.duration) return false
+    const spare = this.legClock - timing.duration
     this.leg++
     this.travelled = 0
+    this.legClock = 0
     if (leg.rolling) return this.leg >= legs.length
     this.speed = 0
-    this.push = 0
-    if (this.leg < legs.length)
-      this.pause = this.phase === 'entering' ? entryLayout.pause : exitLayout.pause
-    return this.leg >= legs.length
+    if (this.leg >= legs.length) return true
+    this.pause = routeLayout.pause - spare
+    if (this.pause < 0) {
+      this.legClock = -this.pause
+      this.pause = 0
+    }
+    return false
   }
   private rock(target: number, dt: number) {
     if (this.hooks.calm()) {
@@ -876,8 +899,16 @@ export class GarageSession {
   leave() {
     if (this.phase !== 'ready') return false
     this.phase = 'leaving'
-    this.beginDrive(this.exit, 0)
-    this.pause = 0.9
+    const exit = planExit(
+      this.car,
+      this.centre,
+      this.direction,
+      exitLane(this.side, this.direction),
+    )
+    this.exit = exit.legs
+    this.exitTimings = exit.timings
+    this.beginDrive(this.exit, this.exitTimings)
+    this.pause = routeLayout.setOff
     this.shot = 'leave'
     this.doneUntil = -1
     this.homeCrew(false)
@@ -895,7 +926,7 @@ export class GarageSession {
         this.leg = this.exit.length
         sampleLeg(last, last.length, this.sample)
         this.settleOn(this.sample, 0)
-        this.speed = drivePace.away
+        this.speed = routePace.away
         this.pitch = this.lean = 0
       }
       return true
@@ -925,6 +956,10 @@ export class GarageSession {
     if (this.rig) {
       this.rig.wanted = 1
       if (this.rig.open < 0.86) setDoor(this.rig, 1)
+    }
+    if (this.waiting) {
+      this.waiting = false
+      this.homeCrew(false)
     }
   }
   private complete(job: GarageJob, skipped = false) {
@@ -1016,10 +1051,10 @@ export class GarageSession {
     this.props.jet(0, null)
     this.props.jet(1, null)
     if (this.phase === 'entering') {
-      if (this.rig) this.rig.wanted = 1
-      if (this.leg >= this.legs.length || this.drive(this.legs, dt)) this.arrive()
+      if (this.rig && this.driveClock >= this.doorAt) this.rig.wanted = 1
+      if (this.leg >= this.legs.length || this.drive(this.legs, this.timings, dt)) this.arrive()
     } else if (this.phase === 'leaving') {
-      if (this.leg >= this.exit.length || this.drive(this.exit, dt)) {
+      if (this.leg >= this.exit.length || this.drive(this.exit, this.exitTimings, dt)) {
         const pose = { ...this.pose }
         const speed = this.speed
         this.finish()
@@ -3085,6 +3120,7 @@ export class GarageSession {
       this.fov = framed.fov
       this.shown = shot
       this.blend = 1
+      this.remember()
       return
     }
     if (shot !== this.shown) {
@@ -3096,6 +3132,7 @@ export class GarageSession {
         this.fov = framed.fov
         this.blend = 1
         this.cuts++
+        this.remember()
         return
       }
       this.fromEye.copy(this.camera)
@@ -3109,16 +3146,23 @@ export class GarageSession {
       const eased = ease(this.blend)
       this.camera.lerpVectors(this.fromEye, this.cameraGoal, eased)
       this.look.lerpVectors(this.fromLook, this.lookGoal, eased)
+      this.remember()
       return
     }
     const rate = calm ? 6 : 3.2
-    this.camera.x = damp(this.camera.x, this.cameraGoal.x, rate, dt)
-    this.camera.y = damp(this.camera.y, this.cameraGoal.y, rate, dt)
-    this.camera.z = damp(this.camera.z, this.cameraGoal.z, rate, dt)
     const turn = calm ? 8 : 3.4
-    this.look.x = damp(this.look.x, this.lookGoal.x, turn, dt)
-    this.look.y = damp(this.look.y, this.lookGoal.y, turn, dt)
-    this.look.z = damp(this.look.z, this.lookGoal.z, turn, dt)
+    const { camera, look, cameraWas, lookWas, cameraGoal, lookGoal } = this
+    camera.x = chase(camera.x, cameraWas.x, cameraGoal.x, rate, dt)
+    camera.y = chase(camera.y, cameraWas.y, cameraGoal.y, rate, dt)
+    camera.z = chase(camera.z, cameraWas.z, cameraGoal.z, rate, dt)
+    look.x = chase(look.x, lookWas.x, lookGoal.x, turn, dt)
+    look.y = chase(look.y, lookWas.y, lookGoal.y, turn, dt)
+    look.z = chase(look.z, lookWas.z, lookGoal.z, turn, dt)
+    this.remember()
+  }
+  private remember() {
+    this.cameraWas.copy(this.cameraGoal)
+    this.lookWas.copy(this.lookGoal)
   }
   finish() {
     const working = this.phase === 'working'

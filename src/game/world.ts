@@ -139,6 +139,12 @@ export const coastBasin = { start: 700, fade: 600 }
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 export const damp = (a: number, b: number, rate: number, dt: number) =>
   a + (b - a) * (1 - Math.exp(-rate * dt))
+export function chase(value: number, from: number, to: number, rate: number, dt: number) {
+  if (dt <= 0) return value
+  const step = rate * dt
+  const kept = Math.exp(-step)
+  return to + (value - from) * kept - ((to - from) * (1 - kept)) / step
+}
 export const angleDifference = (a: number, b: number) =>
   Math.atan2(Math.sin(a - b), Math.cos(a - b))
 export function random(seed: number) {

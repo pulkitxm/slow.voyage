@@ -14,7 +14,7 @@ export const rigPalette = {
   post: '#8d9398',
 } as const
 
-export const doorLayout = { slats: 16, open: 0.95, pace: 0.2, head: 0.1 } as const
+export const doorLayout = { slats: 16, open: 0.95, time: 1.8, head: 0.1 } as const
 
 function tinted(geometry: THREE.BufferGeometry, color: string) {
   const solid = geometry.index ? geometry.toNonIndexed() : geometry
@@ -141,7 +141,8 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
 export function setDoor(rig: BayRig, open: number) {
   rig.open = Math.min(1, Math.max(0, open))
   const height = garageLayout.door.height
-  const raised = rig.open * doorLayout.open * height
+  const eased = rig.open * rig.open * (3 - 2 * rig.open)
+  const raised = eased * doorLayout.open * height
   for (const slat of rig.slats) {
     const y = (slat.userData.rest as number) + raised
     slat.position.y = y
@@ -151,7 +152,7 @@ export function setDoor(rig: BayRig, open: number) {
 
 export function stepDoor(rig: BayRig, dt: number) {
   if (rig.open === rig.wanted) return
-  const step = doorLayout.pace * dt
+  const step = dt / doorLayout.time
   const gap = rig.wanted - rig.open
   setDoor(rig, Math.abs(gap) <= step ? rig.wanted : rig.open + Math.sign(gap) * step)
 }

@@ -16,17 +16,10 @@ import {
   crewSpace,
   crosses,
   type DriveLeg,
-  type DriveSample,
   distanceToRect,
-  drivePace,
-  drivePath,
-  driveSpeed,
-  exitLane,
-  exitLayout,
   freeSpot,
   grow,
   inside,
-  leavePath,
   legClear,
   liftGeometry,
   liftPose,
@@ -41,6 +34,18 @@ import {
   shotFrame,
   shotIndoors,
 } from './garage-plan'
+import {
+  checkLeg,
+  entryLegs,
+  exitLane,
+  onRoad,
+  planEntry,
+  planExit,
+  routeLayout,
+  routePace,
+  timedAt,
+  timeLeg,
+} from './garage-route'
 import { garageLayout } from './garages'
 import { vehicleMetrics } from './vehicles'
 import { random } from './world'
@@ -319,135 +324,195 @@ describe('garage bay plan', () => {
   })
 })
 
-function drive(legs: DriveLeg[], speed: number) {
-  const sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
-  let time = 0
-  let tightest = Number.POSITIVE_INFINITY
-  let fastest = 0
-  let pace = speed
-  const trail: DriveSample[] = []
-  for (const leg of legs) {
-    let distance = 0
-    if (leg.reverse) pace = 0
-    while (distance < leg.length - 0.004) {
-      sampleLeg(leg, distance, sample)
-      pace = driveSpeed(leg, distance, pace, sample, 1 / 60)
-      distance += pace / 60
-      time += 1 / 60
-      fastest = Math.max(fastest, pace)
-      if (Math.abs(sample.bend) > 1e-6) tightest = Math.min(tightest, 1 / Math.abs(sample.bend))
-      trail.push({ ...sample })
-      if (time > 120) throw new Error('The drive never finished')
-    }
-    if (!leg.rolling) pace = 0
-  }
-  return { time, tightest, fastest, trail, final: pace }
+const probe = () => ({ u: 0, v: 0, heading: 0, bend: 0 })
+
+function cornersOf(car: BayCar, u: number, v: number, heading: number) {
+  return (
+    [
+      [car.front, car.halfWidth],
+      [car.front, -car.halfWidth],
+      [-car.rear, car.halfWidth],
+      [-car.rear, -car.halfWidth],
+    ] as const
+  ).map(([along, across]) => ({
+    u: u + Math.cos(heading) * along - Math.sin(heading) * across,
+    v: v + Math.sin(heading) * along + Math.cos(heading) * across,
+  }))
 }
 
 describe('garage drive in and out', () => {
+  const car = (everyCar.find((entry) => entry.name === 'supercar') as Fitted).car
+  const stop = bayCentre(car)
   const starts: { u: number; v: number; heading: number; speed: number }[] = []
-  for (const u of [-34, -26, -18, -14.5, -11, -8, -4.5, -1, 1.5])
-    for (const v of [-3, 0, 2, 4])
-      for (const heading of [0, Math.PI, 0.12, -0.1])
-        for (const speed of [0, 4, 9]) starts.push({ u: bay.u + u + 4.5, v, heading, speed })
-  it('ends square in the bay, nose first, from anywhere the prompt allows', () => {
+  for (const u of [-30, -18, -11, -7, -4.5, -2, 1.5, 6])
+    for (const v of [-1.5, 1.5, 5, 7.5])
+      for (const heading of [0, Math.PI, Math.PI / 2, -Math.PI / 2, 0.12])
+        for (const speed of [0, 6]) {
+          if (speed > 0 && Math.abs(Math.sin(heading)) > 0.5) continue
+          starts.push({ u: bay.u + u + 4.5, v, heading, speed })
+        }
+  const legsFor = new Map(starts.map((start) => [start, entryLegs(start, start.speed, car, stop)]))
+  it('ends square in the bay, nose first, with at most one reverse when starting still', () => {
     for (const start of starts) {
-      const legs = drivePath(start, start.speed)
+      const legs = legsFor.get(start) as DriveLeg[]
       const last = legs[legs.length - 1] as DriveLeg
       expect(last.reverse).toBe(false)
-      const end = sampleLeg(last, last.length, { u: 0, v: 0, heading: 0, bend: 0 })
+      const end = sampleLeg(last, last.length, probe())
       expect(end.u).toBeCloseTo(bay.u, 5)
-      expect(end.v).toBeCloseTo(bay.v, 5)
-      expect(Math.sin(end.heading)).toBeCloseTo(1, 5)
-      const first = legs[0] as DriveLeg
-      expect(first.u[0]).toBeCloseTo(start.u, 6)
-      expect(first.v[0]).toBeCloseTo(start.v, 6)
-    }
-  })
-  it('is lined up straight before the nose reaches the door and never touches the frame', () => {
-    for (const start of starts) {
-      const { trail } = drive(drivePath(start, start.speed), start.speed)
-      for (const point of trail) {
-        expect(Number.isFinite(point.u + point.v + point.heading)).toBe(true)
-        if (point.v > front - 3.2) {
-          expect(Math.abs(point.u - bay.u)).toBeLessThan(0.25)
-          expect(Math.sin(point.heading)).toBeGreaterThan(0.985)
-        }
-        expect(point.v).toBeGreaterThan(-garageLayout.roadEdge - 4)
+      expect(end.v).toBeCloseTo(stop, 5)
+      expect(Math.sin(end.heading)).toBeCloseTo(1, 4)
+      const first = sampleLeg(legs[0] as DriveLeg, 0, probe())
+      expect(first.u).toBeCloseTo(start.u, 6)
+      expect(first.v).toBeCloseTo(start.v, 6)
+      expect(Math.cos(first.heading - start.heading)).toBeGreaterThan(0.999)
+      if (start.speed === 0) {
+        expect(legs.length).toBeLessThanOrEqual(2)
+        if (legs.length === 2) expect(legs.map((leg) => leg.reverse)).toEqual([true, false])
+      } else expect(legs.filter((leg) => leg.reverse).length).toBeLessThanOrEqual(1)
+      for (let index = 1; index < legs.length; index++) {
+        const stopped = sampleLeg(legs[index - 1] as DriveLeg, Number.POSITIVE_INFINITY, probe())
+        const resumed = sampleLeg(legs[index] as DriveLeg, 0, probe())
+        expect(Math.hypot(resumed.u - stopped.u, resumed.v - stopped.v)).toBeLessThan(1e-6)
+        expect(Math.cos(resumed.heading - stopped.heading)).toBeGreaterThan(0.999)
       }
     }
   })
-  it('turns no tighter than a real car can and takes a sensible time', () => {
+  it('never touches the building and passes the door straight and centred', () => {
     for (const start of starts) {
-      const run = drive(drivePath(start, start.speed), start.speed)
-      expect(run.tightest).toBeGreaterThan(start.v <= 2 ? 3.5 : 2.1)
-      expect(run.time).toBeGreaterThan(2.5)
-      expect(run.time).toBeLessThan(42)
-      expect(run.fastest).toBeLessThanOrEqual(Math.max(start.speed, drivePace.cruise) + 0.01)
+      const legs = legsFor.get(start) as DriveLeg[]
+      for (const leg of legs) {
+        expect(checkLeg(car, leg, 0, 0.46).clear).toBe(true)
+        for (let along = 0; along <= leg.length; along += 0.1) {
+          const point = sampleLeg(leg, along, probe())
+          expect(Number.isFinite(point.u + point.v + point.heading)).toBe(true)
+          const nose = point.v + Math.sin(point.heading) * car.front
+          if (nose > front && point.v < front) {
+            expect(Math.sin(point.heading)).toBeGreaterThan(0.93)
+            for (const corner of cornersOf(car, point.u, point.v, point.heading))
+              if (corner.v > front - 0.25) {
+                expect(corner.u).toBeGreaterThan(door.from + 0.2)
+                expect(corner.u).toBeLessThan(door.to - 0.2)
+              }
+          }
+        }
+      }
     }
   })
-  it('backs up first when the door is already behind or beside the car', () => {
-    const past = drivePath({ u: bay.u + 4, v: 2, heading: 0 })
-    expect(past.length).toBe(2)
-    expect(past[0]?.reverse).toBe(true)
-    const direct = drivePath({ u: bay.u - 12, v: 2, heading: 0 })
-    expect(direct.length).toBe(1)
-    const away = drivePath({ u: bay.u - 12, v: 2, heading: Math.PI }, 6)
-    expect(away.map((leg) => leg.reverse)).toEqual([false, true, false])
+  it('rolls straight in without reversing when already facing the door on the apron', () => {
+    for (const u of [-1.6, -0.8, 0, 0.9, 1.6])
+      for (const v of [5, 6.5, 7.6, front - car.front - 1.2])
+        for (const turn of [-0.25, 0, 0.25]) {
+          const legs = entryLegs({ u: bay.u + u, v, heading: Math.PI / 2 + turn }, 0, car, stop)
+          if (legs.length !== 1 || legs[0]?.reverse)
+            throw new Error(`Reversed from ${u}, ${v} facing the door`)
+        }
   })
-  it('leaves by backing out, swinging round and driving forward into its own lane', () => {
+  it('stops for the reverse on the apron, never on the road', () => {
+    for (const start of starts) {
+      if (start.speed > 0) continue
+      if (cornersOf(car, start.u, start.v, start.heading).some((corner) => corner.v < 3.4)) continue
+      const legs = legsFor.get(start) as DriveLeg[]
+      if (legs.length < 2) continue
+      const cusp = sampleLeg(legs[0] as DriveLeg, Number.POSITIVE_INFINITY, probe())
+      if (onRoad(car, cusp))
+        throw new Error(`Stopped on the road from ${start.u}, ${start.v}, ${start.heading}`)
+    }
+    for (const [u, v, heading] of [
+      [0.6, 9.3, 0],
+      [0.6, 9.3, Math.PI],
+      [-10, 9.3, Math.PI],
+      [-10, 9.3, 0],
+    ] as const) {
+      const legs = entryLegs({ u, v, heading }, 0, car, stop)
+      for (const leg of legs)
+        for (let along = 0; along <= leg.length; along += 0.2)
+          if (onRoad(car, sampleLeg(leg, along, probe())))
+            throw new Error(`Drove onto the road from ${u}, ${v}, ${heading}`)
+    }
+  })
+  it('times every leg as one eased move that settles in about a second', () => {
+    for (const start of starts) {
+      const route = planEntry(start, start.speed, car, stop, 0)
+      let total = 0
+      for (const [index, leg] of route.legs.entries()) {
+        const timing = route.timings[index] as (typeof route.timings)[number]
+        total += timing.duration
+        const state = { distance: 0, speed: 0 }
+        let previous = timedAt(timing, 0, { distance: 0, speed: 0 })
+        const frame = 1 / 120
+        let crawl = 0
+        for (let clock = frame; clock <= timing.duration + frame; clock += frame) {
+          timedAt(timing, clock, state)
+          expect(state.distance).toBeGreaterThanOrEqual(previous.distance - 1e-9)
+          const accel = (state.speed - previous.speed) / frame
+          expect(accel).toBeLessThan(routePace.gain * 1.5 + 0.01)
+          expect(accel).toBeGreaterThan(-routePace.brake * 1.5 - 0.01)
+          if (state.speed < 0.6 && clock > timing.duration / 2) crawl += frame
+          previous = { ...state }
+        }
+        expect(previous.distance).toBeCloseTo(leg.length, 6)
+        if (!leg.rolling) expect(crawl).toBeLessThan(1)
+      }
+      expect(total).toBeGreaterThan(2)
+      expect(total).toBeLessThan(30)
+    }
+  })
+  it('opens the door in time for the nose', () => {
+    const route = planEntry({ u: bay.u + 0.9, v: 7.6, heading: Math.PI / 2 }, 0, car, stop, 0)
+    const timing = route.timings[0] as (typeof route.timings)[number]
+    const leg = route.legs[0] as DriveLeg
+    const state = { distance: 0, speed: 0 }
+    for (let clock = 0; clock < timing.duration; clock += 0.01) {
+      timedAt(timing, clock, state)
+      const point = sampleLeg(leg, state.distance, probe())
+      if (point.v + car.front > front - routeLayout.doorLead) {
+        expect(clock - route.door).toBeGreaterThan(routeLayout.doorTime)
+        break
+      }
+    }
+  })
+  it('leaves by backing out onto the apron, pausing, then driving forward into its own lane', () => {
     for (const { name, car } of everyCar.filter((_, index) => index % 5 === 0))
       for (const side of [1, -1] as const)
         for (const direction of [1, -1] as const) {
           const lane = exitLane(side, direction)
-          expect(Math.abs(lane)).toBe(exitLayout.lane)
+          expect(Math.abs(lane)).toBe(routeLayout.exit.lane)
           expect(Math.sign(lane)).toBe(side * direction)
-          const out = leavePath(car, direction, lane)
+          const route = planExit(car, bayCentre(car), direction, lane)
+          const out = route.legs
           expect(out.map((leg) => leg.reverse)).toEqual([true, false])
           expect(out[1]?.rolling).toBe(true)
-          const probe = { u: 0, v: 0, heading: 0, bend: 0 }
-          const first = sampleLeg(out[0] as DriveLeg, 0, probe)
+          const first = sampleLeg(out[0] as DriveLeg, 0, probe())
           expect(first.u).toBeCloseTo(bay.u, 5)
           expect(first.v).toBeCloseTo(bayCentre(car), 5)
           expect(Math.sin(first.heading)).toBeCloseTo(1, 4)
           const back = out[0] as DriveLeg
-          const stopped = sampleLeg(back, back.length, { ...probe })
+          const stopped = sampleLeg(back, back.length, probe())
+          expect(onRoad(car, stopped)).toBe(false)
           const ahead = out[1] as DriveLeg
-          const resumed = sampleLeg(ahead, 0, { ...probe })
+          const resumed = sampleLeg(ahead, 0, probe())
           expect(resumed.u).toBeCloseTo(stopped.u, 4)
           expect(resumed.v).toBeCloseTo(stopped.v, 4)
-          expect(Math.cos(resumed.heading - stopped.heading)).toBeGreaterThan(0.97)
-          expect(back.length).toBeLessThan(22)
-          const end = sampleLeg(ahead, ahead.length, { ...probe })
+          expect(Math.cos(resumed.heading - stopped.heading)).toBeGreaterThan(0.999)
+          const end = sampleLeg(ahead, ahead.length, probe())
           expect(end.v).toBeCloseTo(lane, 3)
           expect(Math.cos(end.heading)).toBeCloseTo(direction, 3)
           expect((end.u - bay.u) * direction).toBeGreaterThan(4)
-          const run = drive(out, 0)
-          expect(run.tightest).toBeGreaterThan(4.6)
-          expect(run.time).toBeLessThan(30)
-          expect(run.final).toBeGreaterThan(4)
-          let progress = Number.NEGATIVE_INFINITY
-          for (const point of run.trail) {
-            const corners = [
-              [car.front, car.halfWidth],
-              [car.front, -car.halfWidth],
-              [-car.rear, car.halfWidth],
-              [-car.rear, -car.halfWidth],
-            ] as const
-            for (const [along, across] of corners) {
-              const u = point.u + Math.cos(point.heading) * along - Math.sin(point.heading) * across
-              const v = point.v + Math.sin(point.heading) * along + Math.cos(point.heading) * across
-              if (v > front - 0.1 && (u < door.from + 0.2 || u > door.to - 0.2))
-                throw new Error(`${name}: the car clips the door frame leaving at ${u}, ${v}`)
-              expect(v).toBeGreaterThan(-garageLayout.roadEdge - 0.6)
+          expect(route.timings[1]?.speed.at(-1)).toBeGreaterThan(4)
+          for (const leg of out)
+            for (let along = 0; along <= leg.length; along += 0.1) {
+              const point = sampleLeg(leg, along, probe())
+              for (const corner of cornersOf(car, point.u, point.v, point.heading)) {
+                if (
+                  corner.v > front - 0.1 &&
+                  (corner.u < door.from + 0.2 || corner.u > door.to - 0.2)
+                )
+                  throw new Error(
+                    `${name}: the car clips the door frame leaving at ${corner.u}, ${corner.v}`,
+                  )
+                expect(corner.v).toBeGreaterThan(-garageLayout.roadEdge - 0.6)
+              }
             }
-          }
-          const lastLeg = run.trail.slice(-Math.floor(run.trail.length / 4))
-          for (const point of lastLeg) {
-            expect((point.u - bay.u) * direction).toBeGreaterThanOrEqual(progress - 1e-6)
-            progress = (point.u - bay.u) * direction
-            expect(Math.cos(point.heading) * direction).toBeGreaterThan(0.3)
-          }
         }
   })
 })
