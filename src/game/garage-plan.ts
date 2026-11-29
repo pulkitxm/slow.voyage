@@ -388,6 +388,7 @@ export const cameraRoom = {
   people: 1.5,
   solid: 0.5,
   aside: 0.07,
+  cut: 7,
 } as const
 
 export interface Eye {
@@ -406,16 +407,16 @@ export type Shot = 'arrive' | 'ready' | 'leave' | 'high' | 'tips' | 'quarter' | 
 
 export const shotFov: Record<Shot, number> = {
   arrive: 50,
-  ready: 48,
+  ready: 44,
   leave: 36,
   high: 42,
   tips: 30,
-  quarter: 30,
-  bow: 30,
+  quarter: 34,
+  bow: 34,
   hub: 20,
 }
 
-export const shotLayout = { flank: 6.5, rise: 2.4, back: 4.2, leave: 7, across: 4 } as const
+export const shotLayout = { flank: 6.5, rise: 3.4, back: 7.4, leave: 1.5, across: -5.2 } as const
 
 export const shotIndoors: Record<Shot, boolean> = {
   arrive: false,
@@ -461,10 +462,15 @@ export function shotFrame(
     aim(eye, pose.u - cos * 6.6 + sin * 1.6, pose.v - sin * 6.6 - cos * 1.6, 1.9)
     aim(look, pose.u + cos * 0.8, pose.v + sin * 0.8, 0.75)
   } else if (shot === 'ready') {
-    aim(eye, bay.u + 0.3 + drift * 0.2, Math.min(front - shotLayout.back, tail - 6), 2.3)
-    aim(look, bay.u, centre - 0.6, 0.6 + lift * 0.5)
+    aim(
+      eye,
+      bay.u + drift * 0.15,
+      Math.min(front - shotLayout.back, tail - shotLayout.back - 2),
+      2.6,
+    )
+    aim(look, bay.u, centre - 0.8, 0.5 + lift * 0.5)
   } else if (shot === 'leave') {
-    aim(eye, bay.u + scene.direction * shotLayout.leave, shotLayout.across, 2.6)
+    aim(eye, bay.u + scene.direction * shotLayout.leave, shotLayout.across, 3)
     aim(look, pose.u, pose.v, 0.7)
   } else if (shot === 'high') {
     aim(eye, bay.u + 0.5, Math.min(front - 2.2, tail - 3.6), 3)

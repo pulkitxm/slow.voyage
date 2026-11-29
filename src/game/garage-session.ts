@@ -3046,7 +3046,7 @@ export class GarageSession {
     if (shot !== this.shown) {
       const through = shotIndoors[shot] !== shotIndoors[this.shown]
       this.shown = shot
-      if (calm || through) {
+      if (calm || through || this.camera.distanceTo(this.cameraGoal) > cameraRoom.cut) {
         this.camera.copy(this.cameraGoal)
         this.look.copy(this.lookGoal)
         this.fov = framed.fov
