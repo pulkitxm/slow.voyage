@@ -6,7 +6,7 @@ import { ExhaustCrackle } from './exhaust-crackle'
 import { type BayCar, liftGeometry, liftReach } from './garage-plan'
 import { type GarageJob, GarageSession, type GarageStatus, type SurfaceHit } from './garage-session'
 import { GarageSites } from './garage-sites'
-import { garageLayout, nearestGarage } from './garages'
+import { type Garage, garageFrame, garageLayout, garageSpot, nearestGarage } from './garages'
 import {
   accumulate,
   applyGrime,
@@ -52,10 +52,48 @@ export const tailpipes: Record<SupercarModel, [number, number, number][]> = {
 
 export const garagePrompt = {
   ahead: garageLayout.approach,
-  behind: 6,
+  behind: garageLayout.half + 12,
   speed: 9,
-  rearm: 70,
+  verge: 0.6,
+  doorway: 1.5,
+  settle: 1,
+  away: 25,
 } as const
+
+export function garageInReach(world: World, x: number, s: number, speed: number): Garage | null {
+  if (Math.abs(speed) > garagePrompt.speed) return null
+  const found = nearestGarage(world, x, s)
+  if (!found) return null
+  const spot = garageSpot(garageFrame(world, found.garage), x, s)
+  if (spot.u < -garagePrompt.ahead || spot.u > garagePrompt.behind) return null
+  if (spot.v < -garageLayout.roadEdge - garagePrompt.verge) return null
+  if (spot.v > garageLayout.front + garagePrompt.doorway) return null
+  return found.garage
+}
+
+export class EntryGate {
+  private handover: number | null = null
+  left(garage: Garage | null) {
+    this.handover = garage?.id ?? null
+  }
+  update(world: World, x: number, s: number, speed: number) {
+    if (this.handover === null) return
+    const found = nearestGarage(world, x, s)
+    if (!found || found.garage.id !== this.handover) {
+      this.handover = null
+      return
+    }
+    const spot = garageSpot(garageFrame(world, found.garage), x, s)
+    if (
+      Math.abs(speed) < garagePrompt.settle ||
+      Math.abs(spot.u - garageLayout.bay.u) > garagePrompt.away
+    )
+      this.handover = null
+  }
+  prompt(garage: Garage | null) {
+    return garage !== null && garage.id !== this.handover
+  }
+}
 
 export const workshopFinish = { dry: 7, hold: 0.6, clearance: 0.16 } as const
 
@@ -102,7 +140,7 @@ export class Workshop {
   sites: GarageSites
   session: GarageSession
   near = false
-  visited: number | null = null
+  gate = new EntryGate()
   onCustomize?: (changes: Partial<Settings>) => void
   private flames = new THREE.Group()
   private flameMaterial: THREE.MeshBasicMaterial
@@ -389,17 +427,9 @@ export class Workshop {
     return this.grime.level.value
   }
   canEnter() {
+    if (this.session.active) return null
     const physics = this.physics
-    if (this.session.active || Math.abs(physics.speed) > garagePrompt.speed) return null
-    const found = nearestGarage(this.world, physics.x, physics.s)
-    if (!found) return null
-    if (found.along > garagePrompt.ahead || found.along < -garagePrompt.behind) return null
-    if (found.across < -garageLayout.roadEdge || found.across > garageLayout.front - 1) return null
-    if (this.visited === found.garage.id) {
-      if (Math.abs(found.along) < garagePrompt.rearm) return null
-      this.visited = null
-    }
-    return found.garage
+    return garageInReach(this.world, physics.x, physics.s, physics.speed)
   }
   enter(eye?: THREE.Vector3, look?: THREE.Vector3) {
     const garage = this.canEnter()
@@ -526,17 +556,14 @@ export class Workshop {
   ) {
     this.sites.update(s, dark, dt)
     const session = this.session
-    if (this.visited !== null && !session.active) {
-      const gone = nearestGarage(this.world, this.physics.x, this.physics.s)
-      if (!gone || gone.garage.id !== this.visited || Math.abs(gone.along) > garagePrompt.rearm)
-        this.visited = null
-    }
-    this.near = !session.active && this.canEnter() !== null
+    if (!session.active)
+      this.gate.update(this.world, this.physics.x, this.physics.s, this.physics.speed)
+    this.near = this.gate.prompt(this.canEnter())
     if (!session.active) return false
     const garage = session.garage
     this.pose(car)
     session.update(dt, (pose, speed) => {
-      this.visited = garage?.id ?? null
+      this.gate.left(garage)
       settle(pose.x, pose.z, pose.yaw, speed)
     })
     if (!session.active) {

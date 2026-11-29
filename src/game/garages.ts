@@ -90,6 +90,14 @@ export function garagePoint(frame: GarageFrame, u: number, v: number) {
   }
 }
 
+export function garageSpot(frame: GarageFrame, x: number, s: number) {
+  const dx = x - frame.x
+  const ds = s - frame.s
+  const cos = Math.cos(frame.yaw)
+  const sin = Math.sin(frame.yaw)
+  return { u: cos * ds - sin * dx, v: frame.side * (cos * dx + sin * ds) }
+}
+
 function siteHeights(world: World, s: number, side: 1 | -1) {
   const road = world.road(s)
   const frame = { x: road.x, s, y: road.y, yaw: road.yaw, side }
