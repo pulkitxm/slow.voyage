@@ -133,7 +133,13 @@ export class OpenScenery {
       if (grove.far.length) this.undressed.add(grove)
       if (close)
         for (const plant of grove.far)
-          if (plant.radius > 0) grove.trunks.push({ x: plant.x, s: plant.s, radius: plant.radius })
+          if (plant.radius > 0)
+            grove.trunks.push({
+              x: plant.x,
+              s: plant.s,
+              radius: plant.radius,
+              top: plant.rise === undefined ? undefined : (plant.ground ?? 0) + plant.rise,
+            })
     }
     const cardGeometry = this.foliage.distantTreeGeometries[0]
     const pose = new THREE.Object3D()

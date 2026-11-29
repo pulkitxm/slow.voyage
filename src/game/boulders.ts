@@ -83,7 +83,12 @@ export interface Boulder {
   yaw: number
   size: number
   radius: number
+  rise?: number
   ground?: number
+}
+
+function risen(spec: RoadsideKind | undefined, size: number) {
+  return spec?.rise === undefined ? undefined : size * spec.rise
 }
 
 function grows(group: FloraGroup, season: Season) {
@@ -127,7 +132,15 @@ export function planPlants(
     const surface = world.surface(point.x, point.s)
     if (surface.onRoad || bare || !spec) continue
     if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * spec.solid })
+    list.push({
+      kind,
+      x: point.x,
+      s: point.s,
+      yaw,
+      size,
+      radius: size * spec.solid,
+      rise: risen(spec, size),
+    })
   }
   return list
 }
@@ -186,6 +199,7 @@ export function planFarFlora(
           yaw: rng() * Math.PI * 2,
           size,
           radius: size * spec.solid,
+          rise: risen(spec, size),
           ground: surface.height,
         })
       }
@@ -211,7 +225,15 @@ export function planBoulders(world: World, start: number, length: number, rng: (
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     if (world.surface(point.x, point.s).onRoad) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * (spec?.solid ?? 0) })
+    list.push({
+      kind,
+      x: point.x,
+      s: point.s,
+      yaw,
+      size,
+      radius: size * (spec?.solid ?? 0),
+      rise: risen(spec, size),
+    })
     const companions = Math.floor(rng() * 3)
     for (let extra = 0; extra < companions; extra++) {
       const angle = rng() * Math.PI * 2
@@ -230,6 +252,7 @@ export function planBoulders(world: World, start: number, length: number, rng: (
         yaw: rng() * 6.283,
         size: girth,
         radius: girth * (kinds[pebble]?.solid ?? 0),
+        rise: risen(kinds[pebble], girth),
       })
     }
   }

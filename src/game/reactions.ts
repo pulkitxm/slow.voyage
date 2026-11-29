@@ -1,3 +1,4 @@
+import { clearance } from './collision'
 import type { Creature } from './creatures'
 
 export const reactionLayout = {
@@ -55,6 +56,7 @@ export const heft: Record<Creature, number> = {
 
 export interface Driver {
   x: number
+  y: number
   s: number
   yaw: number
   speed: number
@@ -92,6 +94,7 @@ export interface Bystander {
   x: number
   s: number
   radius: number
+  top?: number
 }
 
 export interface Trail {
@@ -146,6 +149,7 @@ export function struck(driver: Driver, who: Bystander) {
   if (weight >= 1) return false
   const heavy = bulky(who.kind)
   if (Math.abs(driver.speed) < (heavy ? reactionLayout.topple : reactionLayout.knock)) return false
+  if (who.top !== undefined && driver.y + clearance.underbody > who.top) return false
   const reach = who.radius * (heavy ? 1.2 : 0.6)
   const { ahead, aside } = carFrame(driver, who.x, who.s)
   return (

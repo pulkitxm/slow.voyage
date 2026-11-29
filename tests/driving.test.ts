@@ -123,6 +123,9 @@ test('standard controller boost clears on focus loss and waits for released cont
       await page.waitForSelector('[data-boost="true"]')
       await page.evaluate(() => window.dispatchEvent(new Event('blur')))
       await page.waitForSelector('[data-boost="false"]')
+      await page.waitForSelector('dialog[open] #pause-title')
+      await page.keyboard.press('Escape')
+      await page.waitForSelector('[aria-label="Pause driving"]')
       await page.waitForTimeout(180)
       expect(await page.locator('.drive').getAttribute('data-boost')).toBe('false')
       await page.keyboard.press('0')
@@ -338,6 +341,29 @@ test('escape pauses, resumes from the pause dialog, and closes the settings pane
     await page.keyboard.press('Escape')
     await page.waitForSelector('.settings-panel', { state: 'detached' })
     expect(await page.locator('[aria-label="Pause driving"]').count()).toBe(1)
+  })
+}, 60000)
+
+test('leaving the window pauses the drive until the driver comes back and resumes', async () => {
+  await drive(async (page) => {
+    await page.keyboard.down('w')
+    await page.waitForFunction(
+      () => Number(document.querySelector('.speed-value')?.textContent) >= 8,
+    )
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await page.waitForSelector('dialog[open] #pause-title')
+    await page.keyboard.up('w')
+    const held = (await readout(page)).speed
+    await page.waitForTimeout(600)
+    expect((await readout(page)).speed).toBe(held)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('[aria-label="Pause driving"]')
+    expect(await page.locator('dialog[open]').count()).toBe(0)
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await page.waitForSelector('dialog[open] #pause-title')
   })
 }, 60000)
 

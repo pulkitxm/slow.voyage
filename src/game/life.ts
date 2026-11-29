@@ -6,6 +6,7 @@ import {
   type Creature,
   coats,
   creatureRadius,
+  creatureStature,
   outfits,
   personGeometry,
   type Species,
@@ -784,7 +785,13 @@ export class Life {
             spot.s += fate.ds
           }
           if (!fate?.fallen && near < 70) {
-            const who = { kind: member.kind, x: spot.x, s: spot.s, radius: reach }
+            const who = {
+              kind: member.kind,
+              x: spot.x,
+              s: spot.s,
+              radius: reach,
+              top: spot.y + creatureStature[member.kind] * member.scale,
+            }
             const ensure = () => {
               if (!fate) {
                 fate = freshFate()
@@ -954,7 +961,12 @@ export class Life {
           ? solid || bulky(spot.kind)
           : bulky(spot.kind) && spot.age > reactionLayout.settle)
       )
-        yield { x: spot.x, s: spot.s, radius: creatureRadius[spot.kind] * spot.member.scale }
+        yield {
+          x: spot.x,
+          s: spot.s,
+          radius: creatureRadius[spot.kind] * spot.member.scale,
+          top: spot.y + creatureStature[spot.kind] * spot.member.scale,
+        }
   }
   dispose() {
     this.group.removeFromParent()

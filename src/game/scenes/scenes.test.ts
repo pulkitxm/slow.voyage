@@ -66,6 +66,7 @@ test.each(landscapeIds)('%s names only roadside kinds it defines', (landscape) =
   for (const name of [scene.rocks.large, ...scene.rocks.small]) {
     expect(scene.kinds[name]?.rock).toBe(true)
     expect(scene.kinds[name]?.solid).toBeGreaterThan(0)
+    expect(scene.kinds[name]?.rise).toBeGreaterThan(0)
   }
   expect(scene.flora.length).toBeGreaterThan(0)
   for (const group of scene.flora) {
@@ -90,6 +91,7 @@ test.each(landscapeIds)('%s plans rocks and plants by the names of its own kinds
       seen.add(rock.kind)
       expect(scene.kinds[rock.kind]?.rock).toBe(true)
       expect(rock.radius).toBeCloseTo(rock.size * (scene.kinds[rock.kind]?.solid ?? 0), 9)
+      expect(rock.rise).toBeCloseTo(rock.size * (scene.kinds[rock.kind]?.rise ?? Number.NaN), 9)
     }
     for (const plant of planPlants(world, tile * 120, 120, random(tile * 389 + 11))) {
       seen.add(plant.kind)
@@ -97,6 +99,8 @@ test.each(landscapeIds)('%s plans rocks and plants by the names of its own kinds
       expect(kind).toBeDefined()
       expect(plant.size).toBeGreaterThanOrEqual(kind?.size[0] ?? 0)
       expect(plant.size).toBeLessThanOrEqual(kind?.size[1] ?? 0)
+      if (kind?.rise === undefined) expect(plant.rise).toBeUndefined()
+      else expect(plant.rise).toBeCloseTo(plant.size * kind.rise, 9)
     }
   }
   for (const name of [scene.rocks.large, ...scene.rocks.small]) expect(seen).toContain(name)
@@ -104,7 +108,7 @@ test.each(landscapeIds)('%s plans rocks and plants by the names of its own kinds
 })
 
 test('a landscape can add a kind under its own name without touching the others', () => {
-  desert.kinds.marker = { url: 'marker.glb', size: [2, 3], solid: 0.2 }
+  desert.kinds.marker = { url: 'marker.glb', size: [2, 3], solid: 0.2, rise: 0.8 }
   const group: FloraGroup = { kinds: ['marker'], count: 4 }
   const world = new World({ ...defaults, landscape: 'desert' })
   const planted = planPlants(world, 0, 120, random(7), group)
@@ -112,6 +116,7 @@ test('a landscape can add a kind under its own name without touching the others'
   for (const plant of planted) {
     expect(plant.kind).toBe('marker')
     expect(plant.radius).toBeCloseTo(plant.size * 0.2, 9)
+    expect(plant.rise).toBeCloseTo(plant.size * 0.8, 9)
   }
   expect(landscapeProfiles.canyon.kinds.marker).toBeUndefined()
   expect(planPlants(world, 0, 120, random(7), { kinds: ['missing'], count: 4 })).toEqual([])

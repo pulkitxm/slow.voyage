@@ -9,6 +9,7 @@ export interface RoadsideKind {
   part?: string
   size: readonly [least: number, most: number]
   solid: number
+  rise?: number
   rock?: boolean
   glow?: number
   leafy?: boolean

@@ -437,7 +437,9 @@ kinds: { ...stockRocks, stump, scrub, saguaro },
 ```
 
 `solid` is the collision radius as a share of the size, and 0 lets the car
-drive through. `rock: true` gives the shared stone look, tinted by the field
+drive through. `rise` is how tall the solid part stands above the ground, also as
+a share of the size, so a car in the air can pass over a rock or a stump; leave
+it out for anything as tall as a tree, which is then solid at any height. `rock: true` gives the shared stone look, tinted by the field
 rock tone and sunk a little into the ground. `glow` scales the painted
 brightness of a plant. `leafy: true` turns the leaves in autumn and leaves the
 plant out in winter. Only the kinds of the landscape being driven are loaded.

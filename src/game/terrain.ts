@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asphaltTexture } from './asphalt'
 import { type Boulder, Boulders, planBoulders, planFlora } from './boulders'
 import { CanopyIndex, canopyShade, shadeStops, shadeTone, tuftLight } from './canopy'
-import { type Trunk, trunkRadius } from './collision'
+import { clearance, type Trunk, trunkRadius } from './collision'
 import { evergreenRelief, evergreenTile, Foliage, plantTint } from './foliage'
 import { garageClearing } from './garages'
 import {
@@ -41,7 +41,13 @@ import { carFrame, type Driver } from './reactions'
 import { roadCoordinates, roadLayout, roadPoint } from './road'
 import { roadStrip } from './road-mesh'
 import { RoadSurface } from './road-surface'
-import { chevrons, chevronTexture, delineators, delineatorVertices } from './roadside'
+import {
+  chevrons,
+  chevronTexture,
+  delineators,
+  delineatorVertices,
+  roadsideLayout,
+} from './roadside'
 import { RoamingMeadow } from './roaming-meadow'
 import { loadRoadSurface } from './rock'
 import { receiveUnbiasedShadows } from './shadow-receiver'
@@ -63,6 +69,7 @@ const canopyReach = 64
 const stoneReach = { behind: 1, ahead: 5 }
 const poolReach = { behind: 1, ahead: 3 }
 const plantRootRecess = 0.1
+const bushBody = 0.7
 
 function placeGrassOnGround(matrix: THREE.Matrix4, ground: GroundSampler) {
   const values = matrix.elements
@@ -134,16 +141,25 @@ interface Soft {
   kind: 'post' | 'bush'
   x: number
   s: number
+  top: number
   radius: number
   down: boolean
   flatten(dirX: number, dirS: number): void
 }
 
-function bush(mesh: THREE.InstancedMesh, index: number, x: number, s: number, width: number): Soft {
+function bush(
+  mesh: THREE.InstancedMesh,
+  index: number,
+  x: number,
+  s: number,
+  width: number,
+  top: number,
+): Soft {
   return {
     kind: 'bush',
     x,
     s,
+    top,
     radius: Math.max(0.35, width * 0.32),
     down: false,
     flatten: () => {
@@ -419,6 +435,7 @@ export class Terrain {
     for (let id = tile - 1; id <= tile + 1; id++)
       for (const soft of this.softs.get(id) ?? []) {
         if (soft.down || Math.abs(soft.s - car.s) > 8) continue
+        if (car.y + clearance.underbody > soft.top) continue
         const { ahead, aside } = carFrame(car, soft.x, soft.s)
         if (
           ahead > car.front + soft.radius ||
@@ -514,6 +531,7 @@ export class Terrain {
           kind: 'post',
           x: spot.x,
           s: spot.s,
+          top: spot.y + roadsideLayout.postHeight,
           radius: 0.08,
           down: false,
           flatten: (dirX, dirS) => {
@@ -571,12 +589,19 @@ export class Terrain {
           !waterfallClearing(falls, boulder.x, boulder.s) &&
           !garageClearing(this.world, boulder.x, boulder.s),
       )
+      const solidTop = (solid: Boulder) =>
+        solid.rise === undefined ? undefined : groundSurface.sample(solid.x, solid.s) + solid.rise
       group.userData.stones = {
         list: [...scattered],
         ground: (x: number, s: number) => groundSurface.sample(x, s),
       }
       for (const boulder of scattered)
-        trunks.push({ x: boulder.x, s: boulder.s, radius: boulder.radius })
+        trunks.push({
+          x: boulder.x,
+          s: boulder.s,
+          radius: boulder.radius,
+          top: solidTop(boulder),
+        })
       const planted = planFlora(this.world, start, groundLayout.tileLength, id).filter(
         (plant) =>
           !waterfallClearing(falls, plant.x, plant.s) &&
@@ -587,7 +612,8 @@ export class Terrain {
       )
       group.userData.stones.list.push(...planted)
       for (const plant of planted)
-        if (plant.radius > 0) trunks.push({ x: plant.x, s: plant.s, radius: plant.radius })
+        if (plant.radius > 0)
+          trunks.push({ x: plant.x, s: plant.s, radius: plant.radius, top: solidTop(plant) })
     }
     yield
     const beside = this.world.road(start + groundLayout.tileLength / 2).x
@@ -696,7 +722,7 @@ export class Terrain {
                 : 0.9 + rng() * 0.2)
         matrix.scale.set(width, h, width)
         if (!shrub) trunks.push({ x, s, radius: trunkRadius(width) })
-        else softs.push(bush(trees, placed, x, s, width))
+        else softs.push(bush(trees, placed, x, s, width, matrix.position.y + h * bushBody))
         shades.push(x, s, width)
         matrix.updateMatrix()
         trees.setMatrixAt(placed, matrix.matrix)
