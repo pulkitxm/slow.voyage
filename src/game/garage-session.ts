@@ -2429,7 +2429,7 @@ export class GarageSession {
         },
       },
       {
-        time: 0.5,
+        time: 0.75,
         begin: () => {
           this.wheelCarrier[wheel] = index
           this.obstacles.delete(`fresh${wheel}`)
@@ -2438,16 +2438,16 @@ export class GarageSession {
           this.arc(
             freshAt,
             this.carryPoint(member, to),
-            ease(span(t, 0.4, 1)),
-            ease(span(t, 0, 0.55)),
+            ease(span(t, 0.55, 1)),
+            ease(span(t, 0.3, 0.75)),
             place.position,
           )
           place.yaw = turnToward(
             freshYaw,
             carryYaw(member.facing, axleOut),
-            ease(span(t, 0.15, 0.8)),
+            ease(span(t, 0.4, 0.9)),
           )
-          place.tilt = this.flat(index) * (1 - ease(span(t, 0.15, 0.7)))
+          place.tilt = this.flat(index) * (1 - ease(span(t, 0.35, 0.8)))
           member.lean = 0.1 + 0.3 * Math.sin(t * Math.PI) - 0.02 * t
           this.hands(member, place.position, size.radius)
         },

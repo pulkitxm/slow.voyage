@@ -240,7 +240,7 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
     garagePalette.shutter,
     (door.from + door.to) / 2,
     door.height + 0.22,
-    front - 0.32,
+    front + 0.42,
     door.to - door.from + 0.2,
     0.5,
     0.5,
@@ -302,9 +302,9 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
     garageLayout.apron.u - 2.2,
     4.3,
     garageLayout.apron.v + 0.6,
-    2.2,
-    1.0,
     0.16,
+    1.0,
+    2.2,
   )
   for (const [u, v] of [
     [-6, bay.v - 1.8],
@@ -327,7 +327,13 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   sign.position.set(side * (front - 0.24), wallHeight - 0.62, 0)
   sign.rotation.y = -Math.PI / 2
   const pole = new THREE.PlaneGeometry(2.0, 0.82)
-  const roadSign = new THREE.Mesh(pole, materials.sign)
+  const roadSign = new THREE.Group()
+  for (const face of [1, -1]) {
+    const panel = new THREE.Mesh(pole, materials.sign)
+    panel.position.set(0, 0, face * 0.09)
+    panel.rotation.y = face > 0 ? 0 : Math.PI
+    roadSign.add(panel)
+  }
   roadSign.position.set(side * (garageLayout.apron.v + 0.6), 4.8, -(garageLayout.apron.u - 2.2))
   const pool = new THREE.Mesh(new THREE.CircleGeometry(4.2, 24), materials.pool)
   pool.rotation.x = -Math.PI / 2

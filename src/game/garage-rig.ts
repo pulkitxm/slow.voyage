@@ -59,7 +59,7 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   const slat = merged([face, tinted(groove, rigPalette.groove)])
   const foot = tinted(new THREE.BoxGeometry(0.07, each * 0.9, width), rigPalette.bar)
   const shutter = new THREE.Group()
-  shutter.position.set(side * (front - 0.04), 0, -(door.from + door.to) / 2)
+  shutter.position.set(side * (front + 0.2), 0, -(door.from + door.to) / 2)
   const slats: THREE.Mesh[] = []
   for (let index = 0; index < doorLayout.slats; index++) {
     const mesh = new THREE.Mesh(index === doorLayout.slats - 1 ? foot : slat, material)
