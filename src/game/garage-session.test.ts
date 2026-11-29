@@ -73,6 +73,7 @@ function bench(side: 1 | -1, car: TestCar) {
   const state = {
     fills: { paint: 0, foam: 0, rinse: 0, dry: 0 } as Record<CoverKind, number>,
     stamps: { paint: 0, foam: 0, rinse: 0, dry: 0 } as Record<CoverKind, number>,
+    washes: { paint: 0, foam: 0, rinse: 0, dry: 0 } as Record<CoverKind, number>,
     tops: 0,
     tint: '',
     sheen: 0,
@@ -107,6 +108,7 @@ function bench(side: 1 | -1, car: TestCar) {
     cover: (kind, point, _radius, top) => {
       if (kind === 'paint' && state.washing) state.scrubs++
       else state.stamps[kind]++
+      if (state.washing) state.washes[kind]++
       if (top) state.tops++
       const at = mark(point)
       let nearest = 9
@@ -372,10 +374,10 @@ describe('garage session', () => {
           }
           if (job.kind === 'wash') {
             expect(state.grime).toBe(0)
-            const rinsed = log.find((entry) => entry.startsWith('raised rinse'))
-            expect(Number(rinsed?.split(' ').pop())).toBeGreaterThan(110)
+            expect(log.some((entry) => entry.startsWith('raised'))).toBe(false)
+            expect(state.washes.rinse).toBeGreaterThan(110)
+            expect(state.washes.dry).toBeGreaterThan(60)
             expect(state.scrubs).toBeGreaterThan(90)
-            expect(log.find((entry) => entry.startsWith('raised dry'))).toBeDefined()
           }
           if (job.kind === 'paint') {
             expect(state.tint).toBe('#1f6fd0')

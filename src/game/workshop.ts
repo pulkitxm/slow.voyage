@@ -301,7 +301,6 @@ export class Workshop {
       if (!seen || !found.face) continue
       const look = mesh.material
       const solid = Array.isArray(look) ? look[found.face.materialIndex] : look
-      if (solid?.transparent && solid.opacity < 0.2) continue
       hit.point.copy(found.point)
       hit.normal.copy(found.face.normal).transformDirection(mesh.matrixWorld)
       if (hit.normal.dot(this.aimed) > 0) hit.normal.negate()

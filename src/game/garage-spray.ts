@@ -37,6 +37,7 @@ export class GarageSpray {
   private velocities: Float32Array
   private ages: Float32Array
   private lives: Float32Array
+  private shades: Float32Array
   private next = 0
   private owed = 0
   private rng: () => number
@@ -52,15 +53,21 @@ export class GarageSpray {
     this.velocities = new Float32Array(count * 3)
     this.ages = new Float32Array(count).fill(1)
     this.lives = new Float32Array(count).fill(1)
-    for (let index = 0; index < count; index++) this.positions[index * 3 + 1] = hiddenHeight
+    this.shades = new Float32Array(count * 4).fill(1)
+    for (let index = 0; index < count; index++) {
+      this.positions[index * 3 + 1] = hiddenHeight
+      this.shades[index * 4 + 3] = 0
+    }
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3))
+    geometry.setAttribute('color', new THREE.BufferAttribute(this.shades, 4))
     this.material = new THREE.PointsMaterial({
       size: 0.09,
       map,
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
+      vertexColors: true,
       color: '#e8f2f8',
     })
     this.points = new THREE.Points(geometry, this.material)
@@ -139,16 +146,20 @@ export class GarageSpray {
     this.live -= dt
     const { drag, gravity } = this
     const slow = Math.exp(-drag * dt)
-    const { positions, velocities, ages, lives } = this
+    const { positions, velocities, ages, lives, shades } = this
     for (let index = 0; index < this.count; index++) {
       const at = index * 3
       if ((positions[at + 1] as number) === hiddenHeight) continue
       const age = (ages[index] as number) + dt
       ages[index] = age
-      if (age >= (lives[index] as number)) {
+      const life = lives[index] as number
+      if (age >= life) {
         positions[at + 1] = hiddenHeight
+        shades[index * 4 + 3] = 0
         continue
       }
+      const share = age / life
+      shades[index * 4 + 3] = Math.min(1, share * 8) * (1 - share) ** 1.4
       velocities[at] = (velocities[at] as number) * slow
       velocities[at + 1] = (velocities[at + 1] as number) * slow - gravity * dt
       velocities[at + 2] = (velocities[at + 2] as number) * slow
@@ -160,6 +171,7 @@ export class GarageSpray {
       positions[at + 2] = (positions[at + 2] as number) + (velocities[at + 2] as number) * dt
     }
     this.points.geometry.getAttribute('position').needsUpdate = true
+    this.points.geometry.getAttribute('color').needsUpdate = true
     if (this.live <= 0) this.points.visible = false
   }
   get active() {

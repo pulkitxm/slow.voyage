@@ -201,9 +201,11 @@ export const workLayout = {
   strokes: 1.1,
   stations: 3,
   side: 0.62,
-  stamp: { paint: 0.24, foam: 0.42, rinse: 0.4, dry: 0.36 },
-  gain: { paint: 0.2, foam: 1, rinse: 1, dry: 1 },
+  stamp: { paint: 0.34, foam: 0.46, rinse: 0.44, dry: 0.4 },
+  gain: { paint: 0.6, foam: 1, rinse: 1, dry: 1 },
   wipe: 0.26,
+  contact: 0.1,
+  flank: 0.6,
   aim: { car: 0.08, post: 0.12 },
 } as const
 
@@ -1572,8 +1574,7 @@ export class GarageSession {
         return false
       const struck = this.spotOf(hit.point, this.spot)
       return (
-        struck.u < rect.u0 + 0.1 ||
-        struck.u > rect.u1 - 0.1 ||
+        Math.abs(struck.u - bay.u) > car.halfWidth * workLayout.flank ||
         struck.v < rect.v0 + 0.1 ||
         struck.v > rect.v1 - 0.1
       )
@@ -1832,7 +1833,7 @@ export class GarageSession {
               break
             }
             if (!found) return
-            if (member.reached) {
+            if (member.reached || member.tip.distanceTo(goal) < workLayout.contact) {
               this.site?.localToWorld(this.fourth.copy(member.tip))
               const { normal } = this.hit
               const top = Math.max(normal.y, Math.abs(normal.x) * 0.9) > Math.abs(normal.z)
@@ -1919,7 +1920,7 @@ export class GarageSession {
           this.hooks.washing(false)
           this.hooks.paintTint(color)
           this.hooks.coverFill('paint', 0)
-          this.mist.style(this.tint.set(color).lerp(this.white, 0.45), 0.05, 0.3, 0.5, 2.4)
+          this.mist.style(this.tint.set(color).lerp(this.white, 0.12), 0.08, 0.5, 0.5, 2.4)
         },
       },
     ])
@@ -2013,7 +2014,6 @@ export class GarageSession {
                 this.drying = true
               },
             },
-            this.raising('rinse', garageTiming.sheet),
           ]),
           ...pass((index) =>
             this.contactPass(index, 'cloth', 'dry', workLayout.stamp.dry, rect.v1, rect.v0),
@@ -2032,7 +2032,7 @@ export class GarageSession {
                 this.homeCrew(false)
               },
             },
-            this.raising('dry', garageTiming.sheet),
+            { time: garageTiming.sheet },
           ]),
         ],
       },
@@ -3044,7 +3044,7 @@ export class GarageSession {
         this.aim.set(this.side * -1, 0.14, 0)
         if (site) this.aim.transformDirection(site.matrixWorld)
         this.aim.multiplyScalar(0.9).add(pipe)
-        this.mist.emit(pipe, this.aim, 170 * strength, dt, 0.42, 0.9, 2.2 * strength)
+        this.mist.emit(pipe, this.aim, 70 * strength, dt, 0.5, 1.5, 1.5 * strength)
       }
     }
     const blips: Step[] = [
@@ -3052,7 +3052,7 @@ export class GarageSession {
         time: 0.8,
         begin: () => {
           this.frame('tips')
-          this.mist.style('#b9bcc0', 0.15, 0.22, -0.5, 1.6)
+          this.mist.style('#7f8387', 0.46, 0.38, -0.7, 2.2)
         },
       },
     ]
