@@ -406,7 +406,7 @@ export interface Framing {
 export type Shot = 'arrive' | 'ready' | 'leave' | 'high' | 'tips' | 'quarter' | 'bow' | 'hub'
 
 export const shotFov: Record<Shot, number> = {
-  arrive: 50,
+  arrive: 38,
   ready: 44,
   leave: 36,
   high: 42,
@@ -416,7 +416,14 @@ export const shotFov: Record<Shot, number> = {
   hub: 20,
 }
 
-export const shotLayout = { flank: 6.5, rise: 3.4, back: 7.4, leave: 1.5, across: -5.2 } as const
+export const shotLayout = {
+  flank: 6.5,
+  rise: 3.4,
+  back: 7.4,
+  leave: 1.5,
+  arrive: 2.5,
+  across: -5.2,
+} as const
 
 export const shotIndoors: Record<Shot, boolean> = {
   arrive: false,
@@ -457,10 +464,8 @@ export function shotFrame(
   const apart = car.halfWidth + cameraRoom.car + 0.45
   const { eye, look } = target
   if (shot === 'arrive') {
-    const cos = Math.cos(pose.heading)
-    const sin = Math.sin(pose.heading)
-    aim(eye, pose.u - cos * 6.6 + sin * 1.6, pose.v - sin * 6.6 - cos * 1.6, 1.9)
-    aim(look, pose.u + cos * 0.8, pose.v + sin * 0.8, 0.75)
+    aim(eye, bay.u - scene.direction * shotLayout.arrive, shotLayout.across, 3)
+    aim(look, pose.u, pose.v, 0.75)
   } else if (shot === 'ready') {
     aim(
       eye,
@@ -635,7 +640,7 @@ export const exitLayout = {
   step: 0.25,
 } as const
 
-function traced(points: Spot[], reverse: boolean, rolling = false): DriveLeg {
+export function traced(points: Spot[], reverse: boolean, rolling = false): DriveLeg {
   const leg: DriveLeg = { reverse, rolling, length: 0, u: [], v: [], along: [], bend: [] }
   for (const [index, point] of points.entries()) {
     const before = points[index - 1]
@@ -753,4 +758,261 @@ export function driveSpeed(
   limit = Math.max(limit, Math.min(drivePace.creep, left * 4 + 0.02))
   if (speed > limit) return Math.max(limit, speed - drivePace.brake * 1.6 * dt)
   return Math.min(limit, speed + drivePace.gain * dt)
+}
+
+export const entryLayout = {
+  bend: 0.3,
+  lock: 0.36,
+  step: 0.25,
+  run: 2.6,
+  pause: 0.3,
+  change: 5,
+  jamb: 0.12,
+  field: 4,
+  facade: 0.25,
+  wall: { face: 0.23, side: 0.6 },
+  reaches: [0.3, 0.45, 0.62, 0.8],
+  waypoints: { u: [-10, -6.5, -3.5, 3.5, 6.5, 10], v: [-1.5, 1.5, 3, 4.5, 6] },
+  staging: [99, 4.5, 2, 0],
+} as const
+
+interface Heading {
+  u: number
+  v: number
+}
+
+export function towards(angle: number): Heading {
+  return { u: Math.cos(angle), v: Math.sin(angle) }
+}
+
+export function curve(from: Spot, out: Heading, to: Spot, into: Heading, share: number): Spot[] {
+  const span = Math.hypot(to.u - from.u, to.v - from.v)
+  const reach = Math.min(9, Math.max(1.2, span * share))
+  const b = { u: from.u + out.u * reach, v: from.v + out.v * reach }
+  const c = { u: to.u - into.u * reach, v: to.v - into.v * reach }
+  const length = span + reach
+  const count = Math.max(8, Math.ceil(length / entryLayout.step))
+  const points: Spot[] = []
+  for (let index = 0; index <= count; index++) {
+    const t = index / count
+    const r = 1 - t
+    points.push({
+      u: r * r * r * from.u + 3 * r * r * t * b.u + 3 * r * t * t * c.u + t * t * t * to.u,
+      v: r * r * r * from.v + 3 * r * r * t * b.v + 3 * r * t * t * c.v + t * t * t * to.v,
+    })
+  }
+  return points
+}
+
+export function line(from: Spot, to: Spot): Spot[] {
+  const span = Math.hypot(to.u - from.u, to.v - from.v)
+  const count = Math.max(1, Math.ceil(span / entryLayout.step))
+  const points: Spot[] = []
+  for (let index = 0; index <= count; index++)
+    points.push({
+      u: from.u + ((to.u - from.u) * index) / count,
+      v: from.v + ((to.v - from.v) * index) / count,
+    })
+  return points
+}
+
+function facadeAt(u: number) {
+  return Math.abs(u) <= half ? front - entryLayout.wall.face : front - entryLayout.wall.side
+}
+
+function cornerClear(spot: Spot, facade: number) {
+  const { door } = garageLayout
+  if (spot.v < -garageLayout.roadEdge - entryLayout.field) return false
+  if (Math.abs(spot.u) > half + entryLayout.wall.side + 0.15) return true
+  if (spot.v < facadeAt(spot.u) - facade) return true
+  if (spot.u < door.from + entryLayout.jamb || spot.u > door.to - entryLayout.jamb) return false
+  return spot.v < bayInterior.v1
+}
+
+function carCorners(car: BayCar, u: number, v: number, heading: number) {
+  const cos = Math.cos(heading)
+  const sin = Math.sin(heading)
+  return (
+    [
+      [car.front, car.halfWidth],
+      [car.front, -car.halfWidth],
+      [-car.rear, car.halfWidth],
+      [-car.rear, -car.halfWidth],
+      [car.front, 0],
+      [-car.rear, 0],
+      [0, car.halfWidth],
+      [0, -car.halfWidth],
+    ] as const
+  ).map(([ahead, aside]) => ({
+    u: u + cos * ahead - sin * aside,
+    v: v + sin * ahead + cos * aside,
+  }))
+}
+
+export function legClearOfBuilding(
+  car: BayCar,
+  leg: DriveLeg,
+  facade: number = entryLayout.facade,
+  most: number = entryLayout.bend,
+) {
+  const sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
+  let last: number | null = null
+  for (let along = 0; along <= leg.length + 1e-6; along += entryLayout.step) {
+    sampleLeg(leg, along, sample)
+    if (Math.abs(sample.bend) > most) return false
+    if (last !== null) {
+      const turn = Math.abs(
+        Math.atan2(Math.sin(sample.heading - last), Math.cos(sample.heading - last)),
+      )
+      if (turn > most * entryLayout.step * 1.6) return false
+    }
+    last = sample.heading
+    for (const corner of carCorners(car, sample.u, sample.v, sample.heading))
+      if (!cornerClear(corner, facade)) return false
+  }
+  return true
+}
+
+function joined(...parts: Spot[][]) {
+  const points: Spot[] = []
+  for (const part of parts)
+    for (const point of part) {
+      const last = points[points.length - 1]
+      if (!last || Math.hypot(point.u - last.u, point.v - last.v) > 1e-6) points.push(point)
+    }
+  return points
+}
+
+export function entryPath(
+  start: DrivePose,
+  speed: number,
+  car: BayCar,
+  stop: number = bay.v,
+): DriveLeg[] {
+  const into = towards(Math.PI / 2)
+  const back = towards(-Math.PI / 2)
+  const facing = towards(start.heading)
+  const reversed = { u: -facing.u, v: -facing.v }
+  const plans: DriveLeg[][] = [drivePath(start, speed, stop)]
+  const moving = speed > 0.5
+  const turns = Array.from({ length: 8 }, (_, index) => towards((index * Math.PI) / 4))
+  for (const depth of entryLayout.staging) {
+    const staged: Spot = { u: bay.u, v: Math.min(front - car.front - entryLayout.run, depth) }
+    const finish = line(staged, { u: bay.u, v: stop })
+    for (const share of entryLayout.reaches) {
+      plans.push([traced(joined(curve(start, facing, staged, into, share), finish), false)])
+      if (!moving)
+        plans.push([
+          traced(curve(start, reversed, staged, back, share), true),
+          traced(finish, false),
+        ])
+      for (const u of entryLayout.waypoints.u)
+        for (const v of entryLayout.waypoints.v)
+          for (const turn of turns) {
+            const way = { u: bay.u + u, v }
+            plans.push([
+              traced(
+                joined(
+                  curve(start, facing, way, turn, share),
+                  curve(way, turn, staged, into, share),
+                  finish,
+                ),
+                false,
+              ),
+            ])
+            plans.push([
+              traced(curve(start, facing, way, turn, share), false),
+              traced(curve(way, { u: -turn.u, v: -turn.v }, staged, back, share), true),
+              traced(finish, false),
+            ])
+          }
+    }
+  }
+  let room: number = entryLayout.facade
+  for (const corner of carCorners(car, start.u, start.v, start.heading))
+    if (Math.abs(corner.u) <= half + entryLayout.wall.side + 0.15)
+      room = Math.min(room, facadeAt(corner.u) - corner.v - 0.03)
+  for (const [facade, most] of [
+    [Math.max(0, room), entryLayout.bend],
+    [Math.max(0, Math.min(room, 0.1)), entryLayout.bend],
+    [Math.max(0, Math.min(room, 0.1)), entryLayout.lock],
+  ] as const) {
+    let best: DriveLeg[] | null = null
+    let cheapest = Number.POSITIVE_INFINITY
+    for (const plan of plans) {
+      let cost = (plan.length - 1) * entryLayout.change
+      for (const leg of plan) cost += leg.length
+      if (cost >= cheapest) continue
+      if (!plan.every((leg) => legClearOfBuilding(car, leg, facade, most))) continue
+      cheapest = cost
+      best = plan
+    }
+    if (best) return best
+  }
+  return plans[0] as DriveLeg[]
+}
+
+export const entryDrive = {
+  step: 0.1,
+  gain: 1.5,
+  brake: 1.2,
+  window: 1,
+  follow: 4,
+  jerk: 10,
+  ease: 3,
+  hardest: 3,
+  arrive: 0.1,
+} as const
+
+export function speedProfile(leg: DriveLeg, start: number): number[] {
+  const count = Math.max(2, Math.ceil(leg.length / entryDrive.step))
+  const step = leg.length / count
+  const sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
+  const bends: number[] = []
+  const caps: number[] = []
+  for (let index = 0; index <= count; index++) {
+    sampleLeg(leg, index * step, sample)
+    bends.push(Math.abs(sample.bend))
+    caps.push(
+      leg.reverse ? drivePace.reverse : sample.v > front - 3.5 ? drivePace.door : drivePace.cruise,
+    )
+  }
+  const reach = Math.ceil(entryDrive.window / step)
+  const speeds: number[] = []
+  for (let index = 0; index <= count; index++) {
+    let bend = 0
+    for (let near = Math.max(0, index - reach); near <= Math.min(count, index + reach); near++)
+      bend = Math.max(bend, bends[near] as number)
+    let cap = caps[index] as number
+    if (bend > 1e-3) cap = Math.min(cap, Math.sqrt(drivePace.grip / bend))
+    speeds.push(cap)
+  }
+  speeds[0] = Math.max(start, 0)
+  for (let index = 1; index <= count; index++)
+    speeds[index] = Math.min(
+      speeds[index] as number,
+      Math.sqrt((speeds[index - 1] as number) ** 2 + 2 * entryDrive.gain * step),
+    )
+  speeds[count] = 0
+  for (let index = count - 1; index >= 0; index--)
+    speeds[index] = Math.min(
+      speeds[index] as number,
+      Math.sqrt((speeds[index + 1] as number) ** 2 + 2 * entryDrive.brake * step),
+    )
+  for (let pass = 0; pass < 6; pass++)
+    for (let index = 1; index < count; index++)
+      speeds[index] =
+        ((speeds[index - 1] as number) +
+          2 * (speeds[index] as number) +
+          (speeds[index + 1] as number)) /
+        4
+  return speeds
+}
+
+export function profileAt(speeds: readonly number[], length: number, distance: number) {
+  const count = speeds.length - 1
+  const at = Math.min(count, Math.max(0, (distance / Math.max(1e-6, length)) * count))
+  const index = Math.min(count - 1, Math.floor(at))
+  const t = at - index
+  return (speeds[index] as number) * (1 - t) + (speeds[index + 1] as number) * t
 }

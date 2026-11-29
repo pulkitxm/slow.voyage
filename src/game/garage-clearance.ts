@@ -68,6 +68,7 @@ export const clearance = {
   dish: 0.08,
   slack: 0.006,
   step: 0.05,
+  band: 0.3,
 } as const
 
 const { bay, front, back, half, slab } = garageLayout

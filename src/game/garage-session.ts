@@ -32,8 +32,10 @@ import {
   type DriveSample,
   distanceToRect,
   drivePace,
-  drivePath,
   driveSpeed,
+  entryDrive,
+  entryLayout,
+  entryPath,
   exitLane,
   exitLayout,
   type Framing,
@@ -47,6 +49,7 @@ import {
   liftReach,
   liftRects,
   liftRise,
+  profileAt,
   type Rect,
   routeLength,
   type Shot,
@@ -55,8 +58,9 @@ import {
   sampleLeg,
   shotFrame,
   shotIndoors,
+  speedProfile,
 } from './garage-plan'
-import { type BayRig, GarageProps, nutLayout, setDoor, setLift } from './garage-rig'
+import { type BayRig, doorLayout, GarageProps, nutLayout, setDoor, setLift } from './garage-rig'
 import {
   ease,
   easeBack,
@@ -147,7 +151,7 @@ export const garageTiming = {
   bolt: 0.7,
   blip: 1.25,
   done: 3.2,
-  door: 18,
+  passable: 0.86,
 } as const
 
 export const jobSteps: Record<GarageJob['kind'], string> = {
@@ -402,6 +406,8 @@ export class GarageSession {
   private total = 1
   private covered = 0
   private pause = 0
+  private push = 0
+  private profiles: number[][] = []
   private sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
   private spot: Spot = { u: 0, v: 0 }
   private rise = 0
@@ -484,6 +490,12 @@ export class GarageSession {
     scene.add(this.mist.points, this.water.points, this.splash.points)
     for (const gun of this.guns) gun.rotation.set(0, 0.5, Math.PI / 2)
   }
+  get legDirection() {
+    return this.legs[this.leg]?.reverse ? -1 : 1
+  }
+  get turns() {
+    return Math.max(0, this.legs.length - 1)
+  }
   get active() {
     return this.phase !== 'idle'
   }
@@ -552,7 +564,7 @@ export class GarageSession {
     const heading = Math.atan2(this.side * turned.x, -turned.z)
     this.direction = Math.cos(heading) >= 0 ? 1 : -1
     const begin = { u: this.startSpot.u, v: this.startSpot.v, heading }
-    this.legs = drivePath(begin, Math.abs(speed), this.centre)
+    this.legs = entryPath(begin, Math.abs(speed), this.car, this.centre)
     this.exit = leavePath(this.car, this.direction, exitLane(this.side, this.direction))
     this.beginDrive(this.legs, Math.abs(speed))
     this.bayYaw = this.yawOf(Math.PI / 2)
@@ -621,6 +633,8 @@ export class GarageSession {
     for (const leg of legs) this.total += leg.length
     this.total = Math.max(0.01, this.total)
     this.speed = legs[0]?.reverse ? 0 : speed
+    this.push = 0
+    this.profiles = legs.map((leg, index) => speedProfile(leg, index === 0 ? this.speed : 0))
   }
   private memberSide(index: number): CrewSide {
     return index === 0 ? 1 : -1
@@ -763,8 +777,30 @@ export class GarageSession {
     const before = this.speed
     let speed = driveSpeed(leg, this.travelled, this.speed, sample, dt)
     const door = this.rig?.open ?? 1
-    if (!leg.reverse && !leg.rolling && door < 0.86 && sample.v > front - 7.5)
-      speed = Math.min(speed, Math.max(0, (front - 4.4 - sample.v) * 1.4))
+    let opening = Number.POSITIVE_INFINITY
+    if (!leg.reverse && !leg.rolling && door < garageTiming.passable) {
+      const nose = sample.v + Math.sin(sample.heading) * this.car.front
+      const wait = (garageTiming.passable - door) / doorLayout.pace
+      opening = Math.max(0, front - 0.3 - nose) / Math.max(0.3, wait)
+    }
+    const profile = this.phase === 'entering' ? this.profiles[this.leg] : undefined
+    if (profile) {
+      const left = leg.length - this.travelled
+      const planned = profileAt(profile, leg.length, this.travelled)
+      let target = Math.min(opening, planned)
+      const ahead = profileAt(profile, leg.length, this.travelled + entryDrive.step)
+      const lead = opening < planned ? 0 : (target * (ahead - target)) / entryDrive.step
+      if (left > 0.02 && opening > entryDrive.arrive)
+        target = Math.max(target, Math.min(entryDrive.arrive, left * 4))
+      const wanted = clamp(
+        lead + (target - this.speed) * entryDrive.follow,
+        -entryDrive.hardest,
+        entryDrive.hardest,
+      )
+      const most = entryDrive.jerk * dt
+      this.push += clamp(wanted - this.push, -most * entryDrive.ease, most)
+      speed = Math.max(0, this.speed + this.push * dt)
+    } else speed = Math.min(speed, opening)
     this.speed = speed
     const step = speed * dt
     this.travelled += step
@@ -785,7 +821,9 @@ export class GarageSession {
     this.travelled = 0
     if (leg.rolling) return this.leg >= legs.length
     this.speed = 0
-    if (this.leg < legs.length) this.pause = exitLayout.pause
+    this.push = 0
+    if (this.leg < legs.length)
+      this.pause = this.phase === 'entering' ? entryLayout.pause : exitLayout.pause
     return this.leg >= legs.length
   }
   private rock(target: number, dt: number) {
@@ -978,11 +1016,7 @@ export class GarageSession {
     this.props.jet(0, null)
     this.props.jet(1, null)
     if (this.phase === 'entering') {
-      const rig = this.rig
-      if (rig && rig.wanted < 1) {
-        const left = this.total - this.covered - (this.centre - front)
-        if (left < garageTiming.door) rig.wanted = 1
-      }
+      if (this.rig) this.rig.wanted = 1
       if (this.leg >= this.legs.length || this.drive(this.legs, dt)) this.arrive()
     } else if (this.phase === 'leaving') {
       if (this.leg >= this.exit.length || this.drive(this.exit, dt)) {
@@ -1199,12 +1233,22 @@ export class GarageSession {
       for (const wheel of wheels) solids.push(wheelSolid(wheel))
     } else {
       const { u, v, heading } = this.sample
-      const square = Math.abs(Math.sin(heading)) > 0.995
-      const reach = Math.hypot(this.car.halfWidth, Math.max(this.car.front, this.car.rear))
-      const wide = square ? this.car.halfWidth : reach
-      const nose = square ? (Math.sin(heading) > 0 ? this.car.front : this.car.rear) : reach
-      const tail = square ? (Math.sin(heading) > 0 ? this.car.rear : this.car.front) : reach
-      solids.push(block('car', u - wide, u + wide, v - tail, v + nose, 0, this.car.height + 0.2))
+      const { front: ahead, rear, halfWidth } = this.car
+      const cos = Math.cos(heading)
+      const sin = Math.sin(heading)
+      const span = Math.max(0, (ahead + rear) / 2 - halfWidth)
+      const middle = (ahead - rear) / 2
+      const at = (along: number, aside: number) => ({
+        u: u + cos * along - sin * aside,
+        v: v + sin * along + cos * aside,
+      })
+      const band = clearance.band
+      for (const [from, to, half] of [
+        [at(middle - span, 0), at(middle + span, 0), halfWidth],
+        [at(ahead - band, band - halfWidth), at(ahead - band, halfWidth - band), band],
+        [at(band - rear, band - halfWidth), at(band - rear, halfWidth - band), band],
+      ] as const)
+        solids.push({ kind: 'bar', name: 'car', from, to, half, y0: 0, y1: this.car.height + 0.2 })
     }
     for (const [wheel, props] of this.wheelProps.entries()) {
       if (props.fresh.visible && props.fresh.parent)

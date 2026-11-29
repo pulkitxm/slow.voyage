@@ -9,6 +9,7 @@ import {
   lineMarks,
   type Mark,
   markGap,
+  roomSolids,
   type Solid,
 } from './garage-clearance'
 import {
@@ -666,6 +667,168 @@ describe('garage session', () => {
     expect((under.material as THREE.MeshBasicMaterial).opacity).toBeLessThan(grounded * 0.5)
     session.dispose()
   })
+  for (const side of [1, -1] as const)
+    it(`drives in from any stop around the forecourt in one smooth go on side ${side}`, () => {
+      const car = cars.coupe as TestCar
+      const walls = roomSolids().filter((solid) => solid.name === 'wall' || solid.name === 'roof')
+      const starts: [number, number, number][] = []
+      for (const [u, v] of [
+        [bay.u, front - 3],
+        [bay.u + 2.2, front - 3.6],
+        [bay.u - 2.6, front - 2.8],
+        [garageLayout.door.to + 2.2, front - 2],
+        [garageLayout.door.from - 2.4, front - 2],
+        [8, front - 2.5],
+        [14, 5],
+        [-16, 5],
+        [12, -1.5],
+        [-22, 1.5],
+        [-30, -1.5],
+        [20, 1.5],
+        [20, 6],
+        [-12, -3.5],
+        [bay.u, front + 0.5],
+        [bay.u + 1.5, front - 0.8],
+      ] as [number, number][])
+        for (const heading of [
+          0,
+          Math.PI / 2,
+          Math.PI,
+          -Math.PI / 2,
+          Math.PI / 4,
+          (-3 * Math.PI) / 4,
+        ])
+          starts.push([u, v, heading])
+      const cornersAt = (u: number, v: number, heading: number): Mark[] =>
+        (
+          [
+            [car.front, car.halfWidth],
+            [car.front, -car.halfWidth],
+            [-car.rear, car.halfWidth],
+            [-car.rear, -car.halfWidth],
+            [car.front, 0],
+            [-car.rear, 0],
+          ] as const
+        ).map(([du, dv]) => ({
+          u: u + Math.cos(heading) * du - Math.sin(heading) * dv,
+          v: v + Math.sin(heading) * du + Math.cos(heading) * dv,
+          y: 0.6,
+        }))
+      let tried = 0
+      for (const [u, v, heading] of starts) {
+        const { door, half } = garageLayout
+        const blocked = (corner: Mark) =>
+          corner.v > front - 0.3 &&
+          Math.abs(corner.u) < half + 0.2 &&
+          (corner.u < door.from + 0.1 || corner.u > door.to - 0.1)
+        if (cornersAt(u, v, heading).some(blocked)) continue
+        tried++
+        const rigged = bench(side, car)
+        const { session, group, garage } = rigged
+        const local = new THREE.Vector3(side * v, -0.4, -u)
+        const world = group.localToWorld(local.clone())
+        const ahead = new THREE.Vector3(
+          side * Math.sin(heading),
+          0,
+          -Math.cos(heading),
+        ).transformDirection(group.matrixWorld)
+        const label = `${u.toFixed(1)}, ${v.toFixed(1)} facing ${heading.toFixed(2)}`
+        expect(
+          session.enter(
+            garage,
+            { x: world.x, y: world.y, z: world.z, yaw: Math.atan2(-ahead.x, -ahead.z) },
+            0,
+          ),
+        ).toBe(true)
+        let last: THREE.Vector3 | null = null
+        let sign = 0
+        let flips = 0
+        let stalled = 0
+        let moved = false
+        let time = 0
+        let previous: number | null = null
+        let lastAccel: number | null = null
+        let pushing = 0
+        let surges = 0
+        let surged = Number.NEGATIVE_INFINITY
+        let jerk = 0
+        while (session.phase === 'entering') {
+          stepDoor(rigged.rig, 1 / 30)
+          session.update(1 / 30, () => {})
+          time += 1 / 30
+          if (time > 40) throw new Error(`Still entering from ${label}`)
+          if (session.phase !== 'entering') break
+          judge(session)
+          const here = group.worldToLocal(new THREE.Vector3(session.pose.x, 0, session.pose.z))
+          const spot = { u: -here.z, v: side * here.x }
+          const facing = group
+            .worldToLocal(
+              new THREE.Vector3(-Math.sin(session.pose.yaw), 0, -Math.cos(session.pose.yaw)).add(
+                new THREE.Vector3(session.pose.x, 0, session.pose.z),
+              ),
+            )
+            .sub(here)
+          const along = { u: -facing.z, v: side * facing.x }
+          for (const [du, dv] of [
+            [car.front, car.halfWidth],
+            [car.front, -car.halfWidth],
+            [-car.rear, car.halfWidth],
+            [-car.rear, -car.halfWidth],
+            [car.front, 0],
+            [-car.rear, 0],
+          ] as const) {
+            const corner: Mark = {
+              u: spot.u + along.u * du - along.v * dv,
+              v: spot.v + along.v * du + along.u * dv,
+              y: 0.6,
+            }
+            for (const wall of walls)
+              if (markGap(wall, corner) < 0)
+                throw new Error(`The car hits the ${wall.name} at ${at(corner)} from ${label}`)
+          }
+          const signed = session.speed * (session.legDirection ?? 1)
+          if (previous !== null) {
+            const accel = (signed - previous) * 30
+            if (Math.abs(accel) > 0.4) {
+              const now = Math.sign(accel)
+              if (pushing !== 0 && now !== pushing) {
+                if (time - surged < 0.4) surges++
+                surged = time
+              }
+              pushing = now
+            }
+            if (lastAccel !== null) jerk = Math.max(jerk, Math.abs(accel - lastAccel) * 30)
+            lastAccel = accel
+          }
+          previous = signed
+          if (last) {
+            const step = here.clone().sub(last)
+            const pace = step.length() * 30
+            const forward = step.x * facing.x + step.z * facing.z
+            if (pace > 0.05) {
+              moved = true
+              const now = Math.sign(forward)
+              if (now !== 0 && sign !== 0 && now !== sign) flips++
+              if (now !== 0) sign = now
+            } else if (moved) stalled += 1 / 30
+          }
+          last = here
+        }
+        expect(session.phase).toBe('ready')
+        if (jerk > 80) throw new Error(`The car jerked at ${jerk.toFixed(0)} m/s3 from ${label}`)
+        if (surges > 2)
+          throw new Error(`The car surged back and forth ${surges} times from ${label}`)
+        expect(session.turns).toBeLessThanOrEqual(2)
+        if (flips > session.turns)
+          throw new Error(
+            `The car changed direction ${flips} times for ${session.turns} planned from ${label}`,
+          )
+        if (stalled > 1)
+          throw new Error(`The car stood still for ${stalled.toFixed(1)} s from ${label}`)
+        session.dispose()
+      }
+      expect(tried).toBeGreaterThan(60)
+    })
   it('keeps the body level through slow and uneven frames', () => {
     const car = cars.coupe as TestCar
     const rigged = bench(1, car)
