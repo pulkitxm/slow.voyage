@@ -19,6 +19,8 @@ interface Reading {
   hits: number
   impact: number
   onRoad: boolean
+  tilt: number
+  fov: number
 }
 
 interface Drive {
@@ -129,6 +131,22 @@ const drives: Drive[] = [
     ],
   },
   {
+    name: 'wet-flat-out',
+    about:
+      'The fastest car flat out with boost held on the wet jungle straight, where standing water and hills keep changing its speed.',
+    hash: 'jungle-9-straight@3.0',
+    settings: {
+      vehicle: 'supercar',
+      engineCar: 'Bugatti Chiron Super Sport 300+',
+      engine: 'stock',
+      weather: 'rain',
+      season: 'summer',
+      daylight: 'day',
+    },
+    seconds: 34,
+    pilot: () => ['KeyW', 'ShiftLeft'],
+  },
+  {
     name: 'off-road',
     about:
       'A pickup leaves the road in the highlands, crosses rough open ground at speed, backs away from anything it runs into and comes back.',
@@ -217,6 +235,7 @@ function read(page: Page, lane: number) {
             routeSpeed(target: number): number
             suspension: { wheels: { contact: boolean }[] }
           }
+          camera: { fov: number; matrixWorld: { elements: number[] } }
           world: {
             road(s: number): Road
             surface(x: number, s: number): { height: number }
@@ -243,6 +262,8 @@ function read(page: Page, lane: number) {
       hits: car.hits,
       impact: car.impact,
       onRoad: !car.offroad,
+      tilt: Math.asin(-(voyage.camera.matrixWorld.elements[9] ?? 0)),
+      fov: voyage.camera.fov,
     }
   }, lane)
 }
@@ -276,7 +297,9 @@ async function play(drive: Drive) {
     { stdin: 'pipe', stderr: 'inherit' },
   )
   const { browser, page } = await openCapture(size.width, size.height, 1)
-  const rows = ['time,keys,kmh,offset,bearing,yawRate,grounded,clearance,hits,impact,onRoad']
+  const rows = [
+    'time,keys,kmh,offset,bearing,yawRate,grounded,clearance,hits,impact,onRoad,cameraTilt,fov',
+  ]
   const held = new Set<Key>()
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -350,6 +373,8 @@ async function play(drive: Drive) {
           reading.hits,
           reading.impact.toFixed(2),
           reading.onRoad ? 1 : 0,
+          reading.tilt.toFixed(5),
+          reading.fov.toFixed(2),
         ].join(','),
       )
       await advance(page, 1)
