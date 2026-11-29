@@ -65,7 +65,7 @@ export const liftGeometry = {
   beam: 3.66,
   inset: 0.2,
   rise: 0.35,
-  high: 1,
+  high: 1.85,
   droop: 0.07,
 } as const
 

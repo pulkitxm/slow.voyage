@@ -62,6 +62,8 @@ export interface Disc {
 export const clearance = {
   body: 0.23,
   hand: 0.04,
+  arm: 0.05,
+  head: 0.12,
   knee: 0.07,
   tool: 0.015,
   touch: 0.03,

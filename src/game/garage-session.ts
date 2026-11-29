@@ -8,6 +8,7 @@ import {
   discBlock,
   discMarks,
   liftSolids,
+  lineMarks,
   type Mark,
   roomSolids,
   type Solid,
@@ -148,8 +149,8 @@ export const garageTiming = {
   station: 1.1,
   cure: 2.4,
   sheet: 1.1,
-  bolt: 0.7,
-  blip: 1.25,
+  bolt: 0.55,
+  blip: 1.1,
   done: 3.2,
 } as const
 
@@ -206,6 +207,8 @@ export const workLayout = {
   aim: { car: 0.08, post: 0.12 },
 } as const
 
+export const exhaustLayout = { stand: 0.6, bolt: 0.24 } as const
+
 export const partLayout = {
   pieces: [
     [-0.25, 0.25, -0.105, 0.105, -0.105, 0.105],
@@ -249,6 +252,8 @@ export interface AuditPerson {
   body: Body
   knees: Mark[]
   hands: Mark[]
+  arms: Mark[][]
+  head: Mark
   tool: { from: Mark; to: Mark } | null
   touch: string[]
   carried: AuditItem[]
@@ -447,6 +452,7 @@ export class GarageSession {
   private heightWas = 0
   private slopeWas = 0
   private tip = new THREE.Vector3()
+  private joints = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const
   private aim = new THREE.Vector3()
   private point = new THREE.Vector3()
   private other = new THREE.Vector3()
@@ -715,7 +721,11 @@ export class GarageSession {
     }
   }
   private solids() {
-    return [...this.plan.solids, ...this.liftObstacles(), ...this.obstacles.values()]
+    const overhead = carryLayout.floor + this.lift + this.car.clearance > crewLayout.height + 0.08
+    const fixed = overhead
+      ? this.plan.solids.filter((rect) => rect !== this.plan.car)
+      : this.plan.solids
+    return [...fixed, ...this.liftObstacles(), ...this.obstacles.values()]
   }
   private liftObstacles(): Rect[] {
     if (this.swing <= 0.02) return liftRects(false)
@@ -1243,6 +1253,17 @@ export class GarageSession {
         },
         knees,
         hands: [hand, this.markOf(member.offHand)],
+        arms: ([-1, 1] as const).map((side) => {
+          member.limb(side, this.joints[0], this.joints[1], this.joints[2])
+          const shoulder = this.markOf(this.joints[0])
+          const elbow = this.markOf(this.joints[1])
+          const wrist = this.markOf(this.joints[2])
+          return [
+            ...lineMarks(shoulder, elbow, clearance.step).slice(1),
+            ...lineMarks(elbow, wrist, clearance.step).slice(1),
+          ]
+        }),
+        head: this.markOf(member.head(this.joints[0])),
         tool,
         touch: this.touches[index] ?? [],
         carried: [],
@@ -1441,7 +1462,7 @@ export class GarageSession {
       },
     }
     const move: Step = {
-      time: garageTiming.raise * (0.7 + 0.55 * rise),
+      time: garageTiming.raise * (0.7 + 0.25 * rise),
       begin: () => this.hooks.hiss(0.22, 420),
       run: (t) => {
         this.travel = up ? ease(t) : 1 - ease(t)
@@ -2744,7 +2765,10 @@ export class GarageSession {
     const rise = car.lifts ? liftRise(car, liftGeometry.high) : 0
     const tail = plan.car.v0
     const mount: Spot = { u: bay.u, v: tail + 0.2 }
-    const below: Spot = { u: bay.u + this.side * 0.2, v: tail - 0.62 }
+    const headroom = carryLayout.floor + car.clearance + rise > crewLayout.height + 0.1
+    const below: Spot = headroom
+      ? { u: bay.u, v: tail + 0.2 + exhaustLayout.stand }
+      : { u: bay.u + this.side * 0.2, v: tail - 0.62 }
     const out = this.memberSide(lead)
     const beside: Spot = { u: bay.u - out * 1.3, v: tail - 0.46 }
     const scrap: Spot = {
@@ -2755,12 +2779,21 @@ export class GarageSession {
     const reachShelf: Spot = { u: shelf.u - out * 0.66, v: shelf.v }
     const reachScrap: Spot = { u: scrap.u - out * 0.66, v: scrap.v }
     this.scrapAt = scrap
-    let under = carryLayout.floor + car.clearance
+    const under = carryLayout.floor + car.clearance
     const mountHeight = () => under + this.lift - 0.115
     const mountAt = (drop: number) => this.place(mount.u, mount.v, mountHeight() - drop, target)
     const faceMount = this.facingTo(mount.u - below.u, mount.v - below.v)
-    const partYaw = this.facingTo(0, 1)
-    const stoop = () => clamp((1.25 - (mountHeight() - carryLayout.floor)) * 0.9, 0, 1)
+    const partYaw = headroom ? this.facingTo(1, 0) : this.facingTo(0, 1)
+    const crouch = () => clamp((1.25 - (mountHeight() - carryLayout.floor)) * 0.9, 0, 1)
+    const stoop = () =>
+      Math.max(
+        crouch(),
+        clamp(
+          (crewLayout.height + 0.08 - (under + this.lift - carryLayout.floor)) / crewLayout.knelt,
+          0,
+          1,
+        ),
+      )
     const hold = (member: CrewMember, part: THREE.Group) => {
       const facing = member.facing
       this.other.set(
@@ -2798,7 +2831,12 @@ export class GarageSession {
               fitter.lean = 0.25
             },
             run: () => {
-              this.place(mount.u + (burst - 1) * 0.06, mount.v - 0.125, mountHeight() - 0.02, to)
+              this.place(
+                mount.u + (burst - 1) * 0.06,
+                mount.v + exhaustLayout.bolt,
+                mountHeight() - 0.02,
+                to,
+              )
               fitter.work(to, true)
               fitter.look(to)
             },
@@ -2980,7 +3018,7 @@ export class GarageSession {
           this.place(mount.u - 0.3, mount.v - 0.1, mountHeight() - 0.12, lamp)
           helper.work(lamp, false, 0.3)
           helper.look(lamp)
-          helper.kneel = stoop()
+          helper.kneel = crouch()
           helper.lean = 0.2
         },
         until: () => this.stage !== 1 || (this.stages[1]?.tracks[0]?.done ?? true),
@@ -3043,15 +3081,6 @@ export class GarageSession {
         this.place(shelf.u, shelf.v, carryLayout.floor + 0.11, fresh.position)
         old.visible = false
         this.partCarrier = [null, null]
-        const hit = this.struck
-        if (
-          this.probe(
-            this.place(mount.u, mount.v, carryLayout.floor - 0.2, from),
-            this.place(mount.u, mount.v, carryLayout.floor + 1.2, to),
-            hit,
-          )
-        )
-          under = clamp(hit.point.y, carryLayout.floor + car.clearance, carryLayout.floor + 0.7)
       },
     }
     const fitting: Stage = {

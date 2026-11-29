@@ -527,6 +527,42 @@ export class CrewMember {
       this.root.position.z + cos * ahead - sin * side * crewLayout.shoulder,
     )
   }
+  limb(side: 1 | -1, shoulder: THREE.Vector3, elbow: THREE.Vector3, hand: THREE.Vector3) {
+    const name = side > 0 ? 'L' : 'R'
+    const upper = this.bones.get(`UpperArm${name}`)
+    const lower = this.bones.get(`LowerArm${name}`)
+    const wrist = this.bones.get(`Hand${name}`)
+    const site = this.root.parent
+    if (upper && lower && wrist && this.ready && site) {
+      this.root.updateWorldMatrix(true, true)
+      site.worldToLocal(upper.getWorldPosition(shoulder))
+      site.worldToLocal(lower.getWorldPosition(elbow))
+      site.worldToLocal(wrist.getWorldPosition(hand))
+      return
+    }
+    this.shoulder(side, shoulder)
+    hand.copy(side > 0 ? this.offHand : this.hand)
+    elbow.copy(shoulder).lerp(hand, 0.5)
+    elbow.y -= 0.08
+  }
+  head(target: THREE.Vector3) {
+    const bone = this.bones.get('Head')
+    const site = this.root.parent
+    if (bone && this.ready && site) {
+      this.root.updateWorldMatrix(true, true)
+      site.worldToLocal(bone.getWorldPosition(target))
+      target.y += 0.1
+      return target
+    }
+    const sin = Math.sin(this.heading)
+    const cos = Math.cos(this.heading)
+    const ahead = Math.sin(this.fold) * 0.62
+    return target.set(
+      this.root.position.x + sin * ahead,
+      this.root.position.y + this.stature - 0.14,
+      this.root.position.z + cos * ahead,
+    )
+  }
   private hang(side: 1 | -1, target: THREE.Vector3) {
     const sin = Math.sin(this.heading)
     const cos = Math.cos(this.heading)

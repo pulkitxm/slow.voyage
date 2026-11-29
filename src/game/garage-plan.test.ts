@@ -44,7 +44,6 @@ import {
   routeLayout,
   routePace,
   timedAt,
-  timeLeg,
 } from './garage-route'
 import { garageLayout } from './garages'
 import { vehicleMetrics } from './vehicles'

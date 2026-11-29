@@ -1,18 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import * as THREE from 'three'
-import {
-  bodiesGap,
-  bodyGap,
-  bodyMarkGap,
-  castRay,
-  clearance,
-  lineMarks,
-  type Mark,
-  markGap,
-  roomSolids,
-  type Solid,
-} from './garage-clearance'
-import { type BayCar, bayPlan, cameraRoom, crewSpace, liftGeometry, liftRise } from './garage-plan'
+import { castRay, type Mark, markGap, roomSolids, type Solid } from './garage-clearance'
+import { inspect } from './garage-judge'
+import { type BayCar, bayPlan, liftGeometry, liftRise } from './garage-plan'
 import { buildBayRig, stepDoor } from './garage-rig'
 import { exitLane, routeLayout } from './garage-route'
 import {
@@ -218,8 +208,6 @@ function bench(side: 1 | -1, car: TestCar) {
 
 type Bench = ReturnType<typeof bench>
 
-const moved = new Set(['car', 'wheel', 'arm', 'pad', 'carriage'])
-
 function fail(session: GarageSession, text: string): never {
   const status = session.status()
   throw new Error(`${text} during ${status.step || status.phase} on the ${session.shot} shot`)
@@ -230,72 +218,8 @@ function at(mark: Mark) {
 }
 
 export function judge(session: GarageSession, audit: Audit = session.audit()) {
-  const { solids, people, lens } = audit
-  const slack = clearance.slack
-  for (const person of people) {
-    const { body, index } = person
-    const touching = (solid: Solid) => person.touch.includes(solid.name)
-    const give = (solid: Solid) => (solid.name === 'wheel' ? clearance.dish : clearance.touch)
-    for (const solid of solids) {
-      const gap = bodyGap(solid, body)
-      if (gap < -slack)
-        fail(
-          session,
-          `Mechanic ${index} at ${body.u.toFixed(2)}, ${body.v.toFixed(2)} is ${(-gap).toFixed(3)} m inside the ${solid.name}`,
-        )
-      if (audit.moving && moved.has(solid.name) && gap < crewSpace.clear - 0.02)
-        fail(session, `Mechanic ${index} stands ${gap.toFixed(2)} m from the moving ${solid.name}`)
-      for (const knee of person.knees)
-        if (markGap(solid, knee, clearance.knee) < -slack)
-          fail(session, `Mechanic ${index} has a knee in the ${solid.name} at ${at(knee)}`)
-      for (const hand of person.hands)
-        if (markGap(solid, hand, clearance.hand) < -(touching(solid) ? give(solid) + 0.02 : slack))
-          fail(session, `Mechanic ${index} has a hand in the ${solid.name} at ${at(hand)}`)
-      if (person.tool)
-        for (const mark of lineMarks(person.tool.from, person.tool.to))
-          if (markGap(solid, mark, clearance.tool) < -(touching(solid) ? give(solid) : slack))
-            fail(session, `Mechanic ${index} has a tool in the ${solid.name} at ${at(mark)}`)
-      for (const item of person.carried)
-        for (const mark of item.marks)
-          if (markGap(solid, mark) < -(touching(solid) ? give(solid) : slack))
-            fail(
-              session,
-              `Mechanic ${index} carries the ${item.name} through the ${solid.name} at ${at(mark)}`,
-            )
-    }
-    for (const item of person.carried)
-      for (const mark of item.marks)
-        if (bodyMarkGap(body, mark) < -slack)
-          fail(
-            session,
-            `Mechanic ${index} carries the ${item.name} through his own body at ${at(mark)}`,
-          )
-    for (const other of people) {
-      if (other.index === index) continue
-      if (bodiesGap(body, other.body) < 0)
-        fail(session, `Mechanics ${index} and ${other.index} overlap`)
-      for (const hand of other.hands)
-        if (bodyMarkGap(body, hand, clearance.hand) < 0)
-          fail(session, `Mechanic ${other.index} has a hand in mechanic ${index}`)
-      for (const item of other.carried)
-        for (const mark of item.marks)
-          if (bodyMarkGap(body, mark) < 0)
-            fail(
-              session,
-              `Mechanic ${other.index} carries the ${item.name} through mechanic ${index}`,
-            )
-    }
-    const away = Math.hypot(body.u - lens.u, body.v - lens.v)
-    if (session.inside && away < cameraRoom.people)
-      fail(session, `The lens is ${away.toFixed(2)} m from mechanic ${index}`)
-  }
-  for (const solid of solids) {
-    const gap = markGap(solid, lens)
-    if (gap < cameraRoom.solid - 0.02)
-      fail(session, `The lens at ${at(lens)} is ${gap.toFixed(2)} m from the ${solid.name}`)
-    if (solid.name === 'car' && session.inside && gap < cameraRoom.car - 0.02)
-      fail(session, `The lens at ${at(lens)} is ${gap.toFixed(2)} m from the car`)
-  }
+  const found = inspect(session, audit)
+  if (found.length) fail(session, found[0] as string)
 }
 
 function run(rigged: Bench, until: () => boolean, limit = 150) {
