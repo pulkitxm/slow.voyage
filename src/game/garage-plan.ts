@@ -423,11 +423,12 @@ export const shotLayout = {
   leave: 1.5,
   arrive: 2.5,
   across: -5.2,
+  menu: 2.4,
 } as const
 
 export const shotIndoors: Record<Shot, boolean> = {
   arrive: false,
-  ready: false,
+  ready: true,
   leave: false,
   high: false,
   tips: false,
@@ -457,7 +458,7 @@ export function shotFrame(
   scene: ShotScene,
   target: Framing = { eye: { u: 0, v: 0, y: 0 }, look: { u: 0, v: 0, y: 0 }, fov: cameraRoom.fov },
 ) {
-  const { car, focus, lift, drift, pose } = scene
+  const { car, focus, lift, pose } = scene
   target.fov = shotFov[shot]
   const centre = bayCentre(car)
   const tail = centre - car.rear
@@ -467,13 +468,8 @@ export function shotFrame(
     aim(eye, bay.u - scene.direction * shotLayout.arrive, shotLayout.across, 3)
     aim(look, pose.u, pose.v, 0.75)
   } else if (shot === 'ready') {
-    aim(
-      eye,
-      bay.u + drift * 0.15,
-      Math.min(front - shotLayout.back, tail - shotLayout.back - 2),
-      2.6,
-    )
-    aim(look, bay.u, centre - 0.8, 0.5 + lift * 0.5)
+    aim(eye, bay.u + apart, back - 1.9, shotLayout.menu)
+    aim(look, bay.u, centre - 0.3, 0.55 + lift * 0.5)
   } else if (shot === 'leave') {
     aim(eye, bay.u + scene.direction * shotLayout.leave, shotLayout.across, 3)
     aim(look, pose.u, pose.v, 0.7)

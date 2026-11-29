@@ -41,7 +41,7 @@ const initial: DriveState = {
   photo: false,
   found: 0,
   garageNear: false,
-  garage: { phase: 'idle', job: null, progress: 0, step: '', done: '' },
+  garage: { phase: 'idle', job: null, progress: 0, step: '', done: '', settling: false },
   grime: 0,
 }
 export function useDrive() {

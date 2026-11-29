@@ -93,6 +93,7 @@ export interface GarageStatus {
   progress: number
   step: string
   done: string
+  settling: boolean
 }
 
 export interface GarageSite {
@@ -152,6 +153,7 @@ export const garageTiming = {
   bolt: 0.55,
   blip: 1.1,
   done: 3.2,
+  settle: 1.5,
 } as const
 
 export const jobSteps: Record<GarageJob['kind'], string> = {
@@ -534,6 +536,9 @@ export class GarageSession {
             : 0,
       step: this.job ? (this.stages[this.stage]?.label ?? jobSteps[this.job.kind]) : '',
       done: this.phase === 'ready' && this.clock < this.doneUntil ? this.doneLabel : '',
+      settling:
+        this.phase === 'ready' &&
+        this.clock < this.doneUntil - garageTiming.done + garageTiming.settle,
     }
   }
   private place(u: number, v: number, y: number, target: THREE.Vector3) {
@@ -1165,8 +1170,8 @@ export class GarageSession {
     this.props.wet(this.wetFloor, this.side * this.centre, -bay.u, 7.4, 4.6)
     const within =
       this.side * (site?.worldToLocal(this.point.set(this.pose.x, 0, this.pose.z)).x ?? 0)
-    const lit = this.phase === 'ready' || this.phase === 'working' || within > front - 6
-    this.light = dt > 0 ? damp(this.light, lit ? 1 : 0, 0.9, dt) : this.light
+    const lit = this.phase === 'ready' || this.phase === 'working' || within > front + 1.5
+    this.light = dt > 0 ? damp(this.light, lit ? 1 : 0, lit ? 0.9 : 4, dt) : this.light
     this.frameCamera(dt)
   }
   private runHoses() {
@@ -2746,7 +2751,17 @@ export class GarageSession {
       { label: 'Fitting new wheels', tracks },
       {
         label: 'Lowering the lift',
-        tracks: [new Track([this.view('high'), ...this.liftSteps(false)]), ...stow],
+        tracks: [
+          new Track([
+            this.view(
+              'hub',
+              { u: bay.u + this.car.halfWidth * 0.8, v: this.centre + this.car.wheelbase / 2 },
+              0.45,
+            ),
+            ...this.liftSteps(false),
+          ]),
+          ...stow,
+        ],
       },
     ]
   }

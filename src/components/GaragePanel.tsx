@@ -1,5 +1,5 @@
 import { Check, Droplets, FastForward, LogOut, PaintBucket, Wind, Wrench } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GarageJob, GarageStatus } from '../game/garage-session'
 import {
   type Exhaust,
@@ -88,6 +88,11 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
   const [finish, setFinish] = useState<RimFinish>(settings.rimFinish)
   const [exhaust, setExhaust] = useState<Exhaust>(settings.exhaust)
   const busy = status.phase !== 'ready'
+  const compact = busy || status.settling
+  const content = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!compact && content.current) content.current.scrollTop = 0
+  }, [compact])
   const wheelsAllowed = restyles(settings.vehicle)
   const heading =
     status.phase === 'entering'
@@ -99,7 +104,7 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
           : status.done || 'What can we do for you?'
   return (
     <aside
-      className={`settings-panel garage-panel ${busy ? 'is-busy' : ''} ${status.done ? 'is-done' : ''}`}
+      className={`settings-panel garage-panel ${compact ? 'is-busy' : 'is-open'} ${status.done ? 'is-done' : ''}`}
       aria-label="Roadside garage"
     >
       <div className="panel-heading">
@@ -128,7 +133,7 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
           <kbd>Space</kbd> or <kbd>Enter</kbd> skips ahead
         </p>
       )}
-      <div className="panel-content" hidden={busy}>
+      <div className="panel-content" hidden={compact} ref={content}>
         <section className="setting-section">
           <h3>
             <Droplets size={13} /> Wash and rinse
@@ -273,7 +278,7 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
           </button>
         </section>
       </div>
-      <div className="garage-footer" hidden={busy}>
+      <div className="garage-footer" hidden={compact}>
         <button type="button" className="primary-button" disabled={busy} onClick={onLeave}>
           <LogOut size={16} /> Drive out
         </button>

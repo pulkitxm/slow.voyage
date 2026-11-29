@@ -775,7 +775,8 @@ export class RoadEngine {
     const width = window.innerWidth
     const height = window.innerHeight
     const wide = width > garageFraming.narrow
-    const open = garaged && this.workshop.session.phase === 'ready'
+    const open =
+      garaged && this.workshop.session.phase === 'ready' && !this.workshop.session.status().settling
     const aside = garaged ? (wide ? (open ? garageFraming.side : garageFraming.busy) : 0) : 0
     const above = garaged && !wide ? height * (open ? garageFraming.lift : garageFraming.low) : 0
     const first = this.viewShift.x < 0

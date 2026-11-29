@@ -2284,6 +2284,21 @@ html:has(.drive[data-daylight="night"]) {
 .garage-panel.is-done .panel-heading h2 {
   animation: appear 0.3s;
 }
+.settings-panel.garage-panel.is-open {
+  animation: garage-unfold 0.5s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.garage-panel.is-open .panel-content,
+.garage-panel.is-open .garage-footer {
+  animation: appear 0.45s 0.1s both;
+}
+@keyframes garage-unfold {
+  from {
+    clip-path: inset(0 0 calc(100% - 118px) 112px round 10px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 10px);
+  }
+}
 .drive[data-daylight="night"] .supercar-options > button.selected,
 .drive[data-daylight="night"] .wheel-options > button.selected,
 .drive[data-daylight="night"] .garage-action {
