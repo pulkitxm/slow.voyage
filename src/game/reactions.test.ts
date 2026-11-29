@@ -13,8 +13,9 @@ import {
   threatened,
 } from './reactions'
 
-const driver = (speed: number, x = 0): Driver => ({
+const driver = (speed: number, x = 0, y = 0): Driver => ({
   x,
+  y,
   s: 0,
   yaw: 0,
   speed,
@@ -127,4 +128,11 @@ test('the speed and heading of someone running are read from the ground they cov
   expect(observed({ x: 10, s: 20, time: 5 }, 10.3, 20.4, 5)).toBe(null)
   expect(observed({ x: 10, s: 20, time: 5 }, 10.3, 20.4, 5 + reactionLayout.stale + 0.1)).toBe(null)
   expect(observed({ x: 10, s: 20, time: 5 }, 10, 12020, 5.1)).toBe(null)
+})
+
+test('a car flying over someone does not knock them down', () => {
+  const tall = { ...walker(0.4, 1.5), top: 1.7 }
+  expect(struck(driver(20, 0, 0), tall)).toBe(true)
+  expect(struck(driver(20, 0, 1.4), tall)).toBe(true)
+  expect(struck(driver(20, 0, 1.6), tall)).toBe(false)
 })

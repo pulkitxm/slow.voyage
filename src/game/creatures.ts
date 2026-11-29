@@ -266,6 +266,17 @@ export const creatureRadius: Record<Creature, number> = {
   elephant: 1.2,
 }
 
+export const creatureStature: Record<Creature, number> = {
+  person: 1.7,
+  cow: 1.4,
+  sheep: 0.9,
+  deer: 1.3,
+  horse: 1.7,
+  goat: 0.8,
+  camel: 2.1,
+  elephant: 3,
+}
+
 type Ring = [y: number, z: number, wide: number, tall: number]
 
 function smoothRings(rings: Ring[], steps: number) {

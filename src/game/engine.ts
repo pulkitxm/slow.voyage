@@ -255,7 +255,7 @@ export class RoadEngine {
   simulation = new SimulationClock()
   held = { x: 0, y: 0, s: 0, yaw: 0, pitch: 0, roll: 0 }
   shown: CarPhysics | null = null
-  driver = { x: 0, s: 0, yaw: 0, speed: 0, halfWidth: 1, front: 2, rear: 2 }
+  driver = { x: 0, y: 0, s: 0, yaw: 0, speed: 0, halfWidth: 1, front: 2, rear: 2 }
   lifeAlarm = -10
   shiftQueue = 0
   neutral = false
@@ -1593,6 +1593,7 @@ export class RoadEngine {
     if (this.life) {
       const driver = this.driver
       driver.x = p.x
+      driver.y = p.y
       driver.s = p.s
       driver.yaw = p.yaw
       driver.speed = Math.abs(this.lastPace) > Math.abs(p.speed) ? this.lastPace : p.speed

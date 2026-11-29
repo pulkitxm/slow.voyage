@@ -4,6 +4,7 @@ export const roadLayout = {
   verge: 0.8,
   surfaceRecess: 0.02,
   railOffset: 3.4,
+  railHeight: 0.78,
   railSegmentLength: 5,
   edgeInset: 0.14,
   edgeWidth: 0.06,

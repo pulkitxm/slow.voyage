@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import * as THREE from 'three'
 import {
+  boundaryObstacle,
+  clearance,
   footprints,
   outline,
   railFaces,
@@ -12,9 +14,10 @@ import {
   trunkRadius,
 } from './collision'
 import { neutralInput } from './controls'
+import { railProfile } from './guard-rail'
 import { createVehicleModel } from './model'
 import { CarPhysics, type Input } from './physics'
-import { roadCoordinates } from './road'
+import { roadCoordinates, roadLayout } from './road'
 import { defaults, type Settings, type Vehicle, vehicles, World } from './world'
 
 class OpenWorld extends World {
@@ -32,6 +35,13 @@ class OpenWorld extends World {
   }
   override guardrail(_s: number, _side: number) {
     return this.rails
+  }
+}
+
+class CliffWorld extends OpenWorld {
+  override surface(x: number, _s: number) {
+    const onRoad = Math.abs(x) < 3
+    return { height: onRoad ? 0 : x, onRoad, sand: false, slopeX: onRoad ? 0 : 1, slopeS: 0 }
   }
 }
 
@@ -324,5 +334,78 @@ describe('guardrail terminals', () => {
     }
     expect(farthest).toBeLessThan(railFaces.inner + 0.01)
     expect(car.x).toBeLessThan(railFaces.inner)
+  })
+})
+
+describe('obstacles have a height', () => {
+  const footprint = footprints.touring
+  const beside = railFaces.inner - footprint.halfWidth + 0.1
+  const flying = (y: number) => ({ x: beside, s: 0, yaw: 0, y, pitch: 0, roll: 0 })
+
+  test('a car on the ground meets the guard rail and a car above it passes over', () => {
+    const world = new OpenWorld({ ...defaults }, true)
+    expect(railObstacles(world, flying(0), footprint).length).toBe(1)
+    expect(
+      railObstacles(world, flying(roadLayout.railHeight - clearance.underbody - 0.05), footprint)
+        .length,
+    ).toBe(1)
+    expect(
+      railObstacles(world, flying(roadLayout.railHeight - clearance.underbody + 0.05), footprint),
+    ).toEqual([])
+  })
+
+  test('a nose pitched down into the rail still strikes it', () => {
+    const world = new OpenWorld({ ...defaults }, true)
+    const level = roadLayout.railHeight - clearance.underbody + 0.05
+    expect(railObstacles(world, { ...flying(level), pitch: -0.2 }, footprint).length).toBe(1)
+  })
+
+  test('the drawn rail is exactly as tall as the solid one', () => {
+    expect(Math.max(...railProfile.map(([height]) => height))).toBe(roadLayout.railHeight)
+  })
+
+  test('a rock stops a car on the ground and lets a car above its top through', () => {
+    const rock: Trunk = { x: 0, s: footprint.front + 0.2, radius: 0.5, top: 0.6 }
+    expect(trunkObstacle({ x: 0, s: 0, yaw: 0, y: 0 }, footprint, rock)).not.toBeNull()
+    expect(trunkObstacle({ x: 0, s: 0, yaw: 0, y: 0.4 }, footprint, rock)).not.toBeNull()
+    expect(trunkObstacle({ x: 0, s: 0, yaw: 0, y: 0.5 }, footprint, rock)).toBeNull()
+  })
+
+  test('a tree with no stated top is solid at any height', () => {
+    const tree: Trunk = { x: 0, s: footprint.front + 0.2, radius: 0.5 }
+    expect(trunkObstacle({ x: 0, s: 0, yaw: 0, y: 30 }, footprint, tree)).not.toBeNull()
+  })
+
+  test('a car thrown over a rock at speed lands beyond it untouched', () => {
+    const settings: Settings = { ...defaults }
+    const car = new CarPhysics(new OpenWorld(settings))
+    const rock: Trunk = { x: 0, s: 12, radius: 0.6, top: 0.7 }
+    car.trunks = () => [rock]
+    car.reset(0)
+    car.speed = 30
+    car.y = 1.2
+    car.verticalSpeed = 2
+    for (let step = 0; step < 120; step++) car.update(1 / 120, neutralInput, settings)
+    expect(car.hits).toBe(0)
+    expect(car.s).toBeGreaterThan(20)
+  })
+
+  test('the same rock stops a car that drives into it', () => {
+    const settings: Settings = { ...defaults }
+    const car = new CarPhysics(new OpenWorld(settings))
+    car.trunks = () => [{ x: 0, s: 12, radius: 0.6, top: 0.7 }]
+    car.reset(0)
+    car.speed = 30
+    for (let step = 0; step < 120; step++) car.update(1 / 120, neutralInput, settings)
+    expect(car.hits).toBeGreaterThan(0)
+    expect(car.s).toBeLessThan(12)
+  })
+
+  test('a steep bank only pushes back a car that is down on it', () => {
+    const world = new CliffWorld({ ...defaults })
+    expect(boundaryObstacle(world, { x: 8, s: 0, yaw: 0, y: 8 }, footprint)).not.toBeNull()
+    expect(
+      boundaryObstacle(world, { x: 8, s: 0, yaw: 0, y: 8 + footprint.halfWidth + 2 }, footprint),
+    ).toBeNull()
   })
 })
