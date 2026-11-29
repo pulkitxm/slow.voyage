@@ -13,6 +13,7 @@ export interface Trunk {
   s: number
   radius: number
   top?: number
+  rise?: number
 }
 
 export type ObstacleMaterial = 'rail' | 'trunk' | 'water' | 'rock'
@@ -75,7 +76,22 @@ interface Pose {
   roll?: number
 }
 
-export const clearance = { underbody: 0.15, ground: 0.5, railStep: 0.3 }
+export const clearance = { underbody: 0.15, ground: 0.5, railStep: 0.3, step: 1.6 }
+export const mound = { spread: 1.15 }
+
+export function rideable(trunk: Trunk, wheelRadius: number) {
+  return trunk.rise !== undefined && trunk.rise <= wheelRadius * clearance.step
+}
+
+export function moundAt(trunk: Trunk, x: number, s: number) {
+  const reach = trunk.radius * mound.spread
+  const dx = x - trunk.x
+  const ds = s - trunk.s
+  const share = 1 - (dx * dx + ds * ds) / (reach * reach)
+  if (share <= 0 || trunk.rise === undefined) return null
+  const lean = (-4 * trunk.rise * share) / (reach * reach)
+  return { lift: trunk.rise * share * share, slopeX: lean * dx, slopeS: lean * ds }
+}
 
 export function bodyHeight(pose: Pose, localX: number, localS: number) {
   if (pose.y === undefined) return Number.NEGATIVE_INFINITY

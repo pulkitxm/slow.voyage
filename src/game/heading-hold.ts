@@ -5,6 +5,7 @@ export const headingHold = {
   blend: 1.5,
   centred: 0.012,
   quiet: 0.01,
+  parallel: 0.005,
   recover: 0.4,
   damping: 0.3,
   gripShare: 0.5,
@@ -29,7 +30,14 @@ export class HeadingHold {
     this.heading = null
   }
 
-  trim(state: HeldState, steering: number, free: boolean, wheelbase: number, gripSteering: number) {
+  trim(
+    state: HeldState,
+    steering: number,
+    free: boolean,
+    wheelbase: number,
+    gripSteering: number,
+    road: number | null = null,
+  ) {
     const speed = Math.abs(state.speed)
     if (!free || speed < headingHold.slowest || Math.abs(steering) > headingHold.centred) {
       this.reset()
@@ -39,6 +47,8 @@ export class HeadingHold {
       if (Math.abs(state.yawRate) > headingHold.quiet) return 0
       this.heading = state.yaw
     }
+    if (road !== null && Math.abs(angleDifference(state.yaw, road)) < headingHold.parallel)
+      this.heading = road
     const error = angleDifference(state.yaw, this.heading)
     if (Math.abs(error) > headingHold.release) {
       this.heading = state.yaw
