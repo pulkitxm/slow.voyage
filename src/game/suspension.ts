@@ -1,3 +1,4 @@
+import { aero, downforce } from './aero'
 import { bodyFor, bodyMetrics, bodyTire, type CarBody } from './car-bodies'
 import { roadCoordinates } from './road'
 import { puddleDepth } from './road-condition'
@@ -37,6 +38,7 @@ export interface WheelState {
   s: number
   ground: number
   groundSpeed: number
+  climb: number
   slopeX: number
   slopeS: number
   onRoad: boolean
@@ -92,6 +94,7 @@ export class Suspension {
           s: 0,
           ground: 0,
           groundSpeed: 0,
+          climb: 0,
           slopeX: 0,
           slopeS: 0,
           onRoad: true,
@@ -250,6 +253,7 @@ export class Suspension {
     pose.verticalSpeed = pose.pitchRate = pose.rollRate = 0
     for (const wheel of this.wheels) {
       wheel.rotation = wheel.rollingSpeed = wheel.lateralSpeed = wheel.slip = wheel.spin = 0
+      wheel.climb = 0
       wheel.locked = wheel.skidding = wheel.spinning = false
       wheel.load = (metrics.mass * 9.81) / this.wheels.length
     }
@@ -295,7 +299,7 @@ export class Suspension {
       const gap = this.gap(pose, wheel)
       wheel.offset = clamp(-gap, -travel, travel)
       wheel.compression = clamp((travel - gap) / (2 * travel), 0, 1)
-      wheel.contact = gap < travel
+      wheel.contact = gap - wheel.climb < travel
     }
   }
   updateSteering(steering: number) {
@@ -313,10 +317,11 @@ export class Suspension {
   ) {
     const metrics = this.metrics
     const quarterMass = metrics.mass / this.wheels.length
-    const spring = (quarterMass * 9.81) / metrics.suspensionTravel
+    const weight = aero.gravity + downforce(pose.speed)
+    const spring = (quarterMass * weight) / metrics.suspensionTravel
     const damper = 2 * metrics.suspensionDamping * Math.sqrt(spring * quarterMass)
     this.sample(pose, dt)
-    let verticalForce = -metrics.mass * 9.81
+    let verticalForce = -metrics.mass * weight
     let pitchTorque = metrics.mass * forwardAcceleration * metrics.centerOfMassHeight
     let rollTorque = metrics.trackWidth
       ? metrics.mass * lateralAcceleration * metrics.centerOfMassHeight
@@ -331,7 +336,11 @@ export class Suspension {
       const bumpStop = Math.max(0, compression - 2 * metrics.suspensionTravel) * spring * 4
       wheel.load =
         compression > 0
-          ? clamp(spring * compression - damper * mountSpeed + bumpStop, 0, quarterMass * 9.81 * 8)
+          ? clamp(
+              spring * compression - damper * mountSpeed + bumpStop,
+              0,
+              quarterMass * weight * 8,
+            )
           : 0
       verticalForce += wheel.load
       pitchTorque += wheel.load * wheel.localS
@@ -347,12 +356,20 @@ export class Suspension {
     pose.y += pose.verticalSpeed * dt
     pose.pitch = clamp(pose.pitch + pose.pitchRate * dt, -1.1, 1.1)
     pose.roll = clamp(pose.roll + pose.rollRate * dt, -0.8, 0.8)
+    const eastward = -Math.sin(pose.yaw) * pose.speed + Math.cos(pose.yaw) * pose.lateralSpeed
+    const onward = Math.cos(pose.yaw) * pose.speed + Math.sin(pose.yaw) * pose.lateralSpeed
     let penetration = 0
-    for (const wheel of this.wheels)
-      penetration = Math.max(penetration, -metrics.suspensionTravel - this.gap(pose, wheel))
-    if (penetration > 0) {
+    let seated: WheelState | null = null
+    for (const wheel of this.wheels) {
+      wheel.climb = (wheel.slopeX * eastward + wheel.slopeS * onward) * dt
+      const depth = wheel.climb - metrics.suspensionTravel - this.gap(pose, wheel)
+      if (depth <= penetration) continue
+      penetration = depth
+      seated = wheel
+    }
+    if (seated) {
       pose.y += penetration
-      pose.verticalSpeed = Math.max(0, pose.verticalSpeed)
+      pose.verticalSpeed = Math.max(seated.climb / dt, pose.verticalSpeed)
     }
     this.updateOffsets(pose)
     this.updateSteering(pose.steering)

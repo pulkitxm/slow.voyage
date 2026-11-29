@@ -110,6 +110,21 @@ allow at any speed, with the same response on a fast road as on a slow one. The
 steering setting can add a light or strong assist, where a tap at highway speed
 only nudges the car within its lane and holding a key builds to full grip.
 
+With no steering key, stick or touch input the car holds the heading it was left
+on. Small steering corrections cancel the pull of puddles, potholes, slopes and
+landings, so a straight road stays straight until you steer, and a tap sets a new
+heading that is then held. Mouse steering and autodrive steer for themselves.
+
+Solid things have a height. A car in the air passes over the guard rails, rocks,
+stumps, marker posts, bushes, walkers and animals it clears, and steep banks and
+deep water only stop a car that is down on them. Trees, buildings and landmarks
+are solid at any height.
+
+Above 250 km/h a car gains downforce with the square of its speed. The fastest
+cars at raised power pass 600 km/h and stay planted over every crest, with more
+grip the faster they go; the seven game vehicles never reach that speed and
+drive as before.
+
 Drag the scenery to orbit in chase view or look around in bonnet view. Scroll to
 zoom in chase view and double-click to reset the camera. When mouse driving is
 enabled, use the middle mouse button for camera movement. Bonnet look-around
@@ -223,6 +238,13 @@ and are ignored by Git. Open `http://localhost:3002/__review/pass-name/` to view
 the capture. This viewer is available only in development.
 Review visual findings, change one related concern, and capture again with a new
 label. Verify handling changes with measured input-response and simulation checks.
+
+Run `bun run review:play --url http://localhost:3002/ --out .review/play` to have
+the game played with real key presses through four drives: a wet straight with
+the steering left alone, a supercar over an alpine pass, the fastest car past
+600 km/h, and a pickup across rough ground. Each drive writes a video with the
+pressed keys shown, a telemetry log, a summary of speed, time in the air, hits
+and drift, and contact sheets. `--only wet-straight,off-road` picks drives.
 
 ## Sound
 

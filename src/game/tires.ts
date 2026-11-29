@@ -1,3 +1,4 @@
+import { gravityShare } from './aero'
 import { surfaceGrip } from './grip'
 import type { ChassisPose, WheelState } from './suspension'
 import { type Drivetrain, type VehicleMetrics, vehicleMetrics, yawInertia } from './vehicles'
@@ -167,6 +168,7 @@ export function solveTires(
   const speedBefore = pose.speed,
     lateralBefore = pose.lateralSpeed
   const capacities: number[] = []
+  const pulled = gravityShare(pose.speed)
   for (const wheel of wheels) {
     const planing = clamp(Math.abs(pose.speed) / standingWater.planing, 0, 1)
     const friction =
@@ -181,9 +183,11 @@ export function solveTires(
       continue
     }
     const rightGravity =
-      -wheel.load * (wheel.slopeX * Math.cos(pose.yaw) + wheel.slopeS * Math.sin(pose.yaw))
+      -wheel.load * pulled * (wheel.slopeX * Math.cos(pose.yaw) + wheel.slopeS * Math.sin(pose.yaw))
     const forwardGravity =
-      -wheel.load * (-wheel.slopeX * Math.sin(pose.yaw) + wheel.slopeS * Math.cos(pose.yaw))
+      -wheel.load *
+      pulled *
+      (-wheel.slopeX * Math.sin(pose.yaw) + wheel.slopeS * Math.cos(pose.yaw))
     pose.lateralSpeed += rightGravity * inverseMass * dt
     pose.speed += forwardGravity * inverseMass * dt
     pose.yawRate +=

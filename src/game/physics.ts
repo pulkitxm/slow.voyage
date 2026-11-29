@@ -14,6 +14,7 @@ import { cruiseLimits, cruisePedals, reverseDriveFactor } from './cruise'
 import { forwardDriveForce, reverseDriveForce } from './drive'
 import { boostPull, fitCar, spoolBoost } from './engines'
 import { surfaceGrip } from './grip'
+import { HeadingHold, handsOff } from './heading-hold'
 import { NitroTank, nitroForce } from './nitro'
 import { engineProfiles, Gearbox } from './powertrain'
 import { stabilize } from './stability'
@@ -80,6 +81,8 @@ export class CarPhysics {
   rollRate = 0
   speed = 0
   steeringControl = new Steering()
+  hold = new HeadingHold()
+  trim = 0
   yawRate = 0
   lateralSpeed = 0
   verticalSpeed = 0
@@ -119,7 +122,9 @@ export class CarPhysics {
     this.reset()
   }
   get steering() {
-    return clamp(this.steeringControl.angle, -this.tireSteeringLimit, this.tireSteeringLimit)
+    return (
+      clamp(this.steeringControl.angle, -this.tireSteeringLimit, this.tireSteeringLimit) + this.trim
+    )
   }
   reset(s = this.s) {
     this.s = s
@@ -133,6 +138,8 @@ export class CarPhysics {
     this.yaw = road.yaw
     this.speed = this.yawRate = this.lateralSpeed = this.verticalSpeed = 0
     this.steeringControl.reset()
+    this.hold.reset()
+    this.trim = 0
     this.tireSteeringLimit = Number.POSITIVE_INFINITY
     this.scrape =
       this.wading =
@@ -310,6 +317,16 @@ export class CarPhysics {
       gripSteering,
       settings.steeringAssist,
     )
+    this.trim = this.hold.trim(
+      this,
+      this.steeringControl.angle,
+      handsOff(input.steer, input.steeringSource) &&
+        !handbrake &&
+        this.suspension.wheels.some((wheel) => wheel.front && wheel.contact) &&
+        !this.suspension.wheels.some((wheel) => wheel.skidding || wheel.spinning),
+      vehicle.wheelbase,
+      gripSteering,
+    )
     this.suspension.updateSteering(this.steering)
     const acceleration = solveTires(
       dt,
@@ -322,16 +339,13 @@ export class CarPhysics {
       vehicle,
     )
     const skidding = this.suspension.wheels.some((wheel) => wheel.skidding)
+    const grounded = this.suspension.wheels.filter((wheel) => wheel.contact)
+    const traction = grounded.length
+      ? (grounded.reduce((sum, wheel) => sum + surfaceGrip(settings, wheel.onRoad, wheel.sand), 0) /
+          this.suspension.wheels.length) *
+        9.81
+      : 0
     if (!handbrake && !skidding) {
-      const grounded = this.suspension.wheels.filter((wheel) => wheel.contact)
-      const traction = grounded.length
-        ? (grounded.reduce(
-            (sum, wheel) => sum + surfaceGrip(settings, wheel.onRoad, wheel.sand),
-            0,
-          ) /
-            this.suspension.wheels.length) *
-          9.81
-        : 0
       this.stability = stabilize(this, traction, vehicle.wheelbase, dt, {
         braking: brake > 0,
         sport: this.suspension.wheels.some((wheel) => wheel.spinning),
@@ -393,6 +407,7 @@ export class CarPhysics {
         )
         this.deflection = aim - this.yaw
       }
+      this.hold.reset()
       this.scrape = Math.abs(this.speed)
       this.scrapeMaterial = deepest.material
       const touch = deepest.contacts[0]
