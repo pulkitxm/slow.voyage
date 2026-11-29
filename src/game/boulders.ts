@@ -23,6 +23,7 @@ export const boulderLayout = {
   nearest: 7.5,
   farthest: 46,
   sink: 0.3,
+  rise: 0.5,
   cluster: 3.2,
   plantNearest: 6,
   plantFarthest: 40,
@@ -31,7 +32,7 @@ export const boulderLayout = {
     { url: slabUrl, part: '', glow: 1, size: [0.6, 1.5], rock: true, solid: 0.42 },
     { url: boulderUrl, part: '', glow: 1, size: [1.3, 3.4], rock: true, solid: 0.42 },
     { url: quiverUrl, part: '', size: [2.2, 3.6], rock: false, solid: 0.14, glow: 2.1 },
-    { url: stumpUrl, part: '', size: [1.1, 1.9], rock: false, solid: 0.3, glow: 1.7 },
+    { url: stumpUrl, part: '', size: [1.1, 1.9], rock: false, solid: 0.3, glow: 1.7, rise: 0.5 },
     { url: fernUrl, part: 'fern_tall', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
     { url: fernUrl, part: 'fern_wide', size: [1.2, 2], rock: false, solid: 0, glow: 2.6 },
     { url: fernUrl, part: 'fern_small', size: [0.9, 1.5], rock: false, solid: 0, glow: 2.6 },
@@ -148,7 +149,15 @@ export function planPlants(world: World, start: number, length: number, rng: () 
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     if (world.surface(point.x, point.s).onRoad || bare) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * (spec?.solid ?? 0) })
+    list.push({
+      kind,
+      x: point.x,
+      s: point.s,
+      yaw,
+      size,
+      radius: size * (spec?.solid ?? 0),
+      rise: spec && 'rise' in spec ? size * spec.rise : undefined,
+    })
   }
   return list
 }
@@ -160,6 +169,7 @@ export interface Boulder {
   yaw: number
   size: number
   radius: number
+  rise?: number
 }
 
 export function planBoulders(world: World, start: number, length: number, rng: () => number) {
@@ -177,7 +187,15 @@ export function planBoulders(world: World, start: number, length: number, rng: (
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     if (world.surface(point.x, point.s).onRoad) continue
-    list.push({ kind, x: point.x, s: point.s, yaw, size, radius: size * 0.42 })
+    list.push({
+      kind,
+      x: point.x,
+      s: point.s,
+      yaw,
+      size,
+      radius: size * 0.42,
+      rise: size * boulderLayout.rise,
+    })
     const companions = Math.floor(rng() * 3)
     for (let extra = 0; extra < companions; extra++) {
       const angle = rng() * Math.PI * 2
@@ -189,7 +207,15 @@ export function planBoulders(world: World, start: number, length: number, rng: (
       const along = point.s + Math.sin(angle) * apart
       if (world.height(x, along) < shoreHeight + 0.3 || world.surface(x, along).onRoad) continue
       if (Math.abs(roadCoordinates(world, x, along).distance) < nearest - 1) continue
-      list.push({ kind: small, x, s: along, yaw: rng() * 6.283, size: girth, radius: girth * 0.42 })
+      list.push({
+        kind: small,
+        x,
+        s: along,
+        yaw: rng() * 6.283,
+        size: girth,
+        radius: girth * 0.42,
+        rise: girth * boulderLayout.rise,
+      })
     }
   }
   return list

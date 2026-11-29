@@ -12,6 +12,7 @@ export interface Trunk {
   x: number
   s: number
   radius: number
+  top?: number
 }
 
 export type ObstacleMaterial = 'rail' | 'trunk' | 'water' | 'rock'
@@ -69,6 +70,22 @@ interface Pose {
   x: number
   s: number
   yaw: number
+  y?: number
+  pitch?: number
+  roll?: number
+}
+
+export const clearance = { underbody: 0.15, ground: 0.5, railStep: 0.3 }
+
+export function bodyHeight(pose: Pose, localX: number, localS: number) {
+  if (pose.y === undefined) return Number.NEGATIVE_INFINITY
+  const pitch = pose.pitch ?? 0
+  return (
+    pose.y +
+    clearance.underbody +
+    localS * Math.sin(pitch) +
+    localX * Math.sin(pose.roll ?? 0) * Math.cos(pitch)
+  )
 }
 
 function toWorld(pose: Pose, localX: number, localS: number) {
@@ -90,8 +107,13 @@ export function railObstacles(world: World, pose: Pose, footprint: Footprint) {
       const position = toWorld(pose, point.localX, point.localS)
       const frame = roadCoordinates(world, position.x, position.s)
       const across = frame.distance * side
-      const penetration = inside ? across - railFaces.inner : railFaces.outer - across
+      const penetration = Math.min(
+        inside ? across - railFaces.inner : railFaces.outer - across,
+        clearance.railStep,
+      )
       if (penetration < 0 || !railAt(world, frame.s, side)) continue
+      if (bodyHeight(pose, point.localX, point.localS) > frame.road.y + roadLayout.railHeight)
+        continue
       const direction = inside ? side : -side
       const normalX = direction * Math.cos(frame.road.yaw),
         normalS = direction * Math.sin(frame.road.yaw)
@@ -115,6 +137,7 @@ export function trunkObstacle(pose: Pose, footprint: Footprint, trunk: Trunk): O
   if (right * right + forward * forward > reach * reach) return null
   const nearestX = Math.max(-footprint.halfWidth, Math.min(footprint.halfWidth, right))
   const nearestS = Math.max(-footprint.rear, Math.min(footprint.front, forward))
+  if (trunk.top !== undefined && bodyHeight(pose, nearestX, nearestS) > trunk.top) return null
   let normalRight = right - nearestX
   let normalForward = forward - nearestS
   let gap = Math.hypot(normalRight, normalForward)
@@ -166,6 +189,11 @@ export function boundaryObstacle(world: World, pose: Pose, footprint: Footprint)
     const position = toWorld(pose, point.localX, point.localS)
     const ground = world.surface(position.x, position.s)
     if (ground.onRoad) continue
+    if (
+      bodyHeight(pose, point.localX, point.localS) - clearance.underbody >
+      ground.height + clearance.ground
+    )
+      continue
     const depth = terrainBounds.waterLevel - terrainBounds.wadeDepth - ground.height
     const gradient = Math.hypot(ground.slopeX, ground.slopeS)
     const sheer = gradient - terrainBounds.steep
