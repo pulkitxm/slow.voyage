@@ -15,16 +15,26 @@ interface CameraSubject {
   boosting?: boolean
 }
 
-export const cameraRush = { fov: 9, distance: 0.9, rate: 3.5 }
+export const cameraRush = { fov: 5, fastShare: 0.4, distance: 0.5, rise: 2.2, fall: 0.9 }
+export const cameraReach = { fastest: 90 }
 export const impactShake = { pitch: 0.025, roll: 0.035 }
 export const cameraFeel = {
   lean: 0.0032,
   leanLimit: 0.04,
-  dive: 0.007,
-  diveLimit: 0.075,
+  dive: 0.0045,
+  diveLimit: 0.045,
+  push: 3,
+  poiseFrom: 25,
+  poiseSpan: 45,
+  poiseShare: 0.2,
   cabinRoll: 0.85,
   tremor: 0.0005,
   settle: 5,
+}
+
+export function poise(speed: number) {
+  const fast = clamp((Math.abs(speed) - cameraFeel.poiseFrom) / cameraFeel.poiseSpan, 0, 1)
+  return 1 - (1 - cameraFeel.poiseShare) * fast * fast * (3 - 2 * fast)
 }
 
 export class DrivingCamera {
@@ -38,6 +48,7 @@ export class DrivingCamera {
   frozen = false
   private lean = 0
   private dive = 0
+  private push = 0
   private clock = 0
   private lastYaw = 0
   private lastSpeed = 0
@@ -157,7 +168,12 @@ export class DrivingCamera {
         : aheadSurface.height
     const grade = clamp((ahead - subject.y) / lookahead, -0.7, 0.7)
     this.grade = this.ready ? damp(this.grade, grade, 4, dt) : grade
-    this.rush = damp(this.rush, subject.boosting ? 1 : 0, cameraRush.rate, dt)
+    this.rush = damp(
+      this.rush,
+      subject.boosting ? 1 : 0,
+      subject.boosting ? cameraRush.rise : cameraRush.fall,
+      dt,
+    )
     forward.set(-Math.sin(heading), 0, -Math.cos(heading))
     side.set(Math.cos(heading), 0, -Math.sin(heading))
     position.set(subject.x, subject.y, -subject.s)
@@ -184,7 +200,8 @@ export class DrivingCamera {
         ? 9 + 2 * clamp(Math.abs(subject.speed) / 32, 0, 1)
         : bike
           ? 3.5 + clamp(Math.abs(subject.speed) / 50, 0, 1)
-          : (loft?.chase.distance ?? 4.2) + Math.abs(subject.speed) * (0.01 + 0.02 * this.motion)
+          : (loft?.chase.distance ?? 4.2) +
+            Math.min(Math.abs(subject.speed), cameraReach.fastest) * (0.01 + 0.02 * this.motion)
       const distance =
         (baseDistance + cameraRush.distance * this.rush) * Math.max(1, 0.9 / camera.aspect)
       const height = bus ? 4.7 : bike ? 1.8 : (loft?.chase.height ?? 2)
@@ -237,9 +254,11 @@ export class DrivingCamera {
       cameraFeel.settle,
       settle,
     )
+    this.push = damp(this.push, pushing, cameraFeel.push, settle)
     this.dive = damp(
       this.dive,
-      clamp(-pushing * cameraFeel.dive, -cameraFeel.diveLimit, cameraFeel.diveLimit),
+      clamp(-this.push * cameraFeel.dive, -cameraFeel.diveLimit, cameraFeel.diveLimit) *
+        poise(subject.speed),
       cameraFeel.settle,
       settle,
     )
@@ -259,7 +278,10 @@ export class DrivingCamera {
       68 +
       (mode === 'cinematic'
         ? 0
-        : (8 * fraction * fraction * (3 - 2 * fraction) + cameraRush.fov * this.rush) *
+        : (8 * fraction * fraction * (3 - 2 * fraction) +
+            cameraRush.fov *
+              this.rush *
+              (cameraRush.fastShare + (1 - cameraRush.fastShare) * poise(subject.speed))) *
           (0.26 + 0.74 * this.motion))
     camera.fov = damp(camera.fov, fov, 4, dt)
     camera.updateProjectionMatrix()

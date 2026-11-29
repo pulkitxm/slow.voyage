@@ -138,7 +138,9 @@ export class OpenScenery {
               x: plant.x,
               s: plant.s,
               radius: plant.radius,
-              top: plant.rise === undefined ? undefined : (plant.ground ?? 0) + plant.rise,
+              ...(plant.rise === undefined
+                ? {}
+                : { rise: plant.rise, top: (plant.ground ?? 0) + plant.rise }),
             })
     }
     const cardGeometry = this.foliage.distantTreeGeometries[0]

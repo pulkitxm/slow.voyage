@@ -120,6 +120,14 @@ on. Small steering corrections cancel the pull of puddles, potholes, slopes and
 landings, so a straight road stays straight until you steer, and a tap sets a new
 heading that is then held. Mouse steering and autodrive steer for themselves.
 
+Rocks stand as tall as they look. A rock lower than about four fifths of the
+wheel radius is driven over: the wheels climb it, the car bucks, loses some
+speed and carries on, and a rock that passes between the wheels is not felt. A
+taller rock is still a wall, so the pickup with its big wheels crosses slabs
+that stop a low car. The straight-line hold also lines the car up with a road
+it is nearly parallel to, so a lane change on a straight ends pointing along
+the road instead of creeping across it.
+
 Solid things have a height. A car in the air passes over the guard rails, rocks,
 stumps, marker posts, bushes, walkers and animals it clears, and steep banks and
 deep water only stop a car that is down on them. Trees, buildings and landmarks
@@ -134,7 +142,12 @@ Drag the scenery to orbit in chase view or look around in bonnet view. Scroll to
 zoom in chase view and double-click to reset the camera. When mouse driving is
 enabled, use the middle mouse button for camera movement. Bonnet look-around
 returns smoothly to the road after release. The field of view widens subtly at
-speed, and portrait framing gives the vehicle more room.
+speed, and portrait framing gives the vehicle more room. The view tips a
+little with hard acceleration and braking at town speeds and holds almost still
+when the car is fast; boost opens it gently and lets it close slowly, and the
+chase camera stops falling back beyond about 320 km/h. Standing water drags a
+car only up to the speed where its tyres start to plane, so fast cars no longer
+lurch through puddles.
 
 Standard controllers use the left stick to steer, right trigger to accelerate,
 and left trigger to brake. A starts, B is the handbrake, X toggles assistance,

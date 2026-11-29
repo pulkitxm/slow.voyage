@@ -16,28 +16,28 @@ export const stone: RoadsideKind = {
   size: [0.5, 1.3],
   rock: true,
   solid: 0.42,
-  rise: 0.5,
+  rise: 0.53,
 }
 export const slab: RoadsideKind = {
   url: slabUrl,
   size: [0.6, 1.5],
   rock: true,
   solid: 0.42,
-  rise: 0.5,
+  rise: 0.23,
 }
 export const boulder: RoadsideKind = {
   url: boulderUrl,
   size: [1.3, 3.4],
   rock: true,
   solid: 0.42,
-  rise: 0.5,
+  rise: 0.58,
 }
 export const quiver: RoadsideKind = { url: quiverUrl, size: [2.2, 3.6], solid: 0.14, glow: 2.1 }
 export const stump: RoadsideKind = {
   url: stumpUrl,
   size: [1.1, 1.9],
   solid: 0.3,
-  rise: 0.5,
+  rise: 0.55,
   glow: 1.7,
 }
 export const fernTall: RoadsideKind = {
