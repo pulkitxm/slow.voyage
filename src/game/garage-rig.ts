@@ -12,10 +12,9 @@ export const rigPalette = {
   pad: '#1d1e1f',
   steel: '#8d9398',
   post: '#8d9398',
-  ghost: 0.3,
 } as const
 
-export const doorLayout = { slats: 16, closed: 0.02, open: 0.965, pace: 0.55 } as const
+export const doorLayout = { slats: 16, open: 0.95, pace: 0.2, head: 0.1 } as const
 
 function tinted(geometry: THREE.BufferGeometry, color: string) {
   const solid = geometry.index ? geometry.toNonIndexed() : geometry
@@ -40,7 +39,8 @@ function merged(parts: THREE.BufferGeometry[]) {
 export interface BayRig {
   group: THREE.Group
   posts: THREE.Mesh[]
-  door: THREE.Mesh
+  door: THREE.Group
+  slats: THREE.Mesh[]
   carriages: THREE.Group[]
   arms: THREE.Group[]
   open: number
@@ -52,21 +52,22 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   const group = new THREE.Group()
   group.name = 'bay-rig'
   const width = door.to - door.from - 0.26
-  const slats: THREE.BufferGeometry[] = []
   const each = door.height / doorLayout.slats
-  for (let slat = 0; slat < doorLayout.slats; slat++) {
-    const last = slat === doorLayout.slats - 1
-    const face = new THREE.BoxGeometry(0.05, each * 0.82, width)
-    face.translate(0, -(slat + 0.45) * each, 0)
-    slats.push(tinted(face, last ? rigPalette.bar : rigPalette.slat))
-    const groove = new THREE.BoxGeometry(0.03, each * 0.2, width)
-    groove.translate(0, -(slat + 0.95) * each, 0)
-    slats.push(tinted(groove, rigPalette.groove))
+  const face = tinted(new THREE.BoxGeometry(0.05, each * 0.82, width), rigPalette.slat)
+  const groove = new THREE.BoxGeometry(0.03, each * 0.2, width)
+  groove.translate(0, -each * 0.5, 0)
+  const slat = merged([face, tinted(groove, rigPalette.groove)])
+  const foot = tinted(new THREE.BoxGeometry(0.07, each * 0.9, width), rigPalette.bar)
+  const shutter = new THREE.Group()
+  shutter.position.set(side * (front - 0.04), 0, -(door.from + door.to) / 2)
+  const slats: THREE.Mesh[] = []
+  for (let index = 0; index < doorLayout.slats; index++) {
+    const mesh = new THREE.Mesh(index === doorLayout.slats - 1 ? foot : slat, material)
+    mesh.castShadow = true
+    mesh.userData.rest = door.height - (index + 0.5) * each
+    slats.push(mesh)
+    shutter.add(mesh)
   }
-  const shutter = new THREE.Mesh(merged(slats), material)
-  shutter.position.set(side * (front - 0.04), door.height, -(door.from + door.to) / 2)
-  shutter.castShadow = true
-  shutter.receiveShadow = true
   group.add(shutter)
   const posts: THREE.Mesh[] = []
   const column = tinted(
@@ -75,9 +76,7 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
   )
   column.translate(0, 0.06 + bayRoom.postHeight / 2, 0)
   for (const offset of [-1, 1]) {
-    const look = (material as THREE.MeshStandardMaterial).clone()
-    look.transparent = true
-    const post = new THREE.Mesh(column, look)
+    const post = new THREE.Mesh(column, material)
     post.position.set(side * bay.v, 0, -(bay.u + offset * bayRoom.post))
     post.castShadow = true
     post.receiveShadow = true
@@ -133,25 +132,21 @@ export function buildBayRig(side: 1 | -1, material: THREE.Material): BayRig {
     group.add(carriage)
     carriages.push(carriage)
   }
-  const rig: BayRig = { group, posts, door: shutter, carriages, arms, open: 0, wanted: 0 }
+  const rig: BayRig = { group, posts, door: shutter, slats, carriages, arms, open: 0, wanted: 0 }
   setDoor(rig, 0)
   setLift(rig, liftGeometry.rest, 0, null)
   return rig
 }
 
-export function fadePost(rig: BayRig, offset: number, opacity: number) {
-  for (const post of rig.posts) {
-    if (post.userData.offset !== offset) continue
-    const look = post.material as THREE.MeshStandardMaterial
-    look.opacity = opacity
-    look.depthWrite = opacity > 0.95
-    post.castShadow = opacity > 0.5
-  }
-}
-
 export function setDoor(rig: BayRig, open: number) {
   rig.open = Math.min(1, Math.max(0, open))
-  rig.door.scale.y = 1 - rig.open * (doorLayout.open - doorLayout.closed) - doorLayout.closed
+  const height = garageLayout.door.height
+  const raised = rig.open * doorLayout.open * height
+  for (const slat of rig.slats) {
+    const y = (slat.userData.rest as number) + raised
+    slat.position.y = y
+    slat.visible = y < height + doorLayout.head
+  }
 }
 
 export function stepDoor(rig: BayRig, dt: number) {
@@ -185,7 +180,6 @@ export function disposeBayRig(rig: BayRig) {
     if (part instanceof THREE.Mesh) seen.add(part.geometry)
   })
   for (const geometry of seen) geometry.dispose()
-  for (const post of rig.posts) (post.material as THREE.Material).dispose()
 }
 
 export const hoseLayout = { segments: 26, sides: 6, radius: 0.012 } as const
@@ -326,6 +320,10 @@ export function puddleTexture() {
   return new THREE.CanvasTexture(canvas)
 }
 
+export const trayLayout = { long: 0.3, high: 0.035, wide: 0.2 } as const
+
+export const shadeLayout = { count: 9 } as const
+
 export const nutLayout = { perWheel: 5, wheels: 4, ring: 0.057, fall: 0.42, trays: 4 } as const
 
 const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -356,7 +354,9 @@ export class GarageProps {
   reels: THREE.Mesh[] = []
   parts: THREE.Group[] = []
   puddle: THREE.Mesh
+  jets: THREE.Mesh[] = []
   shades: THREE.Mesh[] = []
+  private jetLooks: THREE.MeshBasicMaterial[] = []
   private blot = shadeTexture()
   private shadeLooks: THREE.MeshBasicMaterial[] = []
   private rubber = new THREE.MeshStandardMaterial({ color: '#16181a', roughness: 0.8 })
@@ -423,9 +423,26 @@ export class GarageProps {
     this.puddle.receiveShadow = true
     this.puddle.renderOrder = 1
     this.group.add(this.puddle)
+    const stream = new THREE.CylinderGeometry(1, 0.22, 1, 10, 1, true)
+    for (let index = 0; index < 2; index++) {
+      const look = new THREE.MeshBasicMaterial({
+        color: '#e6f3fb',
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+      const mesh = new THREE.Mesh(stream, look)
+      mesh.visible = false
+      mesh.frustumCulled = false
+      mesh.renderOrder = 3
+      this.jetLooks.push(look)
+      this.jets.push(mesh)
+      this.group.add(mesh)
+    }
     const blob = new THREE.PlaneGeometry(1, 1)
     blob.rotateX(-Math.PI / 2)
-    for (let index = 0; index < 3; index++) {
+    for (let index = 0; index < shadeLayout.count; index++) {
       const look = new THREE.MeshBasicMaterial({
         color: '#000000',
         transparent: true,
@@ -448,7 +465,7 @@ export class GarageProps {
     this.nuts.frustumCulled = false
     this.nuts.castShadow = true
     this.falling = new Float32Array(this.count * 8).fill(-1)
-    const tray = new THREE.BoxGeometry(0.34, 0.035, 0.22)
+    const tray = new THREE.BoxGeometry(trayLayout.long, trayLayout.high, trayLayout.wide)
     for (let index = 0; index < nutLayout.trays; index++) {
       const mesh = new THREE.Mesh(tray, this.dark)
       mesh.visible = false
@@ -498,6 +515,7 @@ export class GarageProps {
     if (!tray) return
     tray.visible = true
     tray.position.set(x, y, z)
+    tray.castShadow = true
     tray.rotation.y = yaw
   }
   hub(index: number, position: THREE.Vector3 | null, yaw = 0) {
@@ -525,6 +543,23 @@ export class GarageProps {
     mesh.rotation.y = yaw
     mesh.scale.set(wide, 1, long)
     look.opacity = 0.5 * strength
+  }
+  jet(index: number, from: THREE.Vector3 | null, to?: THREE.Vector3, wide = 0.05, opacity = 0.5) {
+    const mesh = this.jets[index]
+    const look = this.jetLooks[index]
+    if (!mesh || !look) return
+    mesh.visible = from !== null && to !== undefined
+    if (!from || !to) return
+    spot.copy(to).sub(from)
+    const length = spot.length()
+    if (length < 1e-4) {
+      mesh.visible = false
+      return
+    }
+    mesh.quaternion.setFromUnitVectors(upward, spot.multiplyScalar(1 / length))
+    mesh.position.copy(from).addScaledVector(spot, length / 2)
+    mesh.scale.set(wide, length, wide)
+    look.opacity = opacity
   }
   wet(level: number, x = 0, z = 0, wide = 4, long = 7) {
     const shown = Math.min(1, Math.max(0, level))
@@ -585,7 +620,7 @@ export class GarageProps {
     for (const tray of this.trays) tray.visible = false
     for (const hub of this.hubs) hub.visible = false
     for (const hose of this.hoses) hose.hide()
-    for (const reel of this.reels) reel.visible = false
+    for (const jet of this.jets) jet.visible = false
     for (const part of this.parts) part.visible = false
   }
   dispose() {
@@ -603,6 +638,8 @@ export class GarageProps {
     this.blot?.dispose()
     this.shades[0]?.geometry.dispose()
     for (const look of this.shadeLooks) look.dispose()
+    for (const look of this.jetLooks) look.dispose()
+    this.jets[0]?.geometry.dispose()
     this.puddle.geometry.dispose()
     for (const hose of this.hoses) hose.mesh.geometry.dispose()
     this.reels[0]?.geometry.dispose()

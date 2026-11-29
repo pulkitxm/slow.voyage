@@ -96,7 +96,7 @@ export class Coverage {
     this.texture.minFilter = THREE.LinearFilter
     this.texture.needsUpdate = true
   }
-  stamp(kind: CoverKind, face: CoverFace, along: number, across: number, radius: number) {
+  stamp(kind: CoverKind, face: CoverFace, along: number, across: number, radius: number, gain = 1) {
     const { columns, rows } = coverLayout
     const channel = coverKinds.indexOf(kind)
     const band = coverFaces.indexOf(face) * rows
@@ -114,8 +114,11 @@ export class Coverage {
         const far = Math.hypot((x + 0.5 - centreX) / spanX, (y + 0.5 - centreY) / spanY)
         if (far >= 1) continue
         const at = ((band + y) * columns + x) * 4 + channel
-        const level = Math.round(255 * Math.min(1, (1 - far) * 2.4))
-        if (level > (this.data[at] as number)) this.data[at] = level
+        const soft = (1 - far) * (1 - far) * (3 - 2 * (1 - far))
+        const level = Math.round(255 * Math.min(1, soft * 1.6) * gain)
+        const now = this.data[at] as number
+        if (gain < 1) this.data[at] = Math.min(255, now + level)
+        else if (level > now) this.data[at] = level
       }
     this.texture.needsUpdate = true
   }
@@ -127,6 +130,13 @@ export class Coverage {
     const channel = coverKinds.indexOf(kind)
     const value = Math.round(255 * Math.min(1, Math.max(0, level)))
     for (let at = channel; at < this.data.length; at += 4) this.data[at] = value
+    this.texture.needsUpdate = true
+  }
+  raise(kind: CoverKind, level: number) {
+    const channel = coverKinds.indexOf(kind)
+    const value = Math.round(255 * Math.min(1, Math.max(0, level)))
+    for (let at = channel; at < this.data.length; at += 4)
+      if ((this.data[at] as number) < value) this.data[at] = value
     this.texture.needsUpdate = true
   }
   share(kind: CoverKind) {
@@ -162,14 +172,15 @@ export class GrimeUniforms {
     const span = this.span.value
     return Math.min(1, Math.max(0, (z - span.x) / Math.max(0.001, span.y - span.x)))
   }
-  stamp(kind: CoverKind, x: number, y: number, z: number, radius: number, top: boolean) {
+  scrub = { value: 0 }
+  stamp(kind: CoverKind, x: number, y: number, z: number, radius: number, top: boolean, gain = 1) {
     const along = this.along(z)
     const span = this.span.value
     const reach = radius / Math.max(0.5, span.y - span.x)
     this.cover.aspect.side = (span.y - span.x) / coverLayout.tall
     this.cover.aspect.top = (span.y - span.x) / (coverLayout.wide * 2)
-    if (top) this.cover.stamp(kind, 'top', along, x / (coverLayout.wide * 2) + 0.5, reach)
-    else this.cover.stamp(kind, x < 0 ? 'left' : 'right', along, y / coverLayout.tall, reach)
+    if (top) this.cover.stamp(kind, 'top', along, x / (coverLayout.wide * 2) + 0.5, reach, gain)
+    else this.cover.stamp(kind, x < 0 ? 'left' : 'right', along, y / coverLayout.tall, reach, gain)
   }
 }
 
@@ -181,6 +192,7 @@ uniform float grimeWet;
 uniform vec3 grimePaintNext;
 uniform sampler2D grimeCoats;
 uniform float grimeSlide;
+uniform float grimeScrub;
 varying vec3 vGrimeNormal;
 varying vec3 vGrimePosition;
 float grimeHash(vec3 p) {
@@ -239,8 +251,12 @@ grimeMask *= 1.0 - grimeRinsed;
 float grimeBubbles = grimeNoise(vGrimePosition * 16.0) * 0.6 + grimeNoise(vGrimePosition * 47.0) * 0.4;
 float grimeLather = smoothstep(0.25, 0.5, max(grimeCovered.g, grimeFoamed * 0.9) + (grimeBubbles - 0.5) * 0.3);
 grimeLather *= 1.0 - grimeRinsed;
+float grimeWiped = grimeScrub * smoothstep(0.2, 0.7, grimeCovered.r);
+float grimeStreak = grimeNoise(vec3(vGrimePosition.z * 3.0, vGrimePosition.y * 46.0 + vGrimePosition.x * 46.0, 7.0));
+grimeLather *= 1.0 - grimeWiped * (0.5 + 0.45 * smoothstep(0.3, 0.62, grimeStreak));
+grimeMask *= 1.0 - grimeWiped * 0.55 * smoothstep(0.25, 0.7, grimeStreak);
 float grimeThick = grimeLather;
-float grimeSprayed = smoothstep(0.25, 0.6, grimeCovered.r + grimeEdge);
+float grimeSprayed = (1.0 - grimeScrub) * smoothstep(0.06, 0.82, grimeCovered.r + grimeEdge * 0.4 * step(0.02, grimeCovered.r));
 float grimeDamp = grimeWet * (1.0 - grimeDried);
 float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * grimeDamp * grimeRinsed;
 `
@@ -258,6 +274,7 @@ export function applyGrime(material: THREE.MeshStandardMaterial, uniforms: Grime
     shader.uniforms.grimePaintNext = uniforms.paintNext
     shader.uniforms.grimeCoats = uniforms.coverMap
     shader.uniforms.grimeSlide = uniforms.slide
+    shader.uniforms.grimeScrub = uniforms.scrub
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${grimeVertex}`)
       .replace(
@@ -302,6 +319,6 @@ material.clearcoat *= 1.0 - max(grimeMask, grimeLather * 0.7);
         'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeMask * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
       )
   }
-  material.customProgramCacheKey = () => `${key}-grime-coats`
+  material.customProgramCacheKey = () => `${key}-grime-scrub`
   material.needsUpdate = true
 }

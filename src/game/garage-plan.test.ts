@@ -7,41 +7,39 @@ import {
   bayCentre,
   bayFurniture,
   bayInterior,
-  bayLifts,
   bayPlan,
   bayPosts,
   type CrewSide,
-  cameraInside,
   cameraRoom,
   crewRoom,
   crewRoute,
   crewSpace,
+  crosses,
   type DriveLeg,
   type DriveSample,
   distanceToRect,
-  doorway,
   drivePace,
   drivePath,
   driveSpeed,
   exitLane,
   exitLayout,
   freeSpot,
+  grow,
   inside,
   leavePath,
   legClear,
   liftGeometry,
   liftPose,
   liftReach,
+  liftRects,
   liftRise,
-  outsideShot,
   routeLength,
   type Shot,
   type ShotScene,
   type Spot,
   sampleLeg,
   shotFrame,
-  sightClear,
-  wheelSpot,
+  shotIndoors,
 } from './garage-plan'
 import { garageLayout } from './garages'
 import { vehicleMetrics } from './vehicles'
@@ -114,8 +112,7 @@ describe('garage bay plan', () => {
         const room = crewRoom(side, crewSpace.body)
         const stops: Spot[] = [
           plan.home(side),
-          ...mine.map((wheel) => wheelSpot(side, wheel)),
-          ...mine.map((wheel) => plan.stage(side, wheel.v)),
+          plan.trolley(side),
           { u: plan.lane(side), v: bayCentre(car) + 1.6 },
           { u: plan.lane(side), v: plan.nose },
           { u: plan.lane(side), v: plan.tail },
@@ -125,16 +122,11 @@ describe('garage bay plan', () => {
           if (Math.hypot(free.u - stop.u, free.v - stop.v) > 0.45)
             throw new Error(`${name}: a stop at ${stop.u},${stop.v} is inside something`)
         }
-        for (const wheel of mine)
-          for (const spot of [plan.fresh(side, wheel.v), plan.spent(side, wheel.v)]) {
-            expect(inside(bayInterior, spot)).toBe(true)
-            expect(Math.abs(spot.u - bayInterior.u0)).toBeGreaterThan(0.4)
-            for (const solid of plan.solids)
-              if (distanceToRect(solid, spot) < 0.36)
-                throw new Error(
-                  `${name}: a staged wheel at ${spot.u},${spot.v} is inside something`,
-                )
-          }
+        for (const wheel of mine) {
+          const kneel = { u: wheel.u + side * (wheel.width / 2 + 0.62), v: wheel.v }
+          expect(inside(bayInterior, kneel)).toBe(true)
+          expect(distanceToRect(plan.car, kneel)).toBeGreaterThan(crewSpace.body)
+        }
       }
     }
   })
@@ -230,7 +222,7 @@ describe('garage bay plan', () => {
       for (const wheel of wheels)
         expect(Math.abs(wheel.v - bayCentre(car)) - reach.along).toBeGreaterThan(wheel.radius * 0.5)
     }
-    for (const lift of bayLifts) {
+    for (const lift of liftRects(false)) {
       expect(lift.v1 - bay.v).toBeGreaterThanOrEqual(liftGeometry.tucked)
       expect(lift.v1 - bay.v).toBeLessThan(0.9)
       for (const post of bayPosts) {
@@ -252,8 +244,11 @@ describe('garage bay plan', () => {
       const top = liftPose(1, car, high)
       expect(top.car).toBeCloseTo(high, 5)
       expect(top.car + car.height).toBeLessThan(liftGeometry.beam - 0.2)
-      if (car.height < 1.5)
-        expect(top.car + car.clearance).toBeGreaterThan(liftGeometry.headroom - 0.1)
+      expect(top.car).toBeCloseTo(
+        Math.min(liftGeometry.high, liftGeometry.beam - 0.25 - car.height),
+        5,
+      )
+      if (car.height < 1.5) expect(top.car).toBeGreaterThan(0.9)
       let last = -1
       for (let step = 0; step <= 20; step++) {
         const pose = liftPose(step / 20, car, high)
@@ -263,7 +258,7 @@ describe('garage bay plan', () => {
     }
   })
   it('frames every shot clear of the lift posts, the car and the walls', () => {
-    const inside: Shot[] = ['rear', 'front', 'hub', 'carry', 'lift', 'under', 'tips']
+    const shots = Object.keys(shotIndoors) as Shot[]
     for (const { name, car, wheels } of everyCar) {
       const plan = bayPlan(car)
       const near = wheels.filter((wheel) => wheel.u > bay.u)
@@ -274,7 +269,7 @@ describe('garage bay plan', () => {
         lift: 0,
         drift: 0,
         direction: 1,
-        pose: { u: bay.u, v: bayCentre(car), heading: Math.PI / 2 },
+        pose: { u: bay.u, v: front - 8, heading: Math.PI / 2 },
       }
       const check = (shot: Shot, focus: Spot, height: number, lift: number) => {
         scene.focus = focus
@@ -282,30 +277,24 @@ describe('garage bay plan', () => {
         scene.lift = lift
         for (const drift of [-1, 0, 1]) {
           scene.drift = drift
-          const { eye, look } = shotFrame(shot, scene)
-          if (outsideShot(shot)) {
-            expect(eye.v).toBeLessThan(front - 1)
-            const through = eye.u + ((look.u - eye.u) * (front - eye.v)) / (look.v - eye.v)
-            if (look.v > front)
-              expect(Math.abs(through - bay.u)).toBeLessThan(door.to - bay.u - 0.5)
-            expect(doorway(eye, { u: bay.u + 4.4, v: front + 0.8 })).not.toBeNull()
-            expect(doorway(eye, { u: bay.u + 1, v: front + 3 })).toBeNull()
-          } else if (shot !== 'tips') {
-            expect(eye.u).toBeGreaterThanOrEqual(cameraRoom.near)
-            expect(eye.u).toBeLessThanOrEqual(bayInterior.u1 - cameraRoom.margin)
-            expect(eye.v).toBeGreaterThanOrEqual(bayInterior.v0 + cameraRoom.margin)
-            expect(eye.v).toBeLessThanOrEqual(bayInterior.v1 - cameraRoom.margin)
+          const { eye, look, fov } = shotFrame(shot, scene)
+          expect(fov).toBeLessThanOrEqual(50)
+          if (shotIndoors[shot]) {
+            expect(inside(grow(bayInterior, -cameraRoom.solid), eye)).toBe(true)
+            expect(distanceToRect(plan.car, eye)).toBeGreaterThan(cameraRoom.car)
             for (const solid of bayFurniture)
-              expect(distanceToRect(solid, eye)).toBeGreaterThan(0.25)
+              expect(distanceToRect(solid, eye)).toBeGreaterThan(cameraRoom.solid)
+          } else if (shot !== 'arrive') {
+            expect(eye.v).toBeLessThan(front - 0.75)
+            const through = eye.u + ((look.u - eye.u) * (front - eye.v)) / (look.v - eye.v)
+            if (look.v > front && shot !== 'leave')
+              expect(Math.abs(through - bay.u)).toBeLessThan(door.to - bay.u - 0.3)
           }
-          expect(eye.y).toBeGreaterThanOrEqual(cameraRoom.floor)
+          expect(eye.y).toBeGreaterThan(0.4)
           expect(eye.y).toBeLessThan(4.6)
-          expect(distanceToRect(plan.car, eye)).toBeGreaterThan(
-            shot === 'front' || shot === 'rear' ? 0.95 : 1.2,
-          )
           for (const post of bayPosts) {
-            expect(distanceToRect(post, eye)).toBeGreaterThan(1.1)
-            if (!sightClear(eye, look, [post], 0.12))
+            expect(distanceToRect(post, eye)).toBeGreaterThan(cameraRoom.solid)
+            if (look.v > front && crosses(grow(post, 0.12), eye, look))
               throw new Error(`${name}: a lift post blocks the ${shot} shot`)
           }
         }
@@ -314,29 +303,19 @@ describe('garage bay plan', () => {
         for (const wheel of near) {
           const face = { u: wheel.u + wheel.width / 2, v: wheel.v }
           check('hub', face, wheel.radius + lift, lift)
-          check('carry', { u: plan.lane(1), v: wheel.v }, 1, lift)
+          check(wheel.v > bayCentre(car) ? 'bow' : 'quarter', face, 0.9, lift)
         }
-        check('lift', scene.focus, 0.8, lift)
+        check('high', scene.focus, 0.8, lift)
       }
-      const flank = bay.u + car.halfWidth
-      for (const v of [plan.car.v1 - 0.4, bayCentre(car) + 0.9])
-        check('front', { u: flank, v }, 0.8, 0)
-      for (const v of [plan.car.v0 + 0.4, bayCentre(car) - 0.9])
-        check('rear', { u: flank, v }, 0.8, 0)
-      check('under', { u: bay.u, v: plan.car.v0 + 0.62 }, 1.5, liftGeometry.high)
       check('tips', scene.focus, 0.4, 0)
       check('ready', scene.focus, 0.8, 0)
+      check('arrive', scene.focus, 0.8, 0)
       for (const direction of [1, -1] as const) {
         scene.direction = direction
         check('leave', scene.focus, 0.8, 0)
       }
-      expect(inside.every((shot) => !outsideShot(shot))).toBe(true)
+      expect(shots.length).toBe(8)
     }
-    expect(cameraInside(-40, 0, -3)).toEqual({
-      u: cameraRoom.near,
-      v: bayInterior.v0 + cameraRoom.margin,
-      y: cameraRoom.floor,
-    })
   })
 })
 

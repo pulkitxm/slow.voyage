@@ -199,6 +199,7 @@ describe('garage floor', () => {
         calm: () => false,
         wheelCount: () => 4,
         hiss: () => {},
+        washing: () => {},
       } as unknown as GarageHooks
       const session = new GarageSession(scene, { site: () => ({ group, rig }) }, hooks)
       const lane = (index % 3) - 1

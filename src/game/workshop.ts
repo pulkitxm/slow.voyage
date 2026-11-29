@@ -4,7 +4,7 @@ import { bodyFootprint, bodyFor, bodyTire, wheelGeometry } from './car-bodies'
 import { engineSoundFor } from './engine-sound'
 import { ExhaustCrackle } from './exhaust-crackle'
 import { type BayCar, liftGeometry, liftReach } from './garage-plan'
-import { type GarageJob, GarageSession, type GarageStatus } from './garage-session'
+import { type GarageJob, GarageSession, type GarageStatus, type SurfaceHit } from './garage-session'
 import { GarageSites } from './garage-sites'
 import { garageLayout, nearestGarage } from './garages'
 import {
@@ -155,12 +155,17 @@ export class Workshop {
     })
     this.flames.visible = false
     this.session = new GarageSession(scene, this.sites, {
-      cover: (kind, point, radius, top) => {
+      cover: (kind, point, radius, top, gain) => {
         this.spot.copy(point).applyMatrix4(this.grime.frame.value)
-        this.grime.stamp(kind, this.spot.x, this.spot.y, this.spot.z, radius, top)
+        this.grime.stamp(kind, this.spot.x, this.spot.y, this.spot.z, radius, top, gain)
         if (kind === 'rinse') this.grime.wet.value = 1
       },
       coverFill: (kind, level) => this.grime.cover.fill(kind, level),
+      coverRaise: (kind, level) => this.grime.cover.raise(kind, level),
+      washing: (on) => {
+        this.grime.scrub.value = on ? 1 : 0
+      },
+      probe: (from, toward, hit) => this.probe(from, toward, hit),
       paintTint: (color) => {
         tintPaint(this.grime.paintNext.value, color)
       },
@@ -173,6 +178,7 @@ export class Workshop {
         this.grime.wet.value = Math.min(this.grime.wet.value, 0.3)
       },
       painted: (color) => {
+        this.grime.scrub.value = 0
         tintPaint(this.grime.paintNext.value, color)
         this.grime.cover.fill('paint', 1)
         this.paintHold = workshopFinish.hold
@@ -239,9 +245,37 @@ export class Workshop {
       calm: () => this.settings().motion === 'calm' || this.reduced?.matches === true,
     })
   }
+  private caster = new THREE.Raycaster()
+  private aimed = new THREE.Vector3()
+  private probe(from: THREE.Vector3, toward: THREE.Vector3, hit: SurfaceHit) {
+    const model = this.car()
+    const target = model.exterior ?? model.group
+    this.aimed.copy(toward).sub(from)
+    const far = this.aimed.length()
+    if (far < 1e-5) return false
+    this.caster.set(from, this.aimed.multiplyScalar(1 / far))
+    this.caster.far = far
+    for (const found of this.caster.intersectObject(target, true)) {
+      const mesh = found.object as THREE.Mesh
+      let seen = true
+      for (let part: THREE.Object3D | null = mesh; part; part = part.parent)
+        if (!part.visible) seen = false
+      if (!seen || !found.face) continue
+      const look = mesh.material
+      const solid = Array.isArray(look) ? look[found.face.materialIndex] : look
+      if (solid?.transparent && solid.opacity < 0.2) continue
+      hit.point.copy(found.point)
+      hit.normal.copy(found.face.normal).transformDirection(mesh.matrixWorld)
+      if (hit.normal.dot(this.aimed) > 0) hit.normal.negate()
+      hit.paint = solid === model.body
+      return true
+    }
+    return false
+  }
   private clearSweeps() {
     for (const kind of coverKinds) this.grime.cover.fill(kind, 0)
     this.grime.slide.value = 0
+    this.grime.scrub.value = 0
     this.paintHold = 0
   }
   outfit(model: VehicleModel) {

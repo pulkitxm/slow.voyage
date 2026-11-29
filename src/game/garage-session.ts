@@ -1,10 +1,27 @@
 import * as THREE from 'three'
-import { CrewMember, type CrewTool } from './garage-crew'
+import {
+  type Body,
+  block,
+  carSolids,
+  clearance,
+  type Disc,
+  discBlock,
+  discMarks,
+  liftSolids,
+  type Mark,
+  roomSolids,
+  type Solid,
+  type WheelRest,
+  wheelSolid,
+} from './garage-clearance'
+import { CrewMember, type CrewTool, crewLayout, toolMesh, toolReach } from './garage-crew'
 import {
   type BayCar,
   type BayPlan,
   bayCentre,
+  bayInterior,
   bayPlan,
+  bayPosts,
   bayRoom,
   type CrewSide,
   cameraRoom,
@@ -13,7 +30,7 @@ import {
   crewSpace,
   type DriveLeg,
   type DriveSample,
-  doorway,
+  distanceToRect,
   drivePace,
   drivePath,
   driveSpeed,
@@ -28,15 +45,18 @@ import {
   liftGeometry,
   liftPose,
   liftReach,
+  liftRects,
   liftRise,
   type Rect,
+  routeLength,
   type Shot,
   type ShotScene,
   type Spot,
   sampleLeg,
   shotFrame,
+  shotIndoors,
 } from './garage-plan'
-import { type BayRig, fadePost, GarageProps, nutLayout, rigPalette, setLift } from './garage-rig'
+import { type BayRig, GarageProps, nutLayout, setDoor, setLift } from './garage-rig'
 import {
   ease,
   easeBack,
@@ -79,9 +99,18 @@ export interface GarageSiteSource {
   site(garage: Garage): GarageSite | null
 }
 
+export interface SurfaceHit {
+  point: THREE.Vector3
+  normal: THREE.Vector3
+  paint: boolean
+}
+
 export interface GarageHooks {
-  cover(kind: CoverKind, point: THREE.Vector3, radius: number, top: boolean): void
+  cover(kind: CoverKind, point: THREE.Vector3, radius: number, top: boolean, gain?: number): void
   coverFill(kind: CoverKind, level: number): void
+  coverRaise(kind: CoverKind, level: number): void
+  washing(on: boolean): void
+  probe(from: THREE.Vector3, toward: THREE.Vector3, hit: SurfaceHit): boolean
   paintTint(color: string): void
   slide(amount: number): void
   washed(): void
@@ -108,21 +137,17 @@ export interface GarageHooks {
 export const garageTiming = {
   swing: 1,
   raise: 1.7,
-  loosen: 0.2,
-  pick: 0.26,
-  thread: 0.28,
-  tighten: 0.15,
-  torque: 0.12,
-  coat: 2.8,
-  foam: 1.6,
-  scrub: 1.7,
-  rinse: 1.6,
-  wipe: 1.5,
-  dry: 1.2,
+  loosen: 0.13,
+  pick: 0.17,
+  thread: 0.19,
+  tighten: 0.12,
+  station: 1.1,
   cure: 2.4,
-  bolt: 0.75,
+  sheet: 1.1,
+  bolt: 0.7,
   blip: 1.25,
   done: 3.2,
+  door: 18,
 } as const
 
 export const jobSteps: Record<GarageJob['kind'], string> = {
@@ -140,7 +165,7 @@ export const jobDone: Record<GarageJob['kind'], string> = {
 }
 
 export const carryLayout = {
-  ahead: 0.44,
+  ahead: 0.46,
   height: 0.98,
   pull: 0.3,
   floor: garageLayout.slab,
@@ -148,23 +173,44 @@ export const carryLayout = {
 } as const
 
 export const standLayout = {
-  height: 0.74,
-  half: 0.17,
-  out: 0.52,
-  along: 0.42,
-  beside: 1.02,
+  height: 0.8,
+  half: 0.2,
+  top: 0.17,
+  carry: { ahead: 0.45, lift: 0.5, reach: 0.61 },
+} as const
+
+export const wheelLayout = {
+  out: 0.62,
+  along: 0.22,
+  pace: 1.8,
+  back: 0.18,
+  fresh: 0.6,
+  wait: 1.25,
+  spent: { out: -0.1, along: 0.74 },
+  tray: { out: 0.85, along: 0.5 },
 } as const
 
 export const workLayout = {
-  paint: 0.7,
-  hand: 0.52,
-  roof: 0.58,
   reel: 3.1,
-  strokes: 5,
-  inward: 0.4,
-  lance: 0.3,
-  shoulder: 0.7,
-  stamp: { paint: 0.3, foam: 0.5, rinse: 0.5, dry: 0.42 },
+  pass: { lance: 1.25, spray: 0.72 },
+  strokes: 1.1,
+  stations: 3,
+  side: 0.62,
+  stamp: { paint: 0.24, foam: 0.42, rinse: 0.4, dry: 0.36 },
+  gain: { paint: 0.14, foam: 1, rinse: 1, dry: 1 },
+  wipe: 0.26,
+  aim: { car: 0.08, post: 0.12 },
+} as const
+
+export const partLayout = {
+  pieces: [
+    [-0.25, 0.25, -0.105, 0.105, -0.105, 0.105],
+    [-0.25, -0.15, -0.07, 0.03, -0.37, -0.03],
+    [0.15, 0.25, -0.07, 0.03, -0.37, -0.03],
+    [-0.03, 0.03, -0.03, 0.03, 0.05, 0.35],
+  ],
+  ahead: 0.62,
+  reach: 0.38,
 } as const
 
 export const bodySpring = { step: 1 / 120, most: 0.05 } as const
@@ -188,15 +234,32 @@ interface WheelProps {
   spent: THREE.Object3D
 }
 
-interface Station {
-  stand: Spot
-  from: number
-  to: number
-  shot: Shot
+export interface AuditItem {
+  name: string
+  solid: Solid
+  marks: Mark[]
+}
+
+export interface AuditPerson {
+  index: number
+  body: Body
+  knees: Mark[]
+  hands: Mark[]
+  tool: { from: Mark; to: Mark } | null
+  touch: string[]
+  carried: AuditItem[]
+}
+
+export interface Audit {
+  solids: Solid[]
+  people: AuditPerson[]
+  moving: boolean
+  lens: Mark
 }
 
 const { bay, front } = garageLayout
 const starOrder = [0, 2, 4, 1, 3] as const
+const room = roomSolids()
 
 function carryYaw(facing: number, outward: number) {
   return Math.atan2(outward * Math.cos(facing), -outward * Math.sin(facing))
@@ -206,7 +269,27 @@ function turnToward(from: number, to: number, t: number) {
   return from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * t
 }
 
-function standMesh() {
+function swung(
+  target: THREE.Vector3,
+  centre: THREE.Vector3,
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  t: number,
+) {
+  const a = Math.atan2(from.z - centre.z, from.x - centre.x)
+  const b = Math.atan2(to.z - centre.z, to.x - centre.x)
+  const angle = a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
+  const near = Math.hypot(from.x - centre.x, from.z - centre.z)
+  const far = Math.hypot(to.x - centre.x, to.z - centre.z)
+  const reach = near + (far - near) * (far > near ? t * t * t : 1 - (1 - t) ** 3)
+  return target.set(
+    centre.x + Math.cos(angle) * reach,
+    from.y + (to.y - from.y) * t,
+    centre.z + Math.sin(angle) * reach,
+  )
+}
+
+function trolleyMesh() {
   const group = new THREE.Group()
   const dark = new THREE.MeshStandardMaterial({ color: '#30353a', roughness: 0.6, metalness: 0.5 })
   const red = new THREE.MeshStandardMaterial({ color: '#b8352a', roughness: 0.5, metalness: 0.3 })
@@ -218,22 +301,51 @@ function standMesh() {
     group.add(mesh)
     return mesh
   }
-  add(new THREE.CylinderGeometry(0.16, 0.19, 0.03, 20), dark, 0.015)
-  add(new THREE.CylinderGeometry(0.018, 0.018, standLayout.height - 0.05, 10), dark, 0.37)
-  add(new THREE.BoxGeometry(0.36, 0.03, 0.26), red, standLayout.height - 0.015)
+  const { height, half } = standLayout
+  add(new THREE.BoxGeometry(half * 2, 0.03, half * 2), red, height - 0.015)
+  add(new THREE.BoxGeometry(half * 2 - 0.04, 0.025, half * 2 - 0.04), red, height * 0.45)
+  add(new THREE.BoxGeometry(half * 2 - 0.04, 0.025, half * 2 - 0.04), dark, 0.11)
+  for (const x of [-1, 1])
+    for (const z of [-1, 1]) {
+      const leg = add(new THREE.BoxGeometry(0.03, height - 0.1, 0.03), dark, height / 2 + 0.03)
+      leg.position.x = x * (half - 0.025)
+      leg.position.z = z * (half - 0.025)
+      const caster = add(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10), dark, 0.04)
+      caster.rotation.z = Math.PI / 2
+      caster.position.x = x * (half - 0.025)
+      caster.position.z = z * (half - 0.025)
+    }
   for (const [x, z, wide, long] of [
-    [0, 0.125, 0.36, 0.012],
-    [0, -0.125, 0.36, 0.012],
-    [0.175, 0, 0.012, 0.26],
-    [-0.175, 0, 0.012, 0.26],
+    [0, half - 0.006, half * 2, 0.012],
+    [0, -half + 0.006, half * 2, 0.012],
+    [half - 0.006, 0, 0.012, half * 2],
+    [-half + 0.006, 0, 0.012, half * 2],
   ] as const) {
-    const lip = add(new THREE.BoxGeometry(wide, 0.035, long), red, standLayout.height + 0.012)
+    const lip = add(new THREE.BoxGeometry(wide, 0.03, long), red, height + 0.012)
     lip.position.x = x
     lip.position.z = z
   }
-  group.visible = false
   return group
 }
+
+export const pedestal = { height: 0.58, base: 0.14 } as const
+
+function standMesh() {
+  const group = new THREE.Group()
+  const dark = new THREE.MeshStandardMaterial({ color: '#30353a', roughness: 0.6, metalness: 0.5 })
+  for (const [geometry, y] of [
+    [new THREE.CylinderGeometry(pedestal.base, pedestal.base + 0.02, 0.03, 18), 0.015],
+    [new THREE.CylinderGeometry(0.018, 0.018, pedestal.height - 0.04, 10), pedestal.height / 2],
+  ] as const) {
+    const mesh = new THREE.Mesh(geometry, dark)
+    mesh.position.y = y
+    mesh.castShadow = true
+    group.add(mesh)
+  }
+  return group
+}
+
+type StandState = 'parked' | 'hand' | 'floor' | 'lifting'
 
 export class GarageSession {
   phase: GaragePhase = 'idle'
@@ -247,13 +359,16 @@ export class GarageSession {
   roll = 0
   steer = 0
   speed = 0
-  under = false
   fov: number = cameraRoom.fov
+  cuts = 0
   light = 0
   wheelPlaces: WheelPlace[] = []
   crew = [new CrewMember(0), new CrewMember(1)]
   props = new GarageProps()
+  trolleys = [trolleyMesh(), trolleyMesh()]
+  guns = [toolMesh('wrench'), toolMesh('wrench')]
   stands = [standMesh(), standMesh()]
+  standing: StandState[] = ['parked', 'parked']
   mist: GarageSpray
   water: GarageSpray
   splash: GarageSpray
@@ -295,9 +410,14 @@ export class GarageSession {
   private stage = 0
   private swing = 0
   private travel = 0
+  private shifting = false
   private focus: Spot = { u: bay.u, v: bay.v }
   private focusHeight = 0.8
   private wheelProps: WheelProps[] = []
+  private wheelCarrier: (number | null)[] = []
+  private partCarrier: (number | null)[] = [null, null]
+  private obstacles = new Map<string, Rect>()
+  private touches: string[][] = [[], []]
   private clock = 0
   private doneLabel = ''
   private doneUntil = -1
@@ -306,8 +426,6 @@ export class GarageSession {
   private slid = 0
   private fromEye = new THREE.Vector3()
   private fromLook = new THREE.Vector3()
-  private viaEyes = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
-  private vias = 0
   private blend = 1
   private blendTime: number = cameraRoom.ease
   private shown: Shot | null = null
@@ -318,6 +436,7 @@ export class GarageSession {
   private point = new THREE.Vector3()
   private other = new THREE.Vector3()
   private third = new THREE.Vector3()
+  private fourth = new THREE.Vector3()
   private pipes: THREE.Vector3[] = []
   private route: number[] = []
   private raised: LiftPose = { arm: 0, car: 0, total: 0 }
@@ -332,7 +451,16 @@ export class GarageSession {
   private turn = new THREE.Quaternion()
   private tint = new THREE.Color()
   private white = new THREE.Color('#ffffff')
-  private ghost = 1
+  private hit: SurfaceHit = {
+    point: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    paint: false,
+  }
+  private struck: SurfaceHit = {
+    point: new THREE.Vector3(),
+    normal: new THREE.Vector3(),
+    paint: false,
+  }
   constructor(
     private scene: THREE.Scene,
     private sites: GarageSiteSource,
@@ -353,6 +481,7 @@ export class GarageSession {
     this.water = new GarageSpray(900, this.texture, 977)
     this.splash = new GarageSpray(500, this.texture, 131)
     scene.add(this.mist.points, this.water.points, this.splash.points)
+    for (const gun of this.guns) gun.rotation.set(0, 0.5, Math.PI / 2)
   }
   get active() {
     return this.phase !== 'idle'
@@ -390,6 +519,9 @@ export class GarageSession {
     target.u = -local.z
     target.v = this.side * local.x
     return target
+  }
+  private markOf(local: THREE.Vector3): Mark {
+    return { u: -local.z, v: this.side * local.x, y: local.y }
   }
   private facingTo(du: number, dv: number) {
     return Math.atan2(this.side * dv, -du)
@@ -445,20 +577,40 @@ export class GarageSession {
       this.look.copy(look)
       this.shown = 'ready'
     }
-    site.rig.wanted = 1
-    site.group.add(this.props.group, ...this.stands)
+    site.group.add(this.props.group, ...this.trolleys, ...this.stands)
     this.props.clear()
     this.props.wet(0)
     this.wetFloor = 0
+    this.obstacles.clear()
     this.wheelPlaces = []
-    for (let index = 0; index < this.hooks.wheelCount(); index++)
+    this.wheelCarrier = []
+    for (let index = 0; index < this.hooks.wheelCount(); index++) {
       this.wheelPlaces.push({ held: false, position: new THREE.Vector3(), yaw: 0, tilt: 0 })
-    for (const member of this.crew) {
+      this.wheelCarrier.push(null)
+    }
+    for (const [index, member] of this.crew.entries()) {
       site.group.add(member.root)
       member.root.visible = true
+      const side = this.memberSide(index)
+      const parked = this.plan.trolley(side)
+      const trolley = this.trolleys[index] as THREE.Group
+      this.place(parked.u, parked.v, carryLayout.floor, trolley.position)
+      trolley.add(this.guns[index] as THREE.Group)
+      ;(this.guns[index] as THREE.Group).position.set(0.04, standLayout.height + 0.05, -0.06)
+      this.obstacles.set(`trolley${index}`, this.around(parked, standLayout.half))
+      const tray = this.props.trays[index]
+      if (tray) {
+        ;(this.stands[index] as THREE.Group).add(tray)
+        tray.position.set(0, pedestal.height, 0)
+        tray.visible = true
+      }
+      this.parkStand(index)
     }
     this.homeCrew(true)
     return true
+  }
+  private around(spot: Spot, reach: number): Rect {
+    return { u0: spot.u - reach, u1: spot.u + reach, v0: spot.v - reach, v1: spot.v + reach }
   }
   private beginDrive(legs: DriveLeg[], speed: number) {
     this.leg = 0
@@ -481,12 +633,29 @@ export class GarageSession {
       crewSpace.body,
     )
   }
+  private clearSpot(index: number) {
+    const side = this.memberSide(index)
+    const home = this.homeSpot(index)
+    const member = this.crew[index] as CrewMember
+    const at = this.spotOf(member.root.position, this.spot)
+    if (at.v < this.centre + 0.4) return home
+    return freeSpot(
+      { u: home.u, v: Math.min(this.centre + crewSpace.rear, this.plan.car.v1 - 0.2) },
+      this.plan.solids,
+      crewRoom(side, crewSpace.body),
+      crewSpace.body,
+    )
+  }
+  private faceCar(index: number) {
+    return this.facingTo(-this.memberSide(index), 0)
+  }
   private homeCrew(instantly: boolean) {
     for (const [index, member] of this.crew.entries()) {
       const home = this.homeSpot(index)
-      const facing = this.facingTo(bay.u - home.u, this.centre - home.v)
+      const facing = this.faceCar(index)
       member.rest()
       member.pace = 0
+      this.touches[index] = []
       if (instantly) {
         member.hold('none')
         member.settle()
@@ -497,46 +666,56 @@ export class GarageSession {
       }
     }
   }
-  private lensRects: Rect[] = [
-    { u0: 0, u1: 0, v0: 0, v1: 0 },
-    { u0: 0, u1: 0, v0: 0, v1: 0 },
-  ]
-  private lens(index: number, world: THREE.Vector3) {
-    const rect = this.lensRects[index] as Rect
-    const local = this.site ? this.site.worldToLocal(this.point.copy(world)) : world
-    const u = -local.z
-    const v = this.side * local.x
-    rect.u0 = u - cameraRoom.lens
-    rect.u1 = u + cameraRoom.lens
-    rect.v0 = v - cameraRoom.lens
-    rect.v1 = v + cameraRoom.lens
-    return rect
-  }
   private solids() {
-    const { plan } = this
-    const list = this.under ? plan.solids.filter((solid) => solid !== plan.car) : [...plan.solids]
-    list.push(...plan.props)
-    if (!plan.props.length && this.wheelProps.length) list.push(...this.spentRects)
-    if (this.shown !== null) list.push(this.lens(0, this.camera), this.lens(1, this.cameraGoal))
-    return list
+    return [...this.plan.solids, ...this.liftObstacles(), ...this.obstacles.values()]
   }
-  private send(index: number, to: Spot, facing: number | null) {
+  private liftObstacles(): Rect[] {
+    if (this.swing <= 0.02) return liftRects(false)
+    const rects: Rect[] = []
+    const size = liftGeometry.carriage / 2 + 0.02
+    const { angle, length } = this.reach
+    for (const offset of [-1, 1]) {
+      const post = bay.u + offset * bayRoom.post
+      rects.push({ u0: post - size, u1: post + size, v0: bay.v - size, v1: bay.v + size })
+      const pivot = bay.u + offset * liftGeometry.pivot
+      for (const fore of [-1, 1])
+        for (let piece = 0; piece <= 4; piece++) {
+          const reach = (length * piece) / 4
+          rects.push(
+            this.around(
+              {
+                u: pivot - offset * Math.sin(angle) * reach,
+                v: bay.v + fore * Math.cos(angle) * reach,
+              },
+              liftGeometry.bar + 0.05,
+            ),
+          )
+        }
+    }
+    return rects
+  }
+  private send(index: number, to: Spot, facing: number | null, wide = false) {
     const member = this.crew[index]
     if (!member) return
     const side = this.memberSide(index)
-    const solids = this.solids()
     const from = this.spotOf(member.root.position, this.spot)
-    let points: Spot[] | null = null
-    for (const margin of member.laden ? [crewSpace.laden, crewSpace.body] : [crewSpace.body]) {
-      const room = crewRoom(side, crewSpace.body)
-      const start = freeSpot(from, solids, room, margin)
-      const goal = freeSpot(to, solids, room, margin)
-      const route = crewRoute(start, goal, solids, room, margin)
+    const found: { points: Spot[]; length: number }[] = []
+    if (this.standing[index] === 'hand') wide = true
+    for (const margin of wide ? [0.56, 0.42, 0.36] : [crewSpace.walk, crewSpace.body]) {
+      const solids = this.solids()
+      const space = crewRoom(side, wide ? 0.62 : crewSpace.body)
+      const start = freeSpot(from, solids, space, margin)
+      const goal = freeSpot(to, solids, space, crewSpace.body)
+      const route = crewRoute(start, goal, solids, space, margin, crewSpace.body)
       if (!route) continue
-      points = Math.hypot(start.u - from.u, start.v - from.v) > 0.02 ? [start, ...route] : route
-      break
+      const points =
+        Math.hypot(start.u - from.u, start.v - from.v) > 0.02 ? [start, ...route] : route
+      found.push({ points, length: routeLength(from, points) })
     }
-    if (!points) return
+    let shortest = Number.POSITIVE_INFINITY
+    for (const route of found) shortest = Math.min(shortest, route.length)
+    let points = found.find((route) => route.length <= shortest * 1.4 + 0.4)?.points
+    if (!points) points = [to]
     this.route.length = 0
     for (const point of points) this.route.push(this.side * point.v, -point.u)
     member.walk(this.route, facing)
@@ -639,6 +818,12 @@ export class GarageSession {
     this.stage = 0
     this.doneUntil = -1
     this.drying = false
+    for (const member of this.crew) {
+      member.rest()
+      if (member.stowing) member.hold('none')
+    }
+    for (const [index] of this.crew.entries())
+      if (this.standing[index] !== 'parked') this.parkStand(index)
     this.stages =
       job.kind === 'wash'
         ? this.washStages()
@@ -662,6 +847,7 @@ export class GarageSession {
   skip() {
     if (this.phase === 'entering') {
       this.arrive()
+      this.cut()
       return true
     }
     if (this.phase === 'leaving') {
@@ -676,9 +862,13 @@ export class GarageSession {
       return true
     }
     if (this.phase !== 'working' || !this.job) return false
-    this.complete(this.job)
-    this.homeCrew(true)
+    const job = this.job
+    this.complete(job, true)
     return true
+  }
+  private cut() {
+    this.shown = null
+    this.cuts++
   }
   private arrive() {
     this.phase = 'ready'
@@ -693,9 +883,12 @@ export class GarageSession {
     this.sample.u = bay.u
     this.sample.v = this.centre
     this.sample.heading = Math.PI / 2
-    if (this.rig) this.rig.wanted = 1
+    if (this.rig) {
+      this.rig.wanted = 1
+      if (this.rig.open < 0.86) setDoor(this.rig, 1)
+    }
   }
-  private complete(job: GarageJob) {
+  private complete(job: GarageJob, skipped = false) {
     const { hooks } = this
     if (job.kind === 'wash') hooks.washed()
     if (job.kind === 'paint') hooks.painted(job.color)
@@ -703,42 +896,67 @@ export class GarageSession {
       for (let index = 0; index < hooks.wheelCount(); index++)
         hooks.wheelSwap(index, job.style, job.finish)
       hooks.wheelsFitted(job.style, job.finish)
+      if (skipped) this.stackSpent()
     }
-    if (job.kind === 'exhaust') hooks.exhaustFitted(job.exhaust)
+    if (job.kind === 'exhaust') {
+      hooks.exhaustFitted(job.exhaust)
+      if (skipped && this.scrapAt) this.dropScrap(this.scrapAt)
+    }
+    hooks.washing(false)
     this.phase = 'ready'
     this.job = null
     this.doneLabel = jobDone[job.kind]
     this.doneUntil = this.clock + garageTiming.done
     this.restore()
-    this.homeCrew(false)
+    if (skipped) {
+      for (const [index] of this.crew.entries()) this.parkStand(index)
+      this.homeCrew(true)
+      this.shot = 'ready'
+      this.cut()
+    } else this.homeCrew(false)
+  }
+  private scrapAt: Spot | null = null
+  private dropScrap(spot: Spot) {
+    const old = this.props.parts[0] as THREE.Group
+    old.visible = true
+    this.place(spot.u, spot.v, carryLayout.floor + 0.11, old.position)
+    old.rotation.set(0, this.facingTo(0, 1) + Math.PI / 2, 0)
+    this.partCarrier[0] = null
+    this.obstacles.set('scrap', this.around(spot, partLayout.reach))
   }
   private restore() {
     this.stages = []
     this.stage = 0
     this.lift = this.swing = this.travel = 0
-    this.under = false
     this.drying = false
-    this.plan.props.length = 0
     this.shot = 'ready'
-    for (const place of this.wheelPlaces) {
+    for (const [index, place] of this.wheelPlaces.entries()) {
       place.held = false
       place.tilt = 0
+      this.wheelCarrier[index] = null
     }
-    for (const props of this.wheelProps) {
+    for (const [index, props] of this.wheelProps.entries()) {
       props.fresh.removeFromParent()
+      this.obstacles.delete(`fresh${index}`)
       if (!props.spent.visible) props.spent.removeFromParent()
     }
+    const scrap = this.props.parts[0]?.visible && this.partCarrier[0] === null
     this.props.clear()
-    for (const stand of this.stands) stand.visible = false
+    if (scrap && this.props.parts[0]) this.props.parts[0].visible = true
+    this.partCarrier = [null, null]
+    this.obstacles.delete('shelf')
     this.mist.clear()
     this.water.clear()
     this.splash.clear()
     this.hooks.hiss(0, 1000)
     if (this.rig) setLift(this.rig, liftPose(0, this.car).arm, 0, this.reach)
-    for (const member of this.crew) {
-      if (member.tool === 'wrench' || !this.active) member.hold('none')
+    for (const [index, member] of this.crew.entries()) {
+      if (member.resting || !this.active) member.hold('none')
       member.rest()
       member.pace = 0
+      this.touches[index] = []
+      if (this.standing[index] === 'floor' || this.standing[index] === 'lifting')
+        this.parkStand(index)
     }
   }
   private clearWheelProps() {
@@ -746,14 +964,24 @@ export class GarageSession {
       props.fresh.removeFromParent()
       props.spent.removeFromParent()
     }
+    for (const key of [...this.obstacles.keys()])
+      if (key.startsWith('fresh') || key.startsWith('spent')) this.obstacles.delete(key)
     this.wheelProps = []
-    this.spentRects = []
   }
   update(dt: number, settled: (pose: Pose, speed: number) => void) {
     if (this.phase === 'idle') return
     this.clock += dt
     const site = this.site
+    const travel = this.travel
+    const swing = this.swing
+    this.props.jet(0, null)
+    this.props.jet(1, null)
     if (this.phase === 'entering') {
+      const rig = this.rig
+      if (rig && rig.wanted < 1) {
+        const left = this.total - this.covered - (this.centre - front)
+        if (left < garageTiming.door) rig.wanted = 1
+      }
       if (this.leg >= this.legs.length || this.drive(this.legs, dt)) this.arrive()
     } else if (this.phase === 'leaving') {
       if (this.leg >= this.exit.length || this.drive(this.exit, dt)) {
@@ -766,8 +994,14 @@ export class GarageSession {
     } else {
       this.rock(0, dt)
       this.sway(0, dt)
-      if (this.phase === 'working' && this.job) this.work(this.job, dt)
     }
+    for (const member of this.crew) member.advance(dt)
+    if (this.phase === 'working' && this.job) this.work(this.job, dt)
+    this.shifting =
+      this.phase === 'entering' ||
+      this.phase === 'leaving' ||
+      Math.abs(this.travel - travel) > 1e-6 ||
+      Math.abs(this.swing - swing) > 1e-6
     const raised = liftPose(this.travel, this.car, this.height, this.raised)
     if (this.rig) setLift(this.rig, raised.arm, this.swing, this.reach)
     this.lift = raised.car
@@ -776,21 +1010,33 @@ export class GarageSession {
       for (const member of this.crew) member.look(car)
     }
     if (this.phase === 'entering' && site) {
-      const near = this.sample.v > front - 9 && this.sample.v < front + 1.5
+      const near = this.sample.v > front - 12 && this.sample.v < this.centre - 1.2
       const guide = this.crew[0] as CrewMember
       if (near) {
-        const wave = Math.sin(this.clock * 7) * 0.16
+        const wave = Math.sin(this.clock * 6) * 0.14
         guide.grip(
           null,
           this.other.set(
-            guide.root.position.x + Math.sin(guide.facing) * (0.28 + wave),
-            carryLayout.floor + 1.5 + wave * 0.5,
-            guide.root.position.z + Math.cos(guide.facing) * (0.28 + wave),
+            guide.root.position.x + Math.sin(guide.facing) * 0.26 - Math.cos(guide.facing) * 0.24,
+            carryLayout.floor + 1.62 + wave * 0.6,
+            guide.root.position.z + Math.cos(guide.facing) * 0.26 + Math.sin(guide.facing) * 0.24,
           ),
         )
       } else guide.grip(null, null)
     }
-    for (const member of this.crew) member.update(dt)
+    for (const [index, member] of this.crew.entries()) {
+      if (this.standing[index] !== 'hand') continue
+      const stand = this.stands[index] as THREE.Group
+      this.standCarry(member, stand.position)
+      stand.rotation.y = member.facing
+      member.reachLeft(
+        this.fourth.copy(stand.position).setY(stand.position.y + pedestal.height + 0.07),
+      )
+    }
+    for (const [index, member] of this.crew.entries()) {
+      member.animate(dt)
+      ;(this.guns[index] as THREE.Group).visible = member.tool !== 'wrench'
+    }
     this.props.update(dt)
     if (site) {
       const under = site.worldToLocal(this.point.set(this.pose.x, this.pose.y, this.pose.z))
@@ -800,21 +1046,33 @@ export class GarageSession {
         under.y,
         under.z,
         this.pose.yaw - site.rotation.y,
-        this.car.halfWidth * 2 + 0.5,
-        this.car.front + this.car.rear + 0.5,
+        this.car.halfWidth * 2 + 0.7,
+        this.car.front + this.car.rear + 0.7,
         1 / (1 + this.lift * 1.6),
       )
-      for (const [index, member] of this.crew.entries())
-        this.props.shade(
-          index + 1,
-          member.root.position.x,
-          carryLayout.floor,
-          member.root.position.z,
-          0,
-          0.75,
-          0.75,
-          0.8,
-        )
+      for (const [index, member] of this.crew.entries()) {
+        const { x, z } = member.root.position
+        this.props.shade(index + 1, x, carryLayout.floor, z, 0, 0.8, 0.8, 0.8)
+        const trolley = (this.trolleys[index] as THREE.Group).position
+        this.props.shade(index + 3, trolley.x, carryLayout.floor, trolley.z, 0, 0.7, 0.7, 0.7)
+      }
+      let shade = 5
+      for (const props of this.wheelProps)
+        for (const prop of [props.fresh, props.spent]) {
+          if (!prop.visible || !prop.parent || shade >= this.props.shades.length) continue
+          this.props.shade(
+            shade++,
+            prop.position.x,
+            carryLayout.floor,
+            prop.position.z,
+            0,
+            0.8,
+            0.8,
+            0.6,
+          )
+        }
+      for (; shade < this.props.shades.length; shade++)
+        this.props.shade(shade, 0, -50, 0, 0, 0, 0, 0)
     }
     this.runHoses()
     const floor = this.bayPose.y + 0.015
@@ -823,16 +1081,10 @@ export class GarageSession {
     this.splash.update(dt, floor)
     if (!this.drying) this.wetFloor = Math.max(0, this.wetFloor - dt / 26)
     this.props.wet(this.wetFloor, this.side * this.centre, -bay.u, 7.4, 4.6)
-    if (this.rig) {
-      const shot = this.shot
-      const seen = shot === 'arrive' || shot === 'ready' || shot === 'leave' || shot === 'tips'
-      this.ghost = dt > 0 ? damp(this.ghost, seen ? 1 : rigPalette.ghost, 3, dt) : this.ghost
-      fadePost(this.rig, 1, this.ghost)
-    }
     const within =
       this.side * (site?.worldToLocal(this.point.set(this.pose.x, 0, this.pose.z)).x ?? 0)
-    const lit = this.phase === 'ready' || this.phase === 'working' || within > front - 1.5
-    this.light = dt > 0 ? damp(this.light, lit ? 1 : 0, 1.6, dt) : this.light
+    const lit = this.phase === 'ready' || this.phase === 'working' || within > front - 6
+    this.light = dt > 0 ? damp(this.light, lit ? 1 : 0, 0.9, dt) : this.light
     this.frameCamera(dt)
   }
   private runHoses() {
@@ -849,13 +1101,12 @@ export class GarageSession {
         this.aim,
       )
       reel.position.copy(this.aim)
+      reel.visible = true
       const inlet = member.inlet(this.tip)
       if (!inlet) {
         hose.hide()
-        reel.visible = false
         continue
       }
-      reel.visible = true
       site.worldToLocal(inlet)
       const facing = member.facing
       const post = bay.u + side * (bayRoom.post + bayRoom.postSize / 2 + 0.3)
@@ -868,6 +1119,187 @@ export class GarageSession {
       hose.run(this.aim, this.other, this.third, inlet)
     }
   }
+  private wheelRest(wheel: number): WheelRest {
+    const hub = this.hub(wheel, this.point)
+    const size = this.hooks.wheelSize(wheel)
+    return { u: -hub.z, v: this.side * hub.x, y: hub.y, radius: size.radius, width: size.width }
+  }
+  private discOf(position: THREE.Vector3, yaw: number, flat: boolean, wheel: number): Disc {
+    const size = this.hooks.wheelSize(wheel)
+    return {
+      u: -position.z,
+      v: this.side * position.x,
+      y: position.y,
+      radius: size.radius,
+      width: size.width,
+      axleU: Math.sin(yaw),
+      axleV: this.side * Math.cos(yaw),
+      flat,
+    }
+  }
+  audit(): Audit {
+    const solids: Solid[] = [...room, ...liftSolids(this.raised.arm, this.swing, this.reach)]
+    const people: AuditPerson[] = this.crew.map((member, index) => {
+      const at = this.spotOf(member.root.position, { u: 0, v: 0 })
+      const facing = member.facing
+      const ahead = { u: -Math.cos(facing), v: this.side * Math.sin(facing) }
+      const knees: Mark[] = []
+      if (member.knee > 0.06)
+        knees.push({
+          u: at.u + ahead.u * member.knee,
+          v: at.v + ahead.v * member.knee,
+          y: carryLayout.floor + 0.3,
+        })
+      const hand = this.markOf(member.hand)
+      let tool: AuditPerson['tool'] = null
+      if (member.tool !== 'none' && !member.resting) {
+        const tip = this.markOf(member.tip)
+        tool =
+          Math.hypot(tip.u - hand.u, tip.v - hand.v, tip.y - hand.y) > 0.02
+            ? { from: hand, to: tip }
+            : {
+                from: hand,
+                to: { u: hand.u + ahead.u * 0.2, v: hand.v + ahead.v * 0.2, y: hand.y - 0.12 },
+              }
+      }
+      return {
+        index,
+        body: {
+          u: at.u + ahead.u * member.lead,
+          v: at.v + ahead.v * member.lead,
+          y0: carryLayout.floor,
+          y1: carryLayout.floor + member.stature,
+          radius: clearance.body,
+        },
+        knees,
+        hands: [hand, this.markOf(member.offHand)],
+        tool,
+        touch: this.touches[index] ?? [],
+        carried: [],
+      }
+    })
+    const parked = this.phase === 'ready' || this.phase === 'working'
+    const wheels: WheelRest[] = []
+    const wells: WheelRest[] = []
+    for (const [wheel, place] of this.wheelPlaces.entries()) {
+      if (parked) wells.push(this.wheelRest(wheel))
+      if (!place.held) {
+        if (parked) wheels.push(this.wheelRest(wheel))
+        continue
+      }
+      const disc = this.discOf(place.position, place.yaw, Math.abs(place.tilt) > Math.PI / 4, wheel)
+      const carrier = this.wheelCarrier[wheel] ?? null
+      const item = { name: 'held', solid: discBlock('held', disc), marks: discMarks(disc) }
+      if (carrier === null) solids.push(discBlock('fresh', disc))
+      else people[carrier]?.carried.push(item)
+    }
+    if (parked) {
+      solids.push(...carSolids(this.car, this.centre, this.lift, wells))
+      for (const wheel of wheels) solids.push(wheelSolid(wheel))
+    } else {
+      const { u, v, heading } = this.sample
+      const square = Math.abs(Math.sin(heading)) > 0.995
+      const reach = Math.hypot(this.car.halfWidth, Math.max(this.car.front, this.car.rear))
+      const wide = square ? this.car.halfWidth : reach
+      const nose = square ? (Math.sin(heading) > 0 ? this.car.front : this.car.rear) : reach
+      const tail = square ? (Math.sin(heading) > 0 ? this.car.rear : this.car.front) : reach
+      solids.push(block('car', u - wide, u + wide, v - tail, v + nose, 0, this.car.height + 0.2))
+    }
+    for (const [wheel, props] of this.wheelProps.entries()) {
+      if (props.fresh.visible && props.fresh.parent)
+        solids.push(
+          discBlock(
+            'fresh',
+            this.discOf(props.fresh.position, props.fresh.rotation.y, false, wheel),
+          ),
+        )
+      if (props.spent.visible && props.spent.parent)
+        solids.push(
+          discBlock(
+            'spent',
+            this.discOf(
+              props.spent.position,
+              props.spent.rotation.y,
+              Math.abs(props.spent.rotation.z) > Math.PI / 4,
+              wheel,
+            ),
+          ),
+        )
+    }
+    for (const trolley of this.trolleys) {
+      const at = this.spotOf(trolley.position, { u: 0, v: 0 })
+      const half = standLayout.half
+      solids.push(
+        block(
+          'trolley',
+          at.u - half,
+          at.u + half,
+          at.v - half,
+          at.v + half,
+          0,
+          carryLayout.floor + standLayout.height + 0.14,
+        ),
+      )
+    }
+    for (const [index, stand] of this.stands.entries()) {
+      const at = this.markOf(stand.position)
+      const reach = pedestal.base + 0.01
+      const solid: Solid = {
+        kind: 'bar',
+        name: 'stand',
+        from: { u: at.u, v: at.v },
+        to: { u: at.u, v: at.v },
+        half: reach,
+        y0: at.y,
+        y1: at.y + pedestal.height + 0.02,
+      }
+      const state = this.standing[index]
+      if (state === 'parked' || state === 'floor') solids.push(solid)
+      else {
+        const marks: Mark[] = []
+        for (let spoke = 0; spoke < 8; spoke++)
+          for (const y of [at.y, at.y + pedestal.height / 2, at.y + pedestal.height])
+            marks.push({
+              u: at.u + Math.cos((spoke * Math.PI) / 4) * reach,
+              v: at.v + Math.sin((spoke * Math.PI) / 4) * reach,
+              y,
+            })
+        people[index]?.carried.push({ name: 'stand', solid, marks })
+      }
+    }
+    for (const [index, part] of this.props.parts.entries()) {
+      if (!part.visible) continue
+      const pieces = this.partPieces(part)
+      const carrier = this.partCarrier[index] ?? null
+      if (carrier === null) solids.push(...pieces.map((piece) => piece.solid))
+      else
+        for (const piece of pieces)
+          people[carrier]?.carried.push({ name: 'part', solid: piece.solid, marks: piece.marks })
+    }
+    const eye = this.site ? this.site.worldToLocal(this.point.copy(this.camera)) : this.camera
+    return { solids, people, moving: this.shifting, lens: this.markOf(eye) }
+  }
+  private partPieces(part: THREE.Object3D) {
+    return partLayout.pieces.map(([x0, x1, y0, y1, z0, z1]) => {
+      const marks: Mark[] = []
+      for (const x of [x0, (x0 + x1) / 2, x1])
+        for (const y of [y0, y1])
+          for (const z of [z0, (z0 + z1) / 2, z1]) {
+            this.aim.set(x, y, z).applyEuler(part.rotation).add(part.position)
+            marks.push(this.markOf(this.aim))
+          }
+      const solid = block(
+        'part',
+        Math.min(...marks.map((mark) => mark.u)),
+        Math.max(...marks.map((mark) => mark.u)),
+        Math.min(...marks.map((mark) => mark.v)),
+        Math.max(...marks.map((mark) => mark.v)),
+        Math.min(...marks.map((mark) => mark.y)),
+        Math.max(...marks.map((mark) => mark.y)),
+      )
+      return { solid, marks }
+    })
+  }
   private work(job: GarageJob, dt: number) {
     const stage = this.stages[this.stage]
     if (!stage) {
@@ -879,19 +1311,45 @@ export class GarageSession {
     this.stage++
     if (this.stage >= this.stages.length) this.complete(job)
   }
-  private walkStep(index: number, to: () => Spot, facing: () => number | null): Step {
+  private walkStep(index: number, to: () => Spot, facing: () => number | null, wide = false): Step {
     const member = this.crew[index] as CrewMember
     return {
       time: 0,
-      begin: () => this.send(index, to(), facing()),
+      begin: () => this.send(index, to(), facing(), wide),
       until: () => !member.walking,
     }
   }
-  private faceCar(index: number) {
-    const side = this.memberSide(index)
-    return this.facingTo(-side, 0)
+  private standsClear(index: number) {
+    const member = this.crew[index] as CrewMember
+    const at = this.spotOf(member.root.position, this.spot)
+    const margin = crewSpace.clear + 0.3
+    if (distanceToRect(this.plan.car, at) < margin) return false
+    for (const rect of liftRects(true, this.reach.across, this.reach.along))
+      if (distanceToRect(rect, at) < margin) return false
+    return true
   }
-  private liftSteps(up: boolean, wanted: number = liftGeometry.rise): Step[] {
+  private clearStep(spot?: (index: number) => Spot): Step {
+    return {
+      time: 0,
+      begin: () => {
+        for (const [index, member] of this.crew.entries()) {
+          if (this.standsClear(index)) continue
+          member.crouch = member.kneel = member.lean = 0
+          member.work(null)
+          member.look(null)
+          if (this.standing[index] !== 'hand') member.grip(null, null)
+          this.touches[index] = []
+          this.send(index, spot ? spot(index) : this.clearSpot(index), this.faceCar(index))
+        }
+      },
+      until: () => this.crew.every((_member, index) => this.standsClear(index)),
+    }
+  }
+  private liftSteps(
+    up: boolean,
+    wanted: number = liftGeometry.rise,
+    spot?: (index: number) => Spot,
+  ): Step[] {
     const rise = liftRise(this.car, wanted)
     const swing: Step = {
       time: garageTiming.swing,
@@ -910,7 +1368,7 @@ export class GarageSession {
       },
       end: () => this.hooks.hiss(0, 1000),
     }
-    return up ? [swing, move] : [move, swing]
+    return up ? [this.clearStep(spot), swing, move] : [this.clearStep(spot), move, swing]
   }
   private view(shot: Shot, focus?: Spot, height?: number): Step {
     return { time: 0, begin: () => this.frame(shot, focus, height) }
@@ -919,7 +1377,18 @@ export class GarageSession {
     this.shot = shot
     if (focus) this.aimAt(focus)
     if (height !== undefined) this.focusHeight = height
-    this.goal()
+  }
+  private follow(index: number, height: number, tight = false, any = false) {
+    if (index !== 0 && !any) return
+    const member = this.crew[index] as CrewMember
+    const at = this.spotOf(member.root.position, this.spot)
+    const wide: Shot = this.shot === 'bow' || this.shot === 'quarter' ? this.shot : 'quarter'
+    const next: Shot =
+      at.v > this.centre + 0.25 ? 'bow' : at.v < this.centre - 0.25 ? 'quarter' : wide
+    this.shot = tight ? 'hub' : next
+    this.focus.u = (at.u + bay.u + this.car.halfWidth) / 2
+    this.focus.v = at.v
+    this.focusHeight = height
   }
   private aimAt(focus: Spot) {
     this.focus.u = focus.u
@@ -934,13 +1403,14 @@ export class GarageSession {
     member: CrewMember,
     target: THREE.Vector3,
     height: number = carryLayout.height,
+    ahead: number = carryLayout.ahead,
   ) {
     const facing = member.facing
     const bob = Math.sin(this.clock * 7.5) * 0.012 * Math.min(1, member.speed)
     return target.set(
-      member.root.position.x + Math.sin(facing) * carryLayout.ahead,
+      member.root.position.x + Math.sin(facing) * ahead,
       carryLayout.floor + height + bob,
-      member.root.position.z + Math.cos(facing) * carryLayout.ahead,
+      member.root.position.z + Math.cos(facing) * ahead,
     )
   }
   private hands(member: CrewMember, centre: THREE.Vector3, radius: number) {
@@ -952,21 +1422,616 @@ export class GarageSession {
     this.third.set(centre.x - sx * wide, centre.y, centre.z - sz * wide)
     member.grip(this.other, this.third)
   }
-  private standRect(spot: Spot): Rect {
-    const half = standLayout.half
-    return { u0: spot.u - half, u1: spot.u + half, v0: spot.v - half, v1: spot.v + half }
+  private probe(from: THREE.Vector3, toward: THREE.Vector3, hit: SurfaceHit) {
+    const site = this.site
+    if (!site) return false
+    site.localToWorld(this.fourth.copy(from))
+    site.localToWorld(this.aim.copy(toward))
+    if (!this.hooks.probe(this.fourth, this.aim, hit)) return false
+    site.worldToLocal(hit.point)
+    hit.normal.applyQuaternion(this.turn.copy(site.quaternion).invert())
+    return true
   }
-  private wheelSteps(
+  private panel(
     index: number,
-    wheel: number,
-    style: WheelStyle,
-    finish: RimFinish,
-    first: boolean,
+    lead: number,
+    along: boolean,
+    wave: number,
+    hit: SurfaceHit,
+    lowest = 0.22,
+  ) {
+    const member = this.crew[index] as CrewMember
+    const at = this.spotOf(member.root.position, this.spot)
+    const rect = this.plan.car
+    const { car } = this
+    const travel = member.facing - member.crab
+    const from = {
+      u: at.u + (along ? 0 : -Math.cos(travel) * lead),
+      v: at.v + (along ? lead : this.side * Math.sin(travel) * lead),
+    }
+    if (
+      from.u > rect.u0 - 0.1 &&
+      from.u < rect.u1 + 0.1 &&
+      from.v > rect.v0 - 0.1 &&
+      from.v < rect.v1 + 0.1
+    )
+      return false
+    const inner = { u: bay.u, v: clamp(from.v, rect.v0 + 0.5, rect.v1 - 0.5) }
+    const base = carryLayout.floor + this.lift
+    if (wave <= workLayout.side) {
+      const low = Math.max(lowest, car.clearance + 0.1)
+      const y = base + low + (car.height * 0.93 - low) * (wave / workLayout.side)
+      if (
+        !this.probe(
+          this.place(from.u, from.v, y, this.point),
+          this.place(inner.u, inner.v, y, this.other),
+          hit,
+        )
+      )
+        return false
+      const struck = this.spotOf(hit.point, this.spot)
+      return (
+        struck.u < rect.u0 + 0.1 ||
+        struck.u > rect.u1 - 0.1 ||
+        struck.v < rect.v0 + 0.1 ||
+        struck.v > rect.v1 - 0.1
+      )
+    }
+    const t = (wave - workLayout.side) / (1 - workLayout.side)
+    const du = from.u - inner.u
+    const dv = from.v - inner.v
+    const far = Math.max(0.01, Math.hypot(du, dv))
+    const reach = car.halfWidth * (0.85 - 0.6 * t)
+    const u = inner.u + (du / far) * reach
+    const v = inner.v + (dv / far) * reach
+    return this.probe(
+      this.place(u, v, base + car.height + 0.4, this.point),
+      this.place(u, v, base - 0.05, this.other),
+      hit,
+    )
+  }
+  private land(kind: CoverKind, hit: SurfaceHit, gain = 1) {
+    const { normal } = hit
+    const top = Math.max(normal.y, Math.abs(normal.x) * 0.9) > Math.abs(normal.z)
+    this.site?.localToWorld(this.fourth.copy(hit.point))
+    this.hooks.cover(kind, this.fourth, workLayout.stamp[kind], top, gain)
+  }
+  private aimClear(tool: CrewTool, joint: THREE.Vector3, goal: THREE.Vector3, far: number) {
+    if (far < 0.1) return false
+    const length = toolReach[tool]
+    const out = clamp(far - length - 0.18, 0.08, crewLayout.hold)
+    const rect = this.plan.car
+    const low = carryLayout.floor + this.lift + this.car.clearance - 0.07
+    const high = carryLayout.floor + this.lift + this.car.height + 0.07
+    const margin = workLayout.aim
+    for (const reach of [
+      out,
+      out + length * 0.25,
+      out + length * 0.5,
+      out + length * 0.75,
+      out + length,
+    ]) {
+      this.fourth
+        .copy(goal)
+        .sub(joint)
+        .multiplyScalar(reach / far)
+        .add(joint)
+      const at = this.spotOf(this.fourth, this.spot)
+      for (const post of bayPosts) if (distanceToRect(post, at) < margin.post) return false
+      if (this.fourth.y < low || this.fourth.y > high) continue
+      if (distanceToRect(rect, at) < margin.car) return false
+    }
+    return true
+  }
+  private postsClear(from: THREE.Vector3, to: THREE.Vector3) {
+    const a = this.spotOf(from, { u: 0, v: 0 })
+    const b = this.spotOf(to, { u: 0, v: 0 })
+    return legClear(bayPosts, a, b, 0.14)
+  }
+  private spray(index: number, kind: 'foam' | 'rinse' | 'paint', dt: number) {
+    const member = this.crew[index] as CrewMember
+    const site = this.site
+    if (!site) return false
+    const tip = site.worldToLocal(member.toolTip(this.tip))
+    const aimed = this.hit.point
+    this.third.copy(aimed).sub(tip)
+    const far = this.third.length()
+    if (far < 0.05) return false
+    this.third.multiplyScalar((far + 0.4) / far).add(tip)
+    const from = this.other.copy(tip)
+    if (!this.postsClear(from, aimed)) return false
+    if (!this.probe(from, this.third, this.struck)) return false
+    const struck = this.struck
+    if (kind === 'paint' && !struck.paint) return false
+    const nozzle = site.localToWorld(this.other.copy(tip))
+    const landed = site.localToWorld(this.third.copy(struck.point))
+    if (kind === 'paint') {
+      this.mist.cone(nozzle, landed, 1500, dt, 0.2, 3.4)
+      this.hooks.hiss(0.42, 3200)
+      this.land('paint', struck, workLayout.gain.paint)
+      return true
+    }
+    if (kind === 'foam') {
+      this.mist.cone(nozzle, landed, 900, dt, 0.2, 5.2)
+      this.props.jet(index, tip, struck.point, 0.11, 0.2)
+      this.hooks.hiss(0.5, 900)
+      this.land('foam', struck)
+      this.wetFloor = Math.min(0.5, this.wetFloor + dt * 0.03)
+      return true
+    }
+    this.water.cone(nozzle, landed, 1100, dt, 0.06, 9)
+    this.props.jet(index, tip, struck.point, 0.04, 0.5)
+    this.fourth.copy(nozzle).sub(landed).normalize()
+    this.splash.burst(landed, this.fourth, 260, dt, 2.6)
+    const sill = this.bayPose.y + this.lift + Math.max(0.2, this.car.clearance)
+    if (landed.y > sill + 0.1) {
+      this.fourth.set(landed.x, sill, landed.z)
+      this.aim.set(landed.x, this.bayPose.y, landed.z)
+      this.water.emit(this.fourth, this.aim, 70, dt, 0.5, 0.42, 0.9)
+    }
+    this.hooks.hiss(0.85, 2400)
+    this.hooks.sheen(1)
+    this.land('rinse', struck)
+    this.wetFloor = Math.min(1, this.wetFloor + dt * 0.11)
+    return true
+  }
+  private rangePass(
+    index: number,
+    tool: CrewTool,
+    kind: 'foam' | 'rinse' | 'paint',
+    path: () => Spot[],
+    part: 'side' | 'top' | 'all',
+    leads: readonly number[],
+    crabbed: boolean,
   ): Step[] {
+    const member = this.crew[index] as CrewMember
+    const side = this.memberSide(index)
+    let phase = index * 0.37
+    let heading = 1
+    let aiming = false
+    const held = new THREE.Vector3()
+    return [
+      {
+        time: 0,
+        begin: () => {
+          member.hold(tool)
+          this.touches[index] = []
+          this.send(index, path()[0] as Spot, this.faceCar(index))
+        },
+        run: () => this.follow(index, 0.95),
+        until: () => !member.walking,
+      },
+      {
+        time: 0,
+        begin: () => {
+          const points = path()
+          const first = points[0] as Spot
+          const last = points[points.length - 1] as Spot
+          heading = Math.sign(last.v - first.v) || 1
+          void first
+          this.route.length = 0
+          for (const point of points.slice(1)) this.route.push(this.side * point.v, -point.u)
+          member.pace = tool === 'lance' ? workLayout.pass.lance : workLayout.pass.spray
+          member.brace = tool === 'lance'
+          const wanted = this.facingTo(-side, 0) - this.facingTo(0, heading)
+          member.crab = crabbed
+            ? clamp(Math.atan2(Math.sin(wanted), Math.cos(wanted)), -0.6, 0.6)
+            : 0
+          member.walk(this.route, null)
+        },
+        run: (_t, dt) => {
+          phase += dt * workLayout.strokes
+          const cycle = phase % 1
+          const swing = cycle < 0.5 ? cycle * 2 : 2 - cycle * 2
+          const wave =
+            part === 'side'
+              ? swing * workLayout.side
+              : part === 'top'
+                ? workLayout.side + 0.02 + swing * (1 - workLayout.side - 0.02)
+                : swing
+          let found = false
+          for (const lead of leads) {
+            if (!this.panel(index, lead, false, wave, this.hit)) continue
+            member.shoulder(-1, this.third)
+            this.third.y -= 0.1
+            const near = this.third.distanceTo(this.hit.point)
+            if (!this.aimClear(tool, this.third, this.hit.point, near)) continue
+            this.other.copy(this.hit.point)
+            if (
+              this.probe(this.third, this.other, this.struck) &&
+              this.struck.point.distanceTo(this.third) < near - 0.05
+            )
+              continue
+            member.work(this.hit.point, false, 0.18)
+            member.look(this.hit.point)
+            held.copy(this.hit.point)
+            aiming = true
+            found = this.spray(index, kind, dt)
+            if (found) break
+          }
+          if (!found) {
+            this.hooks.hiss(0, 1000)
+            if (aiming) {
+              member.shoulder(-1, this.third)
+              this.third.y -= 0.1
+              if (!this.aimClear(tool, this.third, held, this.third.distanceTo(held))) {
+                member.work(null)
+                member.look(null)
+                aiming = false
+              }
+            }
+          }
+          this.follow(index, 0.95)
+        },
+        until: () => !member.walking,
+        end: () => {
+          member.work(null)
+          member.look(null)
+          member.brace = false
+          member.pace = 0
+          member.crab = 0
+          this.hooks.hiss(0, 1000)
+        },
+      },
+    ]
+  }
+  private contactPass(
+    index: number,
+    tool: CrewTool,
+    kind: CoverKind,
+    radius: number,
+    from: number,
+    to: number,
+  ): Step[] {
+    const member = this.crew[index] as CrewMember
+    const side = this.memberSide(index)
+    const steps: Step[] = []
+    const count = workLayout.stations
+    for (let station = 0; station < count; station++) {
+      const v = from + ((to - from) * (station + 0.5)) / count
+      steps.push(
+        {
+          time: 0,
+          begin: () => {
+            if (station === 0) member.hold(tool)
+            this.touches[index] = []
+            this.send(index, { u: this.plan.band(side), v }, this.faceCar(index))
+          },
+          run: () => this.follow(index, 0.9),
+          until: () => !member.walking,
+        },
+        {
+          time: garageTiming.station,
+          begin: () => {
+            this.touches[index] = ['car', 'wheel']
+          },
+          run: (t) => {
+            const arm =
+              this.side * member.shoulder(-1, this.third).x - this.side * member.root.position.x
+            const sweep = arm + Math.sin(t * Math.PI * 3) * 0.42
+            const wave = 0.5 - 0.5 * Math.cos(t * Math.PI * 2.5 + station)
+            this.follow(index, 0.9)
+            const goal = this.hit.point
+            let found = false
+            for (const pick of [wave, wave * workLayout.side]) {
+              if (!this.panel(index, sweep, true, pick, this.hit, 0.5)) continue
+              member.shoulder(-1, this.third)
+              this.third.y -= 0.1
+              const span = this.third.distanceTo(goal)
+              if (span > crewLayout.reach + toolReach[tool] - 0.01) continue
+              this.other.copy(goal)
+              if (
+                this.probe(this.third, this.other, this.struck) &&
+                this.struck.point.distanceTo(this.third) < span - 0.05
+              )
+                continue
+              this.fourth.copy(goal).sub(this.third).normalize()
+              if (this.fourth.dot(this.hit.normal) > -0.35) continue
+              found = true
+              break
+            }
+            if (!found) return
+            if (member.reached) {
+              this.site?.localToWorld(this.fourth.copy(member.tip))
+              const { normal } = this.hit
+              const top = Math.max(normal.y, Math.abs(normal.x) * 0.9) > Math.abs(normal.z)
+              this.hooks.cover(kind, this.fourth, radius, top)
+              if (kind === 'paint') {
+                this.slid = Math.min(0.2, this.slid + 0.0004)
+                this.hooks.slide(this.slid)
+              }
+            }
+            member.work(goal, true)
+            member.look(goal)
+            const height = goal.y - carryLayout.floor
+            member.crouch = clamp((0.95 - height) * 0.9, 0, 0.5)
+            member.lean = 0.16
+          },
+          end: () => {
+            member.work(null)
+            member.look(null)
+            member.crouch = member.lean = 0
+            this.touches[index] = []
+          },
+        },
+      )
+    }
+    return steps
+  }
+  private raising(kind: CoverKind, time: number): Step {
+    return { time, run: (t) => this.hooks.coverRaise(kind, ease(t)) }
+  }
+  private laneRun(index: number, forward: boolean): Spot[] {
+    const side = this.memberSide(index)
+    const u = bay.u + side * (this.car.halfWidth + crewSpace.spray)
+    const rect = this.plan.car
+    const ends = [
+      { u, v: Math.max(rect.v0 - 0.3, this.plan.trolley(side).v + 0.95) },
+      { u, v: Math.min(rect.v1 + 0.3, bayInterior.v1 - 1.25) },
+    ]
+    return forward ? ends : ends.reverse()
+  }
+  private bandRun(index: number, forward: boolean): Spot[] {
+    const side = this.memberSide(index)
+    const u = this.plan.band(side)
+    const rect = this.plan.car
+    const tail = this.plan.tail
+    const nose = this.plan.nose
+    const near = bay.u + side * 0.45
+    const points = [
+      { u: near, v: tail },
+      { u, v: tail },
+      { u, v: nose },
+      { u: near, v: nose },
+    ]
+    if (nose - rect.v1 < 0.42) points.pop()
+    return forward ? points : points.reverse()
+  }
+  private paintStages(color: string): Stage[] {
+    const coat = [0, 1].map(
+      (index) =>
+        new Track([
+          ...this.rangePass(
+            index,
+            'spray',
+            'paint',
+            () => this.bandRun(index, true),
+            'side',
+            [0.75, 0.5],
+            false,
+          ),
+          ...this.rangePass(
+            index,
+            'spray',
+            'paint',
+            () => this.bandRun(index, false),
+            'top',
+            [0.75, 0.5],
+            false,
+          ),
+        ]),
+    )
+    const begin = new Track([
+      {
+        time: 0,
+        begin: () => {
+          this.hooks.washing(false)
+          this.hooks.paintTint(color)
+          this.hooks.coverFill('paint', 0)
+          this.mist.style(this.tint.set(color).lerp(this.white, 0.45), 0.05, 0.3, 0.5, 2.4)
+        },
+      },
+    ])
+    return [
+      { label: 'Spraying the new colour', tracks: [begin, ...coat] },
+      {
+        label: 'Letting it cure',
+        tracks: [
+          new Track([
+            {
+              time: 0,
+              begin: () => {
+                this.hooks.hiss(0, 1000)
+                this.hooks.sheen(1)
+                this.frame('ready')
+                this.homeCrew(false)
+              },
+            },
+            this.raising('paint', garageTiming.cure),
+          ]),
+        ],
+      },
+    ]
+  }
+  private washStages(): Stage[] {
+    const rect = this.plan.car
+    const pass = (make: (index: number) => Step[]) => [0, 1].map((index) => new Track(make(index)))
+    const begin = new Track([
+      {
+        time: 0,
+        begin: () => {
+          this.slid = 0
+          this.hooks.slide(0)
+          this.hooks.washing(true)
+          for (const kind of ['paint', 'foam', 'rinse', 'dry'] as const)
+            this.hooks.coverFill(kind, 0)
+          this.mist.style('#fbfdff', 0.1, 0.8, 1.6, 1.2)
+          this.water.style('#dcecf8', 0.05, 0.75, 4.2, 0.4)
+          this.splash.style('#e4f0f8', 0.03, 0.65, 7, 1.2)
+        },
+      },
+    ])
+    return [
+      {
+        label: 'Covering it in foam',
+        tracks: [
+          begin,
+          ...pass((index) =>
+            this.rangePass(
+              index,
+              'lance',
+              'foam',
+              () => this.laneRun(index, true),
+              'all',
+              [0.3, 1, -0.6],
+              true,
+            ),
+          ),
+        ],
+      },
+      {
+        label: 'Scrubbing',
+        tracks: pass((index) =>
+          this.contactPass(index, 'sponge', 'paint', workLayout.wipe, rect.v1, rect.v0),
+        ),
+      },
+      {
+        label: 'Rinsing it off',
+        tracks: [
+          ...pass((index) =>
+            this.rangePass(
+              index,
+              'lance',
+              'rinse',
+              () => this.laneRun(index, true),
+              'all',
+              [0.3, 1, -0.6],
+              true,
+            ),
+          ),
+        ],
+      },
+      {
+        label: 'Drying off',
+        tracks: [
+          new Track([
+            {
+              time: 0,
+              begin: () => {
+                this.hooks.hiss(0, 1000)
+                this.drying = true
+              },
+            },
+            this.raising('rinse', garageTiming.sheet),
+          ]),
+          ...pass((index) =>
+            this.contactPass(index, 'cloth', 'dry', workLayout.stamp.dry, rect.v1, rect.v0),
+          ),
+        ],
+      },
+      {
+        label: 'Finishing up',
+        tracks: [
+          new Track([
+            {
+              time: 0,
+              begin: () => {
+                this.drying = false
+                this.frame('ready')
+                this.homeCrew(false)
+              },
+            },
+            this.raising('dry', garageTiming.sheet),
+          ]),
+        ],
+      },
+    ]
+  }
+  private standRest(index: number, target: THREE.Vector3) {
+    const parked = this.plan.trolley(this.memberSide(index))
+    return this.place(parked.u, parked.v + 0.38, carryLayout.floor, target)
+  }
+  private parkStand(index: number) {
+    const stand = this.stands[index] as THREE.Group
+    this.standRest(index, stand.position)
+    stand.rotation.y = 0
+    this.standing[index] = 'parked'
+    this.obstacles.set(
+      `stand${index}`,
+      this.around(this.spotOf(stand.position, { u: 0, v: 0 }), 0.15),
+    )
+    this.crew[index]?.reachLeft(null)
+  }
+  private standCarry(member: CrewMember, target: THREE.Vector3) {
+    const facing = member.facing
+    const { ahead, lift } = standLayout.carry
+    return target.set(
+      member.root.position.x + Math.sin(facing) * ahead,
+      carryLayout.floor + lift,
+      member.root.position.z + Math.cos(facing) * ahead,
+    )
+  }
+  private gearUp(index: number): Step[] {
+    const member = this.crew[index] as CrewMember
+    const stand = this.stands[index] as THREE.Group
+    const from = new THREE.Vector3()
+    const to = new THREE.Vector3()
+    return [
+      this.walkStep(
+        index,
+        () => this.homeSpot(index),
+        () => this.facingTo(0, -1),
+      ),
+      {
+        time: 0.5,
+        begin: () => {
+          from.copy(stand.position)
+          this.standing[index] = 'lifting'
+          this.obstacles.delete(`stand${index}`)
+          member.hold('wrench')
+        },
+        run: (t) => {
+          swung(stand.position, member.root.position, from, this.standCarry(member, to), ease(t))
+          member.lean = 0.1 * Math.sin(t * Math.PI)
+          member.reachLeft(
+            this.fourth.copy(stand.position).setY(stand.position.y + pedestal.height + 0.07),
+          )
+        },
+        end: () => {
+          member.lean = 0
+          this.standing[index] = 'hand'
+        },
+      },
+    ]
+  }
+  private gearDown(index: number): Step[] {
+    const member = this.crew[index] as CrewMember
+    const stand = this.stands[index] as THREE.Group
+    const from = new THREE.Vector3()
+    const to = new THREE.Vector3()
+    return [
+      this.walkStep(
+        index,
+        () => this.homeSpot(index),
+        () => this.facingTo(0, -1),
+        true,
+      ),
+      {
+        time: 0.5,
+        begin: () => {
+          from.copy(stand.position)
+          this.standRest(index, to)
+          this.standing[index] = 'lifting'
+          member.lean = 0.2
+        },
+        run: (t) => {
+          swung(stand.position, member.root.position, from, to, ease(t))
+          member.reachLeft(
+            this.fourth.copy(stand.position).setY(stand.position.y + pedestal.height + 0.07),
+          )
+        },
+        end: () => {
+          this.parkStand(index)
+          member.hold('none')
+          member.lean = 0
+        },
+      },
+    ]
+  }
+  private wheelSteps(index: number, wheel: number, style: WheelStyle, finish: RimFinish): Step[] {
     const member = this.crew[index] as CrewMember
     const stand = this.stands[index] as THREE.Group
     const side = this.memberSide(index)
-    const plan = this.plan
     const size = this.hooks.wheelSize(wheel)
     const place = this.wheelPlaces[wheel] as WheelPlace
     const hub = new THREE.Vector3()
@@ -975,36 +2040,55 @@ export class GarageSession {
     const to = new THREE.Vector3()
     const nut = new THREE.Vector3()
     const hand = new THREE.Vector3()
+    const steady = new THREE.Vector3()
     const rest = this.hub(wheel, new THREE.Vector3())
     const measured = { u: -rest.z, v: this.side * rest.x }
-    const end = measured.v >= this.centre ? 1 : -1
+    const fore = measured.v >= this.centre
     const face = { u: measured.u + side * (size.width / 2), v: measured.v }
-    const kneel = freeSpot(
-      { u: face.u + side * standLayout.out, v: face.v + end * standLayout.along },
-      plan.solids,
-      crewRoom(side, crewSpace.body),
-      crewSpace.laden,
-    )
-    const trolley = { u: kneel.u + side * 0.08, v: face.v + end * standLayout.beside }
+    const away = fore ? 1 : -1
+    const left = this.leftward(index)
+    const back = {
+      u: face.u + side * (wheelLayout.out + wheelLayout.back),
+      v: face.v + left * wheelLayout.along,
+    }
+    const kneel = { u: face.u + side * wheelLayout.out, v: face.v + left * wheelLayout.along }
+    const outside = this.car.halfWidth + size.width / 2 + carryLayout.ahead + 0.06
+    const approach = {
+      u: side > 0 ? Math.max(kneel.u, bay.u + outside) : Math.min(kneel.u, bay.u - outside),
+      v: kneel.v,
+    }
+    const spentSpot = this.spentSpot(wheel, index, fore)
+    const freshSpot = this.freshSpot(wheel, index, fore)
+    const standSpot = {
+      u: face.u + side * wheelLayout.tray.out,
+      v: kneel.v - away * wheelLayout.tray.along,
+    }
+    const standAt = this.place(standSpot.u, standSpot.v, carryLayout.floor, new THREE.Vector3())
+    const clear = this.car.halfWidth + standLayout.carry.reach + 0.06
+    const arrive = {
+      u: side > 0 ? Math.max(kneel.u, bay.u + clear) : Math.min(kneel.u, bay.u - clear),
+      v: kneel.v,
+    }
     const faceWheel = this.facingTo(face.u - kneel.u, face.v - kneel.v)
+    const faceOut = this.facingTo(side, 0)
+    const faceLay = this.facingTo(0, away)
     const onHub = this.bayYaw - (this.site?.rotation.y ?? 0)
     const axleOut = Math.sign(Math.cos(onHub) * out.x - Math.sin(onHub) * out.z) || 1
     const nutYaw = Math.atan2(-out.z, out.x)
-    const stage = plan.stage(side, measured.v)
-    const freshSpot = plan.fresh(side, measured.v)
-    const spentSpot = plan.spent(side, measured.v)
-    const faceSpent = this.facingTo(spentSpot.u - stage.u, spentSpot.v - stage.v)
-    const faceFresh = this.facingTo(freshSpot.u - stage.u, freshSpot.v - stage.v)
+    const layYaw = carryYaw(faceLay, axleOut)
+    const spentAt = this.place(
+      spentSpot.u,
+      spentSpot.v,
+      carryLayout.floor + size.width / 2 + 0.005,
+      new THREE.Vector3(),
+    )
     const freshAt = this.place(
       freshSpot.u,
       freshSpot.v,
-      carryLayout.floor + size.radius,
+      carryLayout.floor + size.width / 2 + 0.005,
       new THREE.Vector3(),
     )
-    const freshYaw = carryYaw(faceFresh, axleOut)
-    const trolleyAt = this.place(trolley.u, trolley.v, carryLayout.floor, new THREE.Vector3())
-    const rect = this.standRect(trolley)
-    const hubHeight = () => hub.y
+    const freshYaw = carryYaw(faceOut, axleOut)
     let fromYaw = 0
     const nutAt = (order: number, depth: number, target: THREE.Vector3) => {
       const angle = (order / nutLayout.perWheel) * Math.PI * 2 + 0.3
@@ -1017,74 +2101,53 @@ export class GarageSession {
     }
     const inTray = (order: number, target: THREE.Vector3) =>
       target
-        .copy(trolleyAt)
-        .setY(carryLayout.floor + standLayout.height + 0.018)
-        .add(this.aim.set(((order % 3) - 1) * 0.085, 0, ((order % 2) - 0.5) * 0.09))
-    const hang = () => member.stow(stand, 0.2, standLayout.height - 0.12, 0, 0)
-    const closeUp = () => {
-      if (index === 0) this.frame('hub', face, hubHeight())
+        .copy(standAt)
+        .setY(carryLayout.floor + pedestal.height + 0.02)
+        .add(this.aim.set(((order % 3) - 1) * 0.07, 0, ((order % 2) - 0.5) * 0.08))
+    const steadied = () => {
+      steady.copy(hub).addScaledVector(out, size.width * 0.5 + 0.02)
+      steady.y += size.radius * 0.86
+      member.reachLeft(steady)
     }
-    const steps: Step[] = []
-    if (first)
-      steps.push({
-        time: 0.4,
+    const carried = () => {
+      this.carryPoint(member, place.position)
+      place.yaw = carryYaw(member.facing, axleOut)
+      this.hands(member, place.position, size.radius)
+      member.lean = 0.08
+    }
+    const tight = () => {
+      if (index !== 0 || fore !== left < 0) return
+      this.frame('hub', face, hub.y)
+    }
+    const wide = () => {
+      if (index === 0) this.frame('high')
+    }
+    const steps: Step[] = [
+      this.walkStep(
+        index,
+        () => arrive,
+        () => faceWheel,
+      ),
+      {
+        time: 0.5,
         begin: () => {
-          stand.visible = true
-          member.hold('wrench')
-          hang()
+          from.copy(stand.position)
+          this.standing[index] = 'lifting'
         },
-        run: () => {
-          this.carryPoint(member, stand.position, 0.3)
-          stand.position.y = carryLayout.floor + 0.22
-          this.hands(member, this.point.copy(stand.position).setY(stand.position.y + 0.5), 0.14)
-        },
-      })
-    else
-      steps.push(
-        this.walkStep(
-          index,
-          () => ({ u: stand.position.z * -1 + side * 0.5, v: this.side * stand.position.x }),
-          () => this.facingTo(-side, 0),
-        ),
-        {
-          time: 0.45,
-          begin: () => {
-            hang()
-            const at = plan.props.indexOf(this.standRects[index] as Rect)
-            if (at >= 0) plan.props.splice(at, 1)
-          },
-          run: (t) => {
-            this.hands(member, this.point.copy(stand.position).setY(carryLayout.floor + 0.72), 0.14)
-            stand.position.y = carryLayout.floor + 0.22 * ease(t)
-          },
-        },
-      )
-    steps.push(
-      {
-        time: 0,
-        begin: () =>
-          this.send(index, { u: trolley.u + side * 0.5, v: trolley.v }, this.facingTo(-side, 0)),
-        run: () => {
-          this.carryPoint(member, stand.position, 0.3)
-          stand.position.y = carryLayout.floor + 0.22
-          stand.rotation.y = member.facing
-          this.hands(member, this.point.copy(stand.position).setY(stand.position.y + 0.5), 0.14)
-          if (index === 0) this.frame('carry', this.spotOf(member.root.position, this.spot), 1)
-        },
-        until: () => !member.walking,
-      },
-      {
-        time: 0.45,
-        begin: () => from.copy(stand.position),
         run: (t) => {
-          stand.position.lerpVectors(from, trolleyAt, ease(t))
-          this.hands(member, this.point.copy(stand.position).setY(stand.position.y + 0.5), 0.14)
+          swung(stand.position, member.root.position, from, standAt, ease(t))
+          stand.rotation.y = 0
+          member.lean = 0.1 * Math.sin(t * Math.PI)
+          member.reachLeft(
+            this.fourth.copy(stand.position).setY(stand.position.y + pedestal.height + 0.07),
+          )
         },
         end: () => {
-          stand.position.copy(trolleyAt)
-          member.grip(null, null)
-          this.standRects[index] = rect
-          plan.props.push(rect)
+          stand.position.copy(standAt)
+          this.standing[index] = 'floor'
+          this.obstacles.set(`stand${index}`, this.around(standSpot, 0.15))
+          member.reachLeft(null)
+          member.lean = 0
         },
       },
       this.walkStep(
@@ -1096,20 +2159,18 @@ export class GarageSession {
         time: 0.5,
         begin: () => {
           this.hub(wheel, hub)
-          closeUp()
-          member.hold('wrench')
-          member.brace = true
+          this.touches[index] = ['wheel', 'car', 'held', 'stand']
           for (let order = 0; order < nutLayout.perWheel; order++)
             this.props.nut(this.props.slot(wheel, order), nutAt(order, 0, nut), nutYaw)
           member.look(hub)
+          tight()
         },
         run: (t) => {
-          member.crouch = 0.62 * ease(t)
-          member.lean = 0.1 * ease(t)
-          member.work(nutAt(0, 0.03, nut))
+          member.kneel = ease(t)
+          member.lean = 0.3 * ease(span(t, 0.1, 1))
         },
       },
-    )
+    ]
     for (let order = 0; order < nutLayout.perWheel; order++)
       steps.push(
         {
@@ -1118,12 +2179,11 @@ export class GarageSession {
             if (order % 2 === 0) this.hooks.ratchet()
             member.spin = 46
             member.effort = 0.7
-            member.brace = true
-            member.grip(null, null)
+            steadied()
           },
           run: (t) => {
             const backed = 0.045 * ease(t)
-            member.work(nutAt(order, 0.03 + backed, nut))
+            member.work(nutAt(order, backed, nut), true)
             this.props.nut(this.props.slot(wheel, order), nutAt(order, backed, nut), nutYaw, t * 16)
           },
           end: () => {
@@ -1134,18 +2194,17 @@ export class GarageSession {
         {
           time: garageTiming.pick,
           begin: () => {
-            member.brace = false
             from.copy(nutAt(order, 0.045, nut))
             inTray(order, to)
           },
           run: (t) => {
-            const reach = ease(span(t, 0, 0.3))
+            const grab = ease(span(t, 0, 0.3))
             const carry = ease(span(t, 0.3, 1))
-            member.work(nutAt(order, 0.075 + 0.05 * carry, nut))
+            member.work(nutAt(order, 0.1, nut), true)
             hand.lerpVectors(from, to, carry)
-            hand.y += Math.sin(carry * Math.PI) * 0.1
-            member.grip(reach < 1 ? this.point.copy(from) : hand, null)
-            if (reach >= 1)
+            hand.y += Math.sin(carry * Math.PI) * 0.08
+            member.reachLeft(grab < 1 ? this.point.copy(steady).lerp(from, grab) : hand)
+            if (grab >= 1)
               this.props.nut(this.props.slot(wheel, order), hand, nutYaw + carry * 1.4, carry * 2)
           },
           end: () => this.props.nut(this.props.slot(wheel, order), inTray(order, to), 0, 0),
@@ -1153,168 +2212,203 @@ export class GarageSession {
       )
     steps.push(
       {
-        time: 0.45,
+        time: 0.25,
         begin: () => {
           member.work(null)
-          member.grip(null, null)
-          member.brace = false
-          hang()
+          member.stow(stand, 0.02, pedestal.height + 0.05, -0.02, 0.4)
         },
         run: (t) => {
-          if (t > 0.5) this.hands(member, hub, size.radius)
-        },
-      },
-      {
-        time: 0.65,
-        begin: () => {
-          place.held = true
-          place.yaw = onHub
-          place.tilt = 0
-          this.props.hub(wheel, to.copy(hub).addScaledVector(out, -size.width * 0.12), nutYaw)
-          if (index === 0) this.frame('carry', this.spotOf(member.root.position, this.spot), 0.9)
-        },
-        run: (t) => {
-          place.position.copy(hub).addScaledVector(out, carryLayout.pull * easeBack(t))
-          place.position.y -= Math.sin(t * Math.PI) * 0.012 + 0.03 * ease(t)
-          this.hands(member, place.position, size.radius)
-          member.crouch = 0.62 * (1 - ease(t))
-          member.lean = 0.1
+          if (t > 0.4) this.hands(member, hub, size.radius)
         },
       },
       {
         time: 0.55,
-        begin: () => from.copy(place.position),
+        begin: () => {
+          place.held = true
+          this.wheelCarrier[wheel] = index
+          place.yaw = onHub
+          place.tilt = 0
+          this.props.hub(wheel, to.copy(hub).addScaledVector(out, -size.width * 0.12), nutYaw)
+        },
         run: (t) => {
-          place.position.lerpVectors(from, this.carryPoint(member, to), ease(t))
-          place.yaw = turnToward(onHub, carryYaw(member.facing, axleOut), ease(t))
+          place.position.copy(hub).addScaledVector(out, carryLayout.pull * easeBack(t))
+          place.position.y -= Math.sin(t * Math.PI) * 0.012
           this.hands(member, place.position, size.radius)
-          member.lean = 0.1 * (1 - t)
-          member.crouch = 0
+          member.kneel = 1 - ease(t)
+          member.lean = 0.3 - 0.22 * ease(t)
         },
       },
       {
         time: 0,
         begin: () => {
+          from.copy(place.position)
           member.look(null)
-          this.send(index, stage, faceSpent)
+          member.kneel = 0
+          member.crab = Math.PI
+          this.route.length = 0
+          this.route.push(this.side * back.v, -back.u)
+          member.walk(this.route, null)
+          wide()
         },
         run: () => {
-          this.carryPoint(member, place.position)
-          place.yaw = carryYaw(member.facing, axleOut)
+          const reached =
+            1 -
+            clamp(
+              Math.hypot(
+                member.root.position.x - this.side * back.v,
+                member.root.position.z + back.u,
+              ) / Math.max(0.05, Math.abs(back.u - kneel.u)),
+              0,
+              1,
+            )
+          place.position
+            .copy(hub)
+            .addScaledVector(out, this.offHub(member, measured, carryLayout.pull))
+          place.yaw = onHub
           this.hands(member, place.position, size.radius)
-          if (index === 0) this.aimAt(this.spotOf(member.root.position, this.spot))
+          member.lean = 0.08 + 0.1 * (1 - reached)
         },
+        until: () => !member.walking,
+        end: () => {
+          member.crab = 0
+        },
+      },
+      {
+        time: 0.35,
+        begin: () => {
+          from.copy(place.position)
+        },
+        run: (t) => {
+          place.position.lerpVectors(from, this.carryPoint(member, to), ease(t))
+          place.yaw = turnToward(onHub, carryYaw(member.facing, axleOut), ease(t))
+          this.hands(member, place.position, size.radius)
+          member.lean = 0.08
+        },
+      },
+      {
+        time: 0,
+        begin: () => member.face(faceLay),
+        run: carried,
         until: () => !member.walking,
       },
       {
-        time: 1,
+        time: 0.5,
         begin: () => {
           from.copy(place.position)
           fromYaw = place.yaw
-          this.place(spentSpot.u, spentSpot.v, carryLayout.floor + size.width * 0.5, to)
         },
         run: (t) => {
-          const lower = ease(span(t, 0.1, 0.8))
-          place.position.lerpVectors(from, to, lower)
-          place.position.y += Math.sin(lower * Math.PI) * 0.06
-          place.tilt = axleOut * (Math.PI / 2) * ease(span(t, 0, 0.6))
-          place.yaw = fromYaw
-          member.crouch = 0.92 * Math.sin(ease(span(t, 0, 0.8)) * Math.PI * 0.5)
-          member.lean = 0.35 * lower
+          this.arc(from, spentAt, ease(span(t, 0, 0.6)), ease(span(t, 0.35, 1)), place.position)
+          place.yaw = turnToward(fromYaw, layYaw, ease(t))
+          place.tilt = (Math.PI / 2) * ease(span(t, 0.2, 0.85))
+          member.lean = 0.08 + 0.4 * Math.sin(t * Math.PI * 0.85)
           this.hands(member, place.position, size.radius)
         },
         end: () => {
           const props = this.wheelProps[wheel]
           if (props) {
-            props.spent.position.copy(to)
-            props.spent.rotation.set(0, fromYaw, axleOut * (Math.PI / 2), 'YXZ')
+            props.spent.position.copy(spentAt)
+            props.spent.rotation.set(0, layYaw, Math.PI / 2, 'YXZ')
             props.spent.visible = true
             props.fresh.visible = false
           }
+          this.obstacles.set(`spent${wheel}`, this.around(spentSpot, size.radius))
           this.hooks.wheelSwap(wheel, style, finish)
           place.position.copy(freshAt)
           place.yaw = freshYaw
-          place.tilt = 0
+          place.tilt = Math.PI / 2
+          this.wheelCarrier[wheel] = null
           member.grip(null, null)
+          member.lean = 0.1
         },
       },
       {
-        time: 0.45,
-        run: (t) => {
-          member.crouch = 0.9 * (1 - ease(t))
-          member.lean = 0.35 * (1 - ease(t))
+        time: 0.5,
+        begin: () => {
+          this.wheelCarrier[wheel] = index
+          this.obstacles.delete(`fresh${wheel}`)
         },
-        end: () => {
-          member.crouch = 0
-          member.lean = 0
+        run: (t) => {
+          this.arc(
+            freshAt,
+            this.carryPoint(member, to),
+            ease(span(t, 0.4, 1)),
+            ease(span(t, 0, 0.55)),
+            place.position,
+          )
+          place.yaw = turnToward(
+            freshYaw,
+            carryYaw(member.facing, axleOut),
+            ease(span(t, 0.15, 0.8)),
+          )
+          place.tilt = (Math.PI / 2) * (1 - ease(span(t, 0.15, 0.7)))
+          member.lean = 0.1 + 0.3 * Math.sin(t * Math.PI) - 0.02 * t
+          this.hands(member, place.position, size.radius)
         },
       },
       {
         time: 0,
-        begin: () => member.face(faceFresh),
+        begin: () => this.send(index, approach, faceWheel, true),
+        run: carried,
         until: () => !member.walking,
       },
       {
-        time: 0.5,
-        run: (t) => {
-          member.crouch = 0.45 * ease(t)
-          member.lean = 0.3 * ease(t)
-          this.hands(member, freshAt, size.radius)
+        time: 0.4,
+        begin: () => {
+          this.hub(wheel, hub)
+          from.copy(place.position)
+          fromYaw = place.yaw
         },
-      },
-      {
-        time: 0.6,
         run: (t) => {
-          place.position.lerpVectors(freshAt, this.carryPoint(member, to), ease(t))
-          place.position.y += Math.sin(t * Math.PI) * 0.04
-          member.crouch = 0.45 * (1 - ease(t))
-          member.lean = 0.3 * (1 - ease(t))
+          to.copy(hub).addScaledVector(out, this.offHub(member, measured, carryLayout.pull))
+          place.position.lerpVectors(from, to, ease(t))
+          place.yaw = turnToward(fromYaw, onHub, ease(t))
           this.hands(member, place.position, size.radius)
-        },
-        end: () => {
-          member.crouch = 0
-          member.lean = 0
+          member.lean = 0.08 + 0.1 * ease(t)
         },
       },
       {
         time: 0,
         begin: () => this.send(index, kneel, faceWheel),
         run: () => {
-          this.carryPoint(member, place.position)
-          place.yaw = carryYaw(member.facing, axleOut)
+          place.position
+            .copy(hub)
+            .addScaledVector(out, this.offHub(member, measured, carryLayout.pull))
+          place.yaw = onHub
           this.hands(member, place.position, size.radius)
-          if (index === 0) this.aimAt(this.spotOf(member.root.position, this.spot))
         },
         until: () => !member.walking,
       },
       {
-        time: 0.7,
+        time: 0.5,
         begin: () => {
           this.hub(wheel, hub)
           from.copy(place.position)
           fromYaw = place.yaw
           member.look(hub)
-          closeUp()
         },
         run: (t) => {
           to.copy(hub).addScaledVector(out, carryLayout.pull)
           place.position.lerpVectors(from, to, ease(t))
           place.yaw = turnToward(fromYaw, onHub, ease(t))
           this.hands(member, place.position, size.radius)
+          member.kneel = ease(t)
+          member.lean = 0.08 + 0.22 * ease(t)
         },
       },
       {
-        time: 0.5,
+        time: 0.4,
         run: (t) => {
           place.position.copy(hub).addScaledVector(out, carryLayout.pull * (1 - easeOut(t)))
           place.yaw = onHub
           this.hands(member, place.position, size.radius)
-          member.crouch = 0.62 * ease(t)
         },
         end: () => {
           place.held = false
+          this.wheelCarrier[wheel] = null
           this.props.hub(wheel, null)
           member.grip(null, null)
+          steadied()
         },
       },
     )
@@ -1324,15 +2418,18 @@ export class GarageSession {
         begin: () => {
           inTray(order, from)
           nutAt(order, 0.03, to)
+          steadied()
         },
         run: (t) => {
-          const reach = ease(span(t, 0, 0.32))
-          const carry = ease(span(t, 0.32, 0.82))
-          const twist = span(t, 0.82, 1)
+          const grab = ease(span(t, 0, 0.3))
+          const carry = ease(span(t, 0.3, 0.8))
+          const twist = span(t, 0.8, 1)
           hand.lerpVectors(from, to, carry)
-          hand.y += Math.sin(carry * Math.PI) * 0.08
-          member.grip(reach < 1 ? this.point.copy(from) : hand, null)
-          if (reach >= 1)
+          hand.y += Math.sin(carry * Math.PI) * 0.07
+          this.point.copy(grab < 1 ? from : hand)
+          this.point.addScaledVector(out, 0.03)
+          member.grip(steady, this.point)
+          if (grab >= 1)
             this.props.nut(
               this.props.slot(wheel, order),
               twist > 0 ? nutAt(order, 0.03 * (1 - twist * 0.4), nut) : hand,
@@ -1342,464 +2439,244 @@ export class GarageSession {
         },
       })
     steps.push({
-      time: 0.4,
+      time: 0.25,
       begin: () => {
         member.grip(null, null)
-        member.hold('wrench')
-        member.brace = true
+        member.unstow()
+        steadied()
       },
-      run: () => member.work(nutAt(0, 0.05, nut)),
+      run: () => member.work(nutAt(0, 0.02, nut), true),
     })
-    for (let order = 0; order < nutLayout.perWheel; order++)
+    for (const order of starOrder)
       steps.push({
         time: garageTiming.tighten,
         begin: () => {
           if (order % 2 === 0) this.hooks.ratchet()
           member.spin = -46
-          member.effort = 0.6
+          member.effort = 0.7
         },
         run: (t) => {
           const backed = 0.018 * (1 - ease(t))
-          member.work(nutAt(order, 0.03 + backed, nut))
+          member.work(nutAt(order, backed, nut), true)
           this.props.nut(this.props.slot(wheel, order), nutAt(order, backed, nut), nutYaw, -t * 14)
+          member.effort = t < 0.7 ? 0.7 : 1
         },
       })
-    for (const order of starOrder)
-      steps.push({
-        time: garageTiming.torque,
+    steps.push(
+      {
+        time: 0.4,
         begin: () => {
-          member.spin = -9
-          member.effort = 1
+          member.work(null)
+          member.spin = 0
+          member.effort = 0
+          member.look(null)
+          for (let order = 0; order < nutLayout.perWheel; order++)
+            this.props.nut(this.props.slot(wheel, order), null)
+          wide()
         },
         run: (t) => {
-          member.work(nutAt(order, 0.03, nut))
-          member.effort = t < 0.6 ? 1 : 0.2
+          member.kneel = 1 - ease(t)
+          member.lean = 0.3 * (1 - ease(t))
         },
-      })
-    steps.push({
-      time: 0.5,
-      begin: () => {
-        member.work(null)
-        member.grip(null, null)
-        member.brace = false
-        member.spin = 0
-        member.effort = 0
-        member.look(null)
-        hang()
-        for (let order = 0; order < nutLayout.perWheel; order++)
-          this.props.nut(this.props.slot(wheel, order), null)
+        end: () => {
+          member.kneel = 0
+          member.lean = 0
+          this.touches[index] = []
+          member.reachLeft(null)
+        },
       },
-      run: (t) => {
-        member.crouch = 0.62 * (1 - ease(t))
-        member.lean = 0.1 * (1 - ease(t))
+      {
+        time: 0,
+        begin: () => member.face(faceOut),
+        until: () => !member.walking,
       },
-      end: () => {
-        member.crouch = 0
-        member.lean = 0
+      {
+        time: 0.5,
+        begin: () => {
+          from.copy(stand.position)
+          this.obstacles.delete(`stand${index}`)
+          this.standing[index] = 'lifting'
+        },
+        run: (t) => {
+          swung(stand.position, member.root.position, from, this.standCarry(member, to), ease(t))
+          member.lean = 0.1 * Math.sin(t * Math.PI)
+          member.reachLeft(
+            this.fourth.copy(stand.position).setY(stand.position.y + pedestal.height + 0.07),
+          )
+        },
+        end: () => {
+          member.lean = 0
+          this.standing[index] = 'hand'
+        },
       },
-    })
+    )
     return steps
   }
-  private standRects: (Rect | null)[] = [null, null]
-  private spentRects: Rect[] = []
+  private arc(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    across: number,
+    rise: number,
+    target: THREE.Vector3,
+  ) {
+    return target.set(
+      from.x + (to.x - from.x) * across,
+      from.y + (to.y - from.y) * rise,
+      from.z + (to.z - from.z) * across,
+    )
+  }
+  private offHub(member: CrewMember, hub: Spot, least: number) {
+    const at = this.spotOf(member.root.position, this.spot)
+    return Math.max(least, Math.abs(at.u - hub.u) - carryLayout.ahead)
+  }
+
+  private leftward(index: number) {
+    return Math.sign(this.side * Math.cos(this.faceCar(index))) || 1
+  }
+  private kneelAt(index: number, fore: boolean) {
+    const reach = this.car.wheelbase / 2
+    return this.centre + (fore ? reach : -reach) + this.leftward(index) * wheelLayout.along
+  }
+  private spentSpot(wheel: number, index: number, fore: boolean): Spot {
+    const side = this.memberSide(index)
+    const hub = this.hub(wheel, this.third)
+    const size = this.hooks.wheelSize(wheel)
+    return {
+      u: -hub.z + side * (size.width / 2 + wheelLayout.out + wheelLayout.spent.out),
+      v: this.kneelAt(index, fore) + (fore ? 1 : -1) * wheelLayout.spent.along,
+    }
+  }
+  private freshSpot(wheel: number, index: number, fore: boolean): Spot {
+    const side = this.memberSide(index)
+    const hub = this.hub(wheel, this.third)
+    const size = this.hooks.wheelSize(wheel)
+    return {
+      u: -hub.z + side * (size.width / 2 + wheelLayout.out + wheelLayout.fresh),
+      v: this.kneelAt(index, fore) + (fore ? 1 : -1) * wheelLayout.spent.along,
+    }
+  }
+  private wheelSide(wheel: number) {
+    const hub = this.hub(wheel, this.point)
+    return { index: -hub.z >= bay.u ? 0 : 1, fore: this.side * hub.x >= this.centre }
+  }
+  private stackSpent() {
+    for (const [wheel, props] of this.wheelProps.entries()) {
+      const { index, fore } = this.wheelSide(wheel)
+      const side = this.memberSide(index)
+      const spot = this.spentSpot(wheel, index, fore)
+      const size = this.hooks.wheelSize(wheel)
+      const onHub = this.bayYaw - (this.site?.rotation.y ?? 0)
+      const axleOut = Math.sign(-Math.sin(onHub) * -side) || 1
+      this.place(spot.u, spot.v, carryLayout.floor + size.width / 2 + 0.005, props.spent.position)
+      props.spent.rotation.set(
+        0,
+        carryYaw(this.facingTo(0, fore ? 1 : -1), axleOut),
+        Math.PI / 2,
+        'YXZ',
+      )
+      props.spent.visible = true
+      props.fresh.visible = false
+      this.obstacles.set(`spent${wheel}`, this.around(spot, size.radius))
+    }
+  }
   private wheelStages(style: WheelStyle, finish: RimFinish): Stage[] {
     const count = this.hooks.wheelCount()
     this.clearWheelProps()
     if (!this.car.lifts) return []
     const lists: number[][] = [[], []]
-    const spot = new THREE.Vector3()
-    const places: Spot[] = []
-    this.plan.props.length = 0
-    this.standRects = [null, null]
-    this.spentRects = []
+    const places: number[] = []
     for (let wheel = 0; wheel < count; wheel++) {
-      this.hub(wheel, spot)
-      const at = { u: -spot.z, v: this.side * spot.x }
-      places.push(at)
-      lists[at.u >= bay.u ? 0 : 1]?.push(wheel)
-    }
-    for (const list of lists) list.sort((one, two) => (places[two]?.v ?? 0) - (places[one]?.v ?? 0))
-    for (let wheel = 0; wheel < count; wheel++) {
+      const { index, fore } = this.wheelSide(wheel)
+      const side = this.memberSide(index)
+      places.push(this.side * this.point.x)
+      lists[index]?.push(wheel)
       const fresh = this.hooks.wheelProp(wheel, style, finish)
       const spent = this.hooks.wheelProp(wheel, null, finish)
-      const index = lists[0]?.includes(wheel) ? 0 : 1
-      const side = this.memberSide(index)
-      const at = this.plan.fresh(side, places[wheel]?.v ?? this.centre)
-      const stage = this.plan.stage(side, places[wheel]?.v ?? this.centre)
       const size = this.hooks.wheelSize(wheel)
-      const hubAt = this.hub(wheel, spot)
+      const at = this.freshSpot(wheel, index, fore)
       const onHub = this.bayYaw - (this.site?.rotation.y ?? 0)
       const axleOut = Math.sign(-Math.sin(onHub) * -side) || 1
-      const faceFresh = this.facingTo(at.u - stage.u, at.v - stage.v)
-      this.place(at.u, at.v, carryLayout.floor + size.radius, fresh.position)
-      fresh.rotation.set(0, carryYaw(faceFresh, axleOut), 0, 'YXZ')
+      this.place(at.u, at.v, carryLayout.floor + size.width / 2 + 0.005, fresh.position)
+      fresh.rotation.set(0, carryYaw(this.facingTo(side, 0), axleOut), Math.PI / 2, 'YXZ')
       spent.visible = false
-      spent.position.copy(hubAt)
       this.site?.add(fresh, spent)
       this.wheelProps.push({ fresh, spent })
-      const reach = size.radius + 0.04
-      const zone = {
-        u0: at.u - reach,
-        u1: at.u + reach,
-        v0: stage.v - crewSpace.apart - reach,
-        v1: stage.v + crewSpace.apart + reach,
-      }
-      this.plan.props.push(zone)
-      this.spentRects.push(zone)
+      this.obstacles.set(`fresh${wheel}`, this.around(at, size.radius))
     }
-    const tracks = [0, 1].map((index) => {
-      const member = this.crew[index] as CrewMember
-      const stand = this.stands[index] as THREE.Group
+    for (const list of lists) list.sort((one, two) => (places[two] ?? 0) - (places[one] ?? 0))
+    const ready = [0, 1].map((index) => {
+      const first = lists[index]?.[0] ?? 0
       const side = this.memberSide(index)
-      const steps: Step[] = []
-      for (const [order, wheel] of (lists[index] ?? []).entries())
-        steps.push(...this.wheelSteps(index, wheel, style, finish, order === 0))
-      const parked = { u: this.plan.lane(side) + side * 1.25, v: this.centre }
-      const parkedAt = this.place(parked.u, parked.v, carryLayout.floor, new THREE.Vector3())
-      const from = new THREE.Vector3()
-      steps.push(
+      const wait = {
+        u: bay.u + side * (bayRoom.post + liftGeometry.carriage / 2 + wheelLayout.wait),
+        v: this.kneelAt(index, (places[first] ?? 0) >= this.centre),
+      }
+      const member = this.crew[index] as CrewMember
+      return new Track([
+        { time: 0, begin: () => (member.pace = wheelLayout.pace) },
+        ...this.gearUp(index),
         this.walkStep(
           index,
-          () => ({ u: -stand.position.z + side * 0.5, v: this.side * stand.position.x }),
-          () => this.facingTo(-side, 0),
+          () => wait,
+          () => this.faceCar(index),
+          true,
         ),
-        {
-          time: 0.4,
-          begin: () => {
-            const at = this.plan.props.indexOf(this.standRects[index] as Rect)
-            if (at >= 0) this.plan.props.splice(at, 1)
-            if (index === 0) this.frame('carry', this.spotOf(member.root.position, this.spot), 1)
-          },
-          run: (t) => {
-            this.hands(member, this.point.copy(stand.position).setY(carryLayout.floor + 0.72), 0.14)
-            stand.position.y = carryLayout.floor + 0.22 * ease(t)
-          },
-        },
-        {
-          time: 0,
-          begin: () =>
-            this.send(index, { u: parked.u - side * 0.5, v: parked.v }, this.facingTo(side, 0)),
-          run: () => {
-            this.carryPoint(member, stand.position, 0.3)
-            stand.position.y = carryLayout.floor + 0.22
-            stand.rotation.y = member.facing
-            this.hands(member, this.point.copy(stand.position).setY(stand.position.y + 0.5), 0.14)
-          },
-          until: () => !member.walking,
-        },
-        {
-          time: 0.4,
-          begin: () => from.copy(stand.position),
-          run: (t) => {
-            stand.position.lerpVectors(from, parkedAt, ease(t))
-            this.hands(member, this.point.copy(stand.position).setY(stand.position.y + 0.5), 0.14)
-          },
-          end: () => member.grip(null, null),
-        },
-      )
+      ])
+    })
+    const tracks = [0, 1].map((index) => {
+      const steps: Step[] = []
+      for (const wheel of lists[index] ?? [])
+        steps.push(...this.wheelSteps(index, wheel, style, finish))
       return new Track(steps)
     })
-    const ready = [0, 1].map(
-      (index) =>
-        new Track([
-          this.walkStep(
-            index,
-            () => ({
-              u: this.plan.lane(this.memberSide(index)) + this.memberSide(index) * 1.9,
-              v: this.centre + 0.2,
-            }),
-            () => this.faceCar(index),
-          ),
-        ]),
-    )
+    const stow = [0, 1].map((index) => {
+      const member = this.crew[index] as CrewMember
+      return new Track([...this.gearDown(index), { time: 0, begin: () => (member.pace = 0) }])
+    })
     return [
       {
         label: 'Raising the lift',
-        tracks: [new Track([this.view('lift'), ...this.liftSteps(true)]), ...ready],
+        tracks: [new Track([this.view('high'), ...this.liftSteps(true)]), ...ready],
       },
       { label: 'Fitting new wheels', tracks },
       {
         label: 'Lowering the lift',
-        tracks: [
-          new Track([
-            this.view('lift'),
-            ...this.liftSteps(false),
-            { time: 0.3, begin: () => this.homeCrew(false) },
-          ]),
-        ],
-      },
-    ]
-  }
-  private stations(index: number, standoff: number, count: number, back = false): Station[] {
-    const side = this.memberSide(index)
-    const { plan, car } = this
-    const room = crewRoom(side, crewSpace.body)
-    const head = plan.car.v1
-    const foot = plan.car.v0
-    const piece = (head - foot) / count
-    const list: Station[] = []
-    for (let part = 0; part < count; part++) {
-      const from = head - piece * part
-      const to = from - piece
-      const stand = freeSpot(
-        {
-          u: bay.u + side * (car.halfWidth + standoff),
-          v: clamp(
-            (from + to) / 2 + Math.sign(this.centre - (from + to) / 2) * workLayout.inward,
-            foot + 0.3,
-            plan.nose,
-          ),
-        },
-        plan.solids,
-        room,
-        crewSpace.body,
-      )
-      list.push({ stand, from, to, shot: (from + to) / 2 > this.centre ? 'front' : 'rear' })
-    }
-    if (back)
-      for (const station of list.reverse()) [station.from, station.to] = [station.to, station.from]
-    return list
-  }
-  private bodyTrack(
-    index: number,
-    tool: CrewTool,
-    standoff: number,
-    count: number,
-    time: number,
-    act: (member: CrewMember, target: THREE.Vector3, dt: number, top: boolean) => void,
-    finish?: () => void,
-    back = false,
-  ) {
-    const member = this.crew[index] as CrewMember
-    const side = this.memberSide(index)
-    const { car } = this
-    const target = new THREE.Vector3()
-    const low = Math.max(0.28, car.clearance + 0.12)
-    const high = Math.min(1.5, car.height * 0.9)
-    const steps: Step[] = [{ time: 0.3, begin: () => member.hold(tool) }]
-    for (const station of this.stations(index, standoff, count, back)) {
-      steps.push(
-        {
-          time: 0,
-          begin: () => {
-            if (index === 0)
-              this.frame(
-                station.shot,
-                { u: bay.u + side * car.halfWidth, v: (station.from + station.to) / 2 },
-                0.85,
-              )
-          },
-          until: () => index !== 0 || this.blend >= 0.9,
-        },
-        {
-          time: 0,
-          begin: () => {
-            this.send(index, station.stand, this.faceCar(index))
-          },
-          until: () => !member.walking,
-        },
-        {
-          time,
-          begin: () => {
-            member.brace = tool === 'spray' || tool === 'lance'
-          },
-          run: (t, dt) => {
-            const along = station.from + (station.to - station.from) * (0.08 + 0.84 * t)
-            const wave = 0.5 - 0.5 * Math.cos(t * Math.PI * workLayout.strokes)
-            const top = wave > workLayout.shoulder
-            const over = span(wave, workLayout.shoulder, 1)
-            this.place(
-              bay.u + side * car.halfWidth * (top ? 0.86 - 0.7 * over : 1),
-              along,
-              carryLayout.floor +
-                this.lift +
-                (top ? car.height * 0.86 : low + (high - low) * (wave / workLayout.shoulder)),
-              target,
-            )
-            member.work(target)
-            member.look(target)
-            member.lean = top ? 0.22 : 0.1 + 0.2 * (1 - wave)
-            member.crouch = top ? 0 : 0.32 * (1 - wave / workLayout.shoulder)
-            act(member, target, dt, top)
-          },
-          end: () => {
-            member.work(null)
-            member.look(null)
-            member.brace = false
-            member.lean = 0
-            member.crouch = 0
-          },
-        },
-      )
-    }
-    steps.push({ time: 0.2, begin: () => finish?.() })
-    return new Track(steps)
-  }
-  private land(kind: CoverKind, target: THREE.Vector3, top: boolean) {
-    this.site?.localToWorld(this.aim.copy(target))
-    this.hooks.cover(kind, this.aim, workLayout.stamp[kind], top)
-    return this.aim
-  }
-  private away(member: CrewMember, target: THREE.Vector3) {
-    return this.third.copy(member.toolTip(this.tip)).sub(target).normalize()
-  }
-  private paintStages(color: string): Stage[] {
-    const spray = (member: CrewMember, target: THREE.Vector3, dt: number, top: boolean) => {
-      const hit = this.land('paint', target, top)
-      member.toolTip(this.tip)
-      this.mist.cone(this.tip, hit, 1700, dt, 0.26, 2.6)
-      this.hooks.hiss(0.42, 3200)
-    }
-    const coat = [0, 1].map((index) =>
-      this.bodyTrack(index, 'spray', workLayout.paint, 4, garageTiming.coat, spray, () =>
-        this.hooks.hiss(0, 1000),
-      ),
-    )
-    const begin = new Track([
-      {
-        time: 0,
-        begin: () => {
-          this.hooks.paintTint(color)
-          this.hooks.coverFill('paint', 0)
-          this.mist.style(this.tint.set(color).lerp(this.white, 0.6), 0.06, 0.2, 0.4, 0.6)
-          this.hooks.sheen(1)
-        },
-      },
-    ])
-    return [
-      { label: 'Spraying the new colour', tracks: [begin, ...coat] },
-      {
-        label: 'Letting it cure',
-        tracks: [
-          new Track([
-            {
-              time: garageTiming.cure,
-              begin: () => {
-                this.hooks.hiss(0, 1000)
-                this.hooks.coverFill('paint', 1)
-                this.hooks.sheen(1)
-                this.frame('ready')
-                this.homeCrew(false)
-              },
-            },
-          ]),
-        ],
-      },
-    ]
-  }
-  private washStages(): Stage[] {
-    const foam = (member: CrewMember, target: THREE.Vector3, dt: number, top: boolean) => {
-      const hit = this.land('foam', target, top)
-      member.toolTip(this.tip)
-      this.mist.cone(this.tip, hit, 700, dt, 0.24, 4.2)
-      this.hooks.hiss(0.5, 900)
-      this.wetFloor = Math.min(0.5, this.wetFloor + dt * 0.03)
-    }
-    const scrub = (_member: CrewMember, target: THREE.Vector3, _dt: number, top: boolean) => {
-      this.land('foam', target, top)
-      this.slid = Math.min(0.2, this.slid + _dt * 0.012)
-      this.hooks.slide(this.slid)
-    }
-    const rinse = (member: CrewMember, target: THREE.Vector3, dt: number, top: boolean) => {
-      const hit = this.land('rinse', target, top)
-      member.toolTip(this.tip)
-      this.water.cone(this.tip, hit, 900, dt, 0.13, 6.5)
-      this.splash.burst(hit, this.away(member, hit), 170, dt, 2.3)
-      this.hooks.hiss(0.85, 2400)
-      this.hooks.sheen(1)
-      this.wetFloor = Math.min(1, this.wetFloor + dt * 0.11)
-    }
-    const wipe = (_member: CrewMember, target: THREE.Vector3, _dt: number, top: boolean) => {
-      this.land('dry', target, top)
-    }
-    const pass = (tool: CrewTool, standoff: number, time: number, act: typeof foam, back = false) =>
-      [0, 1].map((index) => this.bodyTrack(index, tool, standoff, 3, time, act, undefined, back))
-    const quiet: Step = { time: 0, begin: () => this.hooks.hiss(0, 1000) }
-    const begin = new Track([
-      {
-        time: 0,
-        begin: () => {
-          this.slid = 0
-          this.hooks.slide(0)
-          for (const kind of ['foam', 'rinse', 'dry'] as const) this.hooks.coverFill(kind, 0)
-          this.mist.style('#fbfdff', 0.1, 0.85, 1.4, 0.6)
-          this.water.style('#dcecf8', 0.045, 0.7, 3.2, 0.3)
-          this.splash.style('#e4f0f8', 0.026, 0.6, 7, 1.2)
-        },
-      },
-    ])
-    const lane = this.plan.lane(1) - bay.u - this.car.halfWidth + workLayout.lance
-    return [
-      {
-        label: 'Covering it in foam',
-        tracks: [begin, ...pass('lance', lane, garageTiming.foam, foam)],
-      },
-      {
-        label: 'Scrubbing',
-        tracks: [
-          new Track([quiet]),
-          ...pass('sponge', workLayout.hand, garageTiming.scrub, scrub, true),
-        ],
-      },
-      { label: 'Rinsing it off', tracks: pass('lance', lane, garageTiming.rinse, rinse) },
-      {
-        label: 'Drying off',
-        tracks: [
-          new Track([
-            {
-              time: 0,
-              begin: () => {
-                this.hooks.hiss(0, 1000)
-                this.hooks.coverFill('rinse', 1)
-                this.drying = true
-              },
-            },
-          ]),
-          ...pass('cloth', workLayout.hand, garageTiming.wipe, wipe, true),
-        ],
-      },
-      {
-        label: 'Finishing up',
-        tracks: [
-          new Track([
-            {
-              time: garageTiming.dry,
-              begin: () => {
-                this.hooks.coverFill('dry', 1)
-                this.drying = false
-                this.frame('ready')
-                this.homeCrew(false)
-              },
-            },
-          ]),
-        ],
+        tracks: [new Track([this.view('high'), ...this.liftSteps(false)]), ...stow],
       },
     ]
   }
   private exhaustStages(exhaust: Exhaust): Stage[] {
     const { plan, car } = this
-    const fitter = this.crew[0] as CrewMember
-    const helper = this.crew[1] as CrewMember
+    const lead = this.side > 0 ? 0 : 1
+    const aide = 1 - lead
+    const fitter = this.crew[lead] as CrewMember
+    const helper = this.crew[aide] as CrewMember
     const [old, fresh] = this.props.parts as [THREE.Group, THREE.Group]
     const target = new THREE.Vector3()
     const from = new THREE.Vector3()
     const to = new THREE.Vector3()
+    const lamp = new THREE.Vector3()
+    let fromYaw = 0
     const rise = car.lifts ? liftRise(car, liftGeometry.high) : 0
-    const mount: Spot = { u: bay.u, v: plan.car.v0 + 0.62 }
-    const below: Spot = car.lifts
-      ? { u: bay.u + 0.46, v: mount.v + 0.05 }
-      : { u: bay.u + 0.46, v: plan.tail + 0.1 }
-    const beside: Spot = car.lifts
-      ? { u: bay.u - 0.56, v: mount.v + 0.35 }
-      : { u: plan.lane(-1), v: plan.tail + 0.2 }
-    const shelf: Spot = { u: plan.lane(1) + 1.9, v: this.centre - 0.5 }
-    const scrap: Spot = { u: plan.lane(1) + 1.9, v: this.centre + 0.6 }
-    const reachShelf: Spot = { u: shelf.u - 0.62, v: shelf.v }
-    const reachScrap: Spot = { u: scrap.u - 0.62, v: scrap.v }
-    const mountHeight = () => carryLayout.floor + this.lift + car.clearance + 0.14
+    const tail = plan.car.v0
+    const mount: Spot = { u: bay.u, v: tail + 0.2 }
+    const below: Spot = { u: bay.u + this.side * 0.2, v: tail - 0.62 }
+    const out = this.memberSide(lead)
+    const beside: Spot = { u: bay.u - out * 1.3, v: tail - 0.46 }
+    const scrap: Spot = {
+      u: bay.u + out * (car.halfWidth + 1.25),
+      v: Math.max(tail - 1.15, bayInterior.v0 + 0.64),
+    }
+    const shelf: Spot = { u: scrap.u, v: scrap.v + 0.8 }
+    const reachShelf: Spot = { u: shelf.u - out * 0.66, v: shelf.v }
+    const reachScrap: Spot = { u: scrap.u - out * 0.66, v: scrap.v }
+    this.scrapAt = scrap
+    let under = carryLayout.floor + car.clearance
+    const mountHeight = () => under + this.lift - 0.115
     const mountAt = (drop: number) => this.place(mount.u, mount.v, mountHeight() - drop, target)
     const faceMount = this.facingTo(mount.u - below.u, mount.v - below.v)
     const partYaw = this.facingTo(0, 1)
+    const stoop = () => clamp((1.25 - (mountHeight() - carryLayout.floor)) * 0.9, 0, 1)
     const hold = (member: CrewMember, part: THREE.Group) => {
       const facing = member.facing
       this.other.set(
@@ -1815,11 +2692,13 @@ export class GarageSession {
       member.grip(this.other, this.third)
     }
     const carry = (part: THREE.Group) => {
-      this.carryPoint(fitter, part.position, 1.02)
+      this.carryPoint(fitter, part.position, 1, partLayout.ahead)
       part.rotation.y = fitter.facing + Math.PI / 2
       hold(fitter, part)
-      this.frame('under', this.spotOf(fitter.root.position, this.spot), 1.1)
+      fitter.lean = 0.08
+      this.follow(lead, 1, false, true)
     }
+    const watch = () => this.frame('quarter', mount, mountHeight() - carryLayout.floor - 0.1)
     const bolts = (label: number): Step[] => {
       const list: Step[] = []
       for (let burst = 0; burst < 3; burst++)
@@ -1829,18 +2708,19 @@ export class GarageSession {
             begin: () => {
               this.hooks.ratchet()
               fitter.hold('wrench')
-              fitter.brace = true
               fitter.spin = 40 * label
               fitter.effort = 0.8
+              fitter.kneel = stoop()
+              fitter.lean = 0.25
             },
             run: () => {
-              this.place(mount.u + (burst - 1) * 0.2, mount.v + 0.12, mountHeight() - 0.02, to)
-              fitter.work(to)
+              this.place(mount.u + (burst - 1) * 0.06, mount.v - 0.125, mountHeight() - 0.02, to)
+              fitter.work(to, true)
               fitter.look(to)
             },
           },
           {
-            time: 0.3,
+            time: 0.25,
             begin: () => {
               fitter.spin = 0
               fitter.effort = 0
@@ -1851,7 +2731,6 @@ export class GarageSession {
         time: 0.25,
         begin: () => {
           fitter.work(null)
-          fitter.brace = false
           fitter.hold('none')
         },
       })
@@ -1861,24 +2740,26 @@ export class GarageSession {
       {
         time: 0,
         begin: () => {
-          this.under = car.lifts
-          this.frame('under', mount, mountHeight() - 0.2)
+          this.touches[lead] = ['car', 'part']
+          this.touches[aide] = ['car']
+          watch()
         },
       },
       this.walkStep(
-        0,
+        lead,
         () => below,
         () => faceMount,
       ),
       ...bolts(1),
       {
-        time: 0.9,
+        time: 0.8,
         begin: () => {
           old.visible = true
           old.rotation.set(0, partYaw, 0)
+          this.partCarrier[0] = lead
         },
         run: (t) => {
-          old.position.copy(mountAt(0.05 + 0.32 * ease(t)))
+          old.position.copy(mountAt(0.3 * ease(t)))
           hold(fitter, old)
           fitter.look(old.position)
         },
@@ -1887,7 +2768,10 @@ export class GarageSession {
         time: 0.5,
         begin: () => from.copy(old.position),
         run: (t) => {
-          old.position.lerpVectors(from, this.carryPoint(fitter, to, 1.02), ease(t))
+          fitter.kneel = stoop() * (1 - ease(t))
+          fitter.lean = 0.25 - 0.17 * ease(t)
+          old.position.lerpVectors(from, this.carryPoint(fitter, to, 1, partLayout.ahead), ease(t))
+          old.rotation.y = turnToward(partYaw, fitter.facing + Math.PI / 2, ease(t))
           hold(fitter, old)
         },
       },
@@ -1895,7 +2779,8 @@ export class GarageSession {
         time: 0,
         begin: () => {
           fitter.look(null)
-          this.send(0, reachScrap, this.facingTo(1, 0))
+          fitter.kneel = 0
+          this.send(lead, reachScrap, this.facingTo(out, 0), true)
         },
         run: () => carry(old),
         until: () => !fitter.walking,
@@ -1908,46 +2793,54 @@ export class GarageSession {
         },
         run: (t) => {
           old.position.lerpVectors(from, to, ease(t))
-          fitter.crouch = 0.85 * Math.sin(ease(t) * Math.PI * 0.5)
-          fitter.lean = 0.3 * ease(t)
+          fitter.kneel = Math.sin(ease(t) * Math.PI * 0.5)
+          fitter.lean = 0.08 + 0.4 * ease(t)
           hold(fitter, old)
         },
-        end: () => fitter.grip(null, null),
+        end: () => {
+          fitter.grip(null, null)
+          this.partCarrier[0] = null
+          this.obstacles.set('scrap', this.around(scrap, partLayout.reach))
+        },
       },
       {
-        time: 0.4,
+        time: 0.35,
         run: (t) => {
-          fitter.crouch = 0.85 * (1 - ease(t))
-          fitter.lean = 0.3 * (1 - ease(t))
+          fitter.kneel = 1 - ease(t)
+          fitter.lean = 0.48 * (1 - ease(t))
         },
       },
       this.walkStep(
-        0,
+        lead,
         () => reachShelf,
-        () => this.facingTo(1, 0),
+        () => this.facingTo(out, 0),
       ),
       {
         time: 0.8,
-        begin: () => from.copy(fresh.position),
+        begin: () => {
+          from.copy(fresh.position)
+          this.partCarrier[1] = lead
+          this.obstacles.delete('shelf')
+        },
         run: (t) => {
-          fitter.crouch = 0.85 * Math.sin(t * Math.PI)
-          fitter.lean = 0.3 * Math.sin(t * Math.PI)
+          fitter.kneel = Math.sin(t * Math.PI)
+          fitter.lean = 0.08 + 0.4 * Math.sin(t * Math.PI)
           if (t > 0.5)
             fresh.position.lerpVectors(
               from,
-              this.carryPoint(fitter, to, 1.02),
+              this.carryPoint(fitter, to, 1, partLayout.ahead),
               ease(span(t, 0.5, 1)),
             )
           hold(fitter, fresh)
         },
         end: () => {
-          fitter.crouch = 0
-          fitter.lean = 0
+          fitter.kneel = 0
+          fitter.lean = 0.08
         },
       },
       {
         time: 0,
-        begin: () => this.send(0, below, faceMount),
+        begin: () => this.send(lead, below, faceMount, true),
         run: () => carry(fresh),
         until: () => !fitter.walking,
       },
@@ -1955,77 +2848,89 @@ export class GarageSession {
         time: 1,
         begin: () => {
           from.copy(fresh.position)
-          this.frame('under', mount, mountHeight() - 0.2)
+          fromYaw = fresh.rotation.y
+          watch()
         },
         run: (t) => {
-          fresh.position.lerpVectors(from, mountAt(0.05), ease(t))
-          fresh.rotation.y = turnToward(fresh.rotation.y, partYaw, ease(t))
+          fresh.position.lerpVectors(from, mountAt(0), ease(t))
+          fresh.rotation.y = turnToward(fromYaw, partYaw, ease(t))
+          fitter.kneel = stoop() * ease(t)
+          fitter.lean = 0.08 + 0.17 * ease(t)
           hold(fitter, fresh)
           fitter.look(fresh.position)
         },
-        end: () => fitter.grip(null, null),
+        end: () => {
+          fitter.grip(null, null)
+          this.partCarrier[1] = null
+        },
       },
       ...bolts(-1),
       {
-        time: 0.2,
+        time: 0.3,
         begin: () => {
           fitter.look(null)
           fresh.visible = false
           this.hooks.exhaustFitted(exhaust)
         },
+        run: (t) => {
+          fitter.kneel = stoop() * (1 - ease(t))
+          fitter.lean = 0.25 * (1 - ease(t))
+        },
+        end: () => {
+          fitter.kneel = 0
+          fitter.lean = 0
+          this.touches[lead] = []
+        },
       },
-      this.walkStep(
-        0,
-        () => ({ u: plan.lane(1) + 1.3, v: this.centre + 1.2 }),
-        () => this.faceCar(0),
-      ),
     ]
     const light: Step[] = [
       { time: 0.3, begin: () => helper.hold('lamp') },
       this.walkStep(
-        1,
+        aide,
         () => beside,
         () => this.facingTo(mount.u - beside.u, mount.v - beside.v),
       ),
       {
         time: 0,
         run: () => {
-          helper.work(mountAt(0))
-          helper.look(target)
+          this.place(mount.u - 0.3, mount.v - 0.1, mountHeight() - 0.12, lamp)
+          helper.work(lamp, false, 0.3)
+          helper.look(lamp)
+          helper.kneel = stoop()
+          helper.lean = 0.2
         },
         until: () => this.stage !== 1 || (this.stages[1]?.tracks[0]?.done ?? true),
       },
       {
-        time: 0.2,
+        time: 0.3,
         begin: () => {
           helper.work(null)
           helper.look(null)
           helper.hold('none')
+          helper.kneel = 0
+          helper.lean = 0
+          this.touches[aide] = []
         },
       },
-      this.walkStep(
-        1,
-        () => ({ u: plan.lane(-1), v: this.centre - 1.3 }),
-        () => this.faceCar(1),
-      ),
     ]
     const pipes = this.pipes
     const puff = (strength: number, dt: number) => {
       const count = this.hooks.tailpipes(pipes)
+      const site = this.site
       for (let index = 0; index < count; index++) {
         const pipe = pipes[index] as THREE.Vector3
-        this.aim.copy(pipe).sub(this.point.set(this.pose.x, pipe.y, this.pose.z))
-        this.aim.setY(0).normalize().multiplyScalar(0.9).add(pipe)
-        this.aim.y += 0.12
-        this.mist.emit(pipe, this.aim, 160 * strength, dt, 0.5, 0.9, 2.4 * strength)
+        this.aim.set(this.side * -1, 0.14, 0)
+        if (site) this.aim.transformDirection(site.matrixWorld)
+        this.aim.multiplyScalar(0.9).add(pipe)
+        this.mist.emit(pipe, this.aim, 170 * strength, dt, 0.42, 0.9, 2.2 * strength)
       }
     }
     const blips: Step[] = [
       {
-        time: 0.5,
+        time: 0.8,
         begin: () => {
           this.frame('tips')
-          this.mist.style('#b9bcc0', 0.16, 0.2, -0.5, 1.6)
+          this.mist.style('#b9bcc0', 0.15, 0.22, -0.5, 1.6)
         },
       },
     ]
@@ -2034,54 +2939,35 @@ export class GarageSession {
         time: garageTiming.blip,
         begin: () => {
           this.hooks.blip(strength)
-          this.pitchPace -= 0.42 * strength
-          this.leanPace += 0.3 * strength
+          this.pitchPace -= 0.55 * strength
+          this.leanPace += 0.42 * strength
         },
         run: (t, dt) => {
           if (t < 0.4) {
             puff(strength, dt)
-            this.leanPace += Math.sin(this.clock * 55) * 1.6 * strength * dt
+            this.leanPace += Math.sin(this.clock * 55) * 2.2 * strength * dt
           }
         },
       })
-    const watch = new Track([
-      this.walkStep(
-        1,
-        () => ({ u: bay.u - car.halfWidth - 0.6, v: this.centre + 0.3 }),
-        () => this.faceCar(1),
-      ),
-      {
-        time: 0,
-        run: () => {
-          helper.grip(
-            this.place(
-              bay.u - car.halfWidth + 0.05,
-              this.centre + 0.3,
-              carryLayout.floor + 1.02,
-              to,
-            ),
-            null,
-          )
-          helper.lean = 0.15
-        },
-        until: () => this.stages[this.stages.length - 1]?.tracks[0]?.done ?? true,
-      },
-    ])
     const prepare: Step = {
       time: 0,
       begin: () => {
-        this.plan.props.length = 0
-        for (const spot of [shelf, scrap])
-          this.plan.props.push({
-            u0: spot.u - 0.3,
-            u1: spot.u + 0.3,
-            v0: spot.v - 0.3,
-            v1: spot.v + 0.3,
-          })
+        this.obstacles.delete('scrap')
+        this.obstacles.set('shelf', this.around(shelf, partLayout.reach))
         fresh.visible = true
-        fresh.rotation.set(0, partYaw + Math.PI / 2, 0)
+        fresh.rotation.set(0, this.facingTo(out, 0) + Math.PI / 2, 0)
         this.place(shelf.u, shelf.v, carryLayout.floor + 0.11, fresh.position)
         old.visible = false
+        this.partCarrier = [null, null]
+        const hit = this.struck
+        if (
+          this.probe(
+            this.place(mount.u, mount.v, carryLayout.floor - 0.2, from),
+            this.place(mount.u, mount.v, carryLayout.floor + 1.2, to),
+            hit,
+          )
+        )
+          under = clamp(hit.point.y, carryLayout.floor + car.clearance, carryLayout.floor + 0.7)
       },
     }
     const fitting: Stage = {
@@ -2090,62 +2976,20 @@ export class GarageSession {
     }
     const testing: Stage = {
       label: 'Testing the exhaust',
-      tracks: [
-        new Track(blips),
-        watch,
-        new Track([
-          this.walkStep(
-            0,
-            () => ({ u: plan.lane(1) + 0.9, v: plan.tail + 0.5 }),
-            () => this.facingTo(-1, -0.3),
-          ),
-          {
-            time: 0,
-            run: () => {
-              fitter.crouch = 0.4
-              fitter.lean = 0.2
-              fitter.look(this.place(bay.u, plan.car.v0, carryLayout.floor + 0.4, target))
-            },
-            until: () => this.stages[this.stages.length - 1]?.tracks[0]?.done ?? true,
-          },
-        ]),
-      ],
+      tracks: [new Track(blips)],
     }
-    const posted = (label: string, steps: Step[]): Stage => ({
-      label,
-      tracks: [
-        new Track(steps),
-        new Track([
-          this.walkStep(
-            0,
-            () => ({ u: plan.lane(1) + 1.3, v: this.centre + 1.2 }),
-            () => this.faceCar(0),
-          ),
-        ]),
-        new Track([
-          this.walkStep(
-            1,
-            () => ({ u: plan.lane(-1), v: this.centre - 1.3 }),
-            () => this.faceCar(1),
-          ),
-        ]),
-      ],
-    })
     if (!car.lifts)
       return [{ label: 'Getting ready', tracks: [new Track([prepare])] }, fitting, testing]
     return [
-      posted('Raising the lift', [prepare, this.view('lift'), ...this.liftSteps(true, rise)]),
+      {
+        label: 'Raising the lift',
+        tracks: [new Track([prepare, this.view('ready'), ...this.liftSteps(true, rise)])],
+      },
       fitting,
-      posted('Lowering the lift', [
-        {
-          time: 0,
-          begin: () => {
-            this.under = false
-            this.frame('lift')
-          },
-        },
-        ...this.liftSteps(false, rise),
-      ]),
+      {
+        label: 'Lowering the lift',
+        tracks: [new Track([this.view('ready'), ...this.liftSteps(false, rise)])],
+      },
       testing,
     ]
   }
@@ -2172,7 +3016,13 @@ export class GarageSession {
     this.toWorld(framed.look.u, framed.look.v, carryLayout.floor + framed.look.y, this.lookGoal)
     if (shot === 'arrive' || shot === 'leave') {
       const ground = this.hooks.ground(this.cameraGoal.x, this.cameraGoal.z)
-      this.cameraGoal.y = Math.max(this.cameraGoal.y, ground + 1.2)
+      this.cameraGoal.y = Math.max(this.cameraGoal.y, ground + 1.3)
+    } else {
+      this.point.copy(this.lookGoal).sub(this.cameraGoal)
+      const far = this.point.length()
+      this.point.cross(this.other.set(0, 1, 0)).normalize()
+      this.lookGoal.addScaledVector(this.point, far * cameraRoom.aside)
+      this.lookGoal.y += far * cameraRoom.aside * 0.3
     }
     return framed
   }
@@ -2180,78 +3030,35 @@ export class GarageSession {
     const calm = this.hooks.calm()
     const shot = this.shot
     const framed = this.goal()
-    this.fov = dt > 0 ? damp(this.fov, framed.fov, 1.8, dt) : framed.fov
     if (this.shown === null) {
       this.camera.copy(this.cameraGoal)
       this.look.copy(this.lookGoal)
+      this.fov = framed.fov
       this.shown = shot
       this.blend = 1
       return
     }
     if (shot !== this.shown) {
+      const through = shotIndoors[shot] !== shotIndoors[this.shown]
       this.shown = shot
+      if (calm || through) {
+        this.camera.copy(this.cameraGoal)
+        this.look.copy(this.lookGoal)
+        this.fov = framed.fov
+        this.blend = 1
+        this.cuts++
+        return
+      }
       this.fromEye.copy(this.camera)
       this.fromLook.copy(this.look)
       this.blend = 0
-      this.blendTime = calm ? 0 : cameraRoom.ease
-      const from = this.spotOf(
-        this.site
-          ? this.site.worldToLocal(this.point.copy(this.camera))
-          : this.point.copy(this.camera),
-        this.spot,
-      )
-      let pass = doorway(from, framed.eye)
-      const crowd = this.crew.map((member) => ({
-        u0: -member.root.position.z,
-        u1: -member.root.position.z,
-        v0: this.side * member.root.position.x,
-        v1: this.side * member.root.position.x,
-      }))
-      if (!pass) {
-        const near = crowd.find((spot) => !legClear([spot], from, framed.eye, 1))
-        if (near) pass = { u: near.u0 + 1.9, v: near.v0 }
-      } else if (
-        pass.v > front + 1 &&
-        (!legClear(crowd, from, pass, 0.9) || !legClear(crowd, pass, framed.eye, 0.9))
-      )
-        pass = { u: pass.u + 1.7, v: pass.v }
-      const height = (framed.eye.y + this.point.y) / 2
-      this.vias = 0
-      if (pass) {
-        const before = doorway(from, pass)
-        const after = doorway(pass, framed.eye)
-        for (const stop of [before, pass, after])
-          if (stop)
-            this.toWorld(
-              stop.u,
-              stop.v,
-              carryLayout.floor + height,
-              this.viaEyes[this.vias++] as THREE.Vector3,
-            )
-      }
+      this.blendTime = clamp(this.camera.distanceTo(this.cameraGoal) / 3, 1.2, 2)
     }
+    this.fov = dt > 0 ? damp(this.fov, framed.fov, 2.4, dt) : framed.fov
     if (this.blend < 1) {
-      this.blend = this.blendTime > 0 ? Math.min(1, this.blend + dt / this.blendTime) : 1
-      const eased = ease(ease(this.blend))
-      let total = 0
-      let last = this.fromEye
-      for (let index = 0; index <= this.vias; index++) {
-        const next = index < this.vias ? (this.viaEyes[index] as THREE.Vector3) : this.cameraGoal
-        total += last.distanceTo(next)
-        last = next
-      }
-      let along = eased * total
-      last = this.fromEye
-      for (let index = 0; index <= this.vias; index++) {
-        const next = index < this.vias ? (this.viaEyes[index] as THREE.Vector3) : this.cameraGoal
-        const piece = last.distanceTo(next)
-        if (along <= piece || index === this.vias) {
-          this.camera.lerpVectors(last, next, piece > 1e-6 ? Math.min(1, along / piece) : 1)
-          break
-        }
-        along -= piece
-        last = next
-      }
+      this.blend = Math.min(1, this.blend + dt / this.blendTime)
+      const eased = ease(this.blend)
+      this.camera.lerpVectors(this.fromEye, this.cameraGoal, eased)
       this.look.lerpVectors(this.fromLook, this.lookGoal, eased)
       return
     }
@@ -2259,7 +3066,7 @@ export class GarageSession {
     this.camera.x = damp(this.camera.x, this.cameraGoal.x, rate, dt)
     this.camera.y = damp(this.camera.y, this.cameraGoal.y, rate, dt)
     this.camera.z = damp(this.camera.z, this.cameraGoal.z, rate, dt)
-    const turn = calm ? 8 : 4.5
+    const turn = calm ? 8 : 3.4
     this.look.x = damp(this.look.x, this.lookGoal.x, turn, dt)
     this.look.y = damp(this.look.y, this.lookGoal.y, turn, dt)
     this.look.z = damp(this.look.z, this.lookGoal.z, turn, dt)
@@ -2272,21 +3079,23 @@ export class GarageSession {
     this.clearWheelProps()
     this.props.wet(0)
     this.wetFloor = 0
+    this.hooks.washing(false)
     if (working) this.hooks.cleared()
-    if (this.rig) {
-      this.rig.wanted = 0
-      fadePost(this.rig, 1, 1)
-    }
-    this.ghost = 1
+    if (this.rig) this.rig.wanted = 0
     this.garage = null
     this.site = null
     this.rig = null
     this.wheelPlaces = []
+    this.wheelCarrier = []
+    this.obstacles.clear()
+    this.scrapAt = null
     this.pitch = this.lean = this.slope = 0
     this.light = 0
     this.props.group.removeFromParent()
+    for (const trolley of this.trolleys) trolley.removeFromParent()
     for (const stand of this.stands) stand.removeFromParent()
     for (const member of this.crew) {
+      member.hold('none')
       member.root.removeFromParent()
       member.root.visible = false
     }
@@ -2298,8 +3107,8 @@ export class GarageSession {
     this.splash.dispose()
     this.texture?.dispose()
     this.props.dispose()
-    for (const stand of this.stands)
-      stand.traverse((part) => {
+    for (const group of [...this.trolleys, ...this.stands, ...this.guns])
+      group.traverse((part) => {
         if (!(part instanceof THREE.Mesh)) return
         part.geometry.dispose()
         ;(part.material as THREE.Material).dispose()

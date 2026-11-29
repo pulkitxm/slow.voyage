@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Trunk } from './collision'
+import { bayRoom } from './garage-plan'
 import { buildBayRig } from './garage-rig'
 import { type Garage, type GarageFrame, garageFrame, garageLayout, garagePoint } from './garages'
 import { groundSurface } from './ground-grid'
@@ -190,7 +191,9 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   const shine = new Kit(side)
   const panes = new Kit(side)
   kit.box(garagePalette.plinth, 0, -3, middle, 2 * half + 0.4, 3.08, depth + 0.4)
-  kit.box(garagePalette.floor, 0, 0, middle, 2 * half, 0.06, depth)
+  const slab = new Kit(side)
+  slab.box(garagePalette.floor, 0, 0, middle, 2 * half, 0.06, depth)
+  const trim = new Kit(side)
   kit.box(garagePalette.wall, 0, 0, back - 0.15, 2 * half, wallHeight, 0.3)
   for (const end of [-half, half])
     kit.box(garagePalette.wall, end, 0, middle, 0.3, wallHeight, depth)
@@ -223,8 +226,8 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
     kit.box(garagePalette.frame, post, 0.9, front - 0.04, 0.08, 2, 0.16)
   kit.box(garagePalette.frame, 1.15, 0, front - 0.06, 1.75, 2.95, 0.12)
   for (const edge of [door.from - 0.12, door.to + 0.12])
-    kit.box(garagePalette.frame, edge, 0, front - 0.05, 0.24, door.height + 0.1, 0.36)
-  kit.box(
+    trim.box(garagePalette.frame, edge, 0, front - 0.05, 0.24, door.height + 0.1, 0.36)
+  trim.box(
     garagePalette.frame,
     (door.from + door.to) / 2,
     door.height,
@@ -246,9 +249,9 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, front - 0.17, 2 * half + 0.34, 0.45, 0.06)
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, back + 0.02, 2 * half + 0.34, 0.45, 0.06)
   const lift = bay.u
-  for (const offset of [-1.75, 1.75])
-    kit.box(garagePalette.steel, lift + offset, 0.06, bay.v, 0.7, 0.08, 0.7)
-  kit.box(garagePalette.steel, lift, 3.66, bay.v, 3.9, 0.2, 0.26)
+  for (const offset of [-bayRoom.post, bayRoom.post])
+    kit.box(garagePalette.steel, lift + offset, 0.06, bay.v, 0.44, 0.08, 0.44)
+  kit.box(garagePalette.steel, lift, 3.66, bay.v, 2 * bayRoom.post + 0.4, 0.2, 0.26)
   for (const [u, v, high] of [
     [-8.2, back - 0.75, 1.05],
     [-7.3, back - 0.75, 1.5],
@@ -274,8 +277,6 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   for (let layer = 0; layer < 5; layer++)
     kit.tyre(1.4 + 0.02 * layer, 0.2 + layer * 0.27, back - 0.75, 0.34, 0.24)
   for (let layer = 0; layer < 4; layer++) kit.tyre(2.2, 0.2 + layer * 0.27, back - 0.75, 0.34, 0.24)
-  for (let layer = 0; layer < 3; layer++)
-    kit.tyre(-8.2, 0.2 + layer * 0.27, front + 1.2, 0.32, 0.22)
   kit.drum(garagePalette.drum, 8.3, 0.06, front + 2.6, 0.3, 0.9)
   kit.drum(garagePalette.drum, 8.3, 0.06, front + 3.3, 0.3, 0.9)
   kit.drum('#c9a23a', 7.7, 0.06, front + 3.0, 0.3, 0.9)
@@ -314,6 +315,9 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   ] as const)
     shine.box('#ffffff', u, wallHeight - 0.12, v, 1.6, 0.06, 0.14)
   const body = new THREE.Mesh(kit.build(), materials.body)
+  const floor = new THREE.Mesh(slab.build(), materials.body)
+  const guides = new THREE.Mesh(trim.build(), materials.body)
+  guides.castShadow = true
   const glow = new THREE.Mesh(shine.build(), materials.glow)
   const glass = new THREE.Mesh(panes.build(), materials.glass)
   const apron = new THREE.Mesh(apronGeometry(world, frame), materials.apron)
@@ -330,7 +334,7 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   pool.position.set(side * bay.v, 0.075, -bay.u)
   const group = new THREE.Group()
   const rig = buildBayRig(side, materials.body)
-  group.add(body, glow, glass, apron, sign, roadSign, pool, rig.group)
+  group.add(body, floor, guides, glow, glass, apron, sign, roadSign, pool, rig.group)
   group.position.set(frame.x, frame.y, -frame.s)
   group.rotation.y = frame.yaw
   body.castShadow = true

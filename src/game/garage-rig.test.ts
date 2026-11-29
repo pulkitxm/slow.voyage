@@ -4,13 +4,12 @@ import { bayRoom, liftGeometry, liftReach } from './garage-plan'
 import {
   buildBayRig,
   disposeBayRig,
-  fadePost,
   GarageProps,
   Hose,
   hoseLayout,
   nutLayout,
-  rigPalette,
   setLift,
+  shadeLayout,
 } from './garage-rig'
 import { garageLayout } from './garages'
 
@@ -45,20 +44,18 @@ describe('garage rig', () => {
       disposeBayRig(rig)
     }
   })
-  it('fades only the post nearest the camera and lets it be seen through', () => {
-    const rig = buildBayRig(1, new THREE.MeshStandardMaterial())
-    fadePost(rig, 1, rigPalette.ghost)
-    for (const post of rig.posts) {
-      const look = post.material as THREE.MeshStandardMaterial
-      const near = post.userData.offset === 1
-      expect(look.transparent).toBe(true)
-      expect(look.opacity).toBeCloseTo(near ? rigPalette.ghost : 1, 6)
-      expect(look.depthWrite).toBe(!near)
+  it('keeps both posts solid and opaque so the lift never looks broken', () => {
+    for (const side of [1, -1] as const) {
+      const rig = buildBayRig(side, new THREE.MeshStandardMaterial())
+      for (const post of rig.posts) {
+        const look = post.material as THREE.MeshStandardMaterial
+        expect(look.transparent).toBe(false)
+        expect(look.opacity).toBe(1)
+        expect(look.depthWrite).toBe(true)
+        expect(post.visible).toBe(true)
+      }
+      disposeBayRig(rig)
     }
-    fadePost(rig, 1, 1)
-    for (const post of rig.posts)
-      expect((post.material as THREE.MeshStandardMaterial).opacity).toBe(1)
-    disposeBayRig(rig)
   })
   it('tucks the arms short along the car and reaches every pad to its sill point', () => {
     for (const side of [1, -1] as const) {
@@ -116,7 +113,7 @@ describe('garage rig', () => {
   it('keeps a tray for every wheel, a wet floor that fades and a shadow per body', () => {
     const props = new GarageProps()
     expect(props.trays.length).toBe(nutLayout.trays)
-    expect(props.shades.length).toBe(3)
+    expect(props.shades.length).toBe(shadeLayout.count)
     expect(props.parts.length).toBe(2)
     props.wet(0.5, 1, 2, 7, 4)
     expect(props.puddle.visible).toBe(true)

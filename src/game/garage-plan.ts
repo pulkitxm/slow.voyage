@@ -33,20 +33,24 @@ export interface BayWheel {
 export const bayRoom = {
   wall: 0.15,
   height: 5.2,
-  post: 1.75,
+  post: 2,
   postSize: 0.32,
   postHeight: 3.6,
 } as const
 
 export const crewSpace = {
-  body: 0.3,
-  laden: 0.42,
-  lane: 2.42,
-  tail: 0.85,
-  wheel: 0.66,
-  staged: 0.78,
-  scrub: 1.62,
-  apart: 0.38,
+  body: 0.25,
+  walk: 0.36,
+  laden: 0.5,
+  lane: 2.85,
+  staged: 2.25,
+  spray: 2.6,
+  idle: 2.6,
+  rear: 0.35,
+  band: 0.42,
+  tail: 0.5,
+  clear: 0.9,
+  trolley: { out: 0, back: 0.95 },
 } as const
 
 export const liftGeometry = {
@@ -54,14 +58,14 @@ export const liftGeometry = {
   pad: 0.05,
   arm: 1.18,
   tucked: 0.62,
-  pivot: 1.52,
+  pivot: 1.77,
   carriage: 0.42,
-  longest: 1.22,
+  bar: 0.055,
+  longest: 1.3,
   beam: 3.66,
   inset: 0.2,
-  rise: 0.62,
-  high: 1.72,
-  headroom: 1.8,
+  rise: 0.35,
+  high: 1,
   droop: 0.07,
 } as const
 
@@ -72,7 +76,6 @@ export const bayFurniture: readonly Rect[] = [
   { u0: -2.82, u1: 0.42, v0: back - 1.05, v1: back - 0.15 },
   { u0: 1.02, u1: 2.56, v0: back - 1.1, v1: back - 0.15 },
   { u0: 7.38, u1: 8.62, v0: front + 2.28, v1: front + 4.72 },
-  { u0: -8.56, u1: -7.84, v0: front + 0.84, v1: front + 1.56 },
 ]
 
 export const bayPosts: readonly Rect[] = [-1, 1].map((side) => ({
@@ -82,17 +85,19 @@ export const bayPosts: readonly Rect[] = [-1, 1].map((side) => ({
   v1: bay.v + bayRoom.postSize / 2,
 }))
 
-export const bayLifts: readonly Rect[] = [-1, 1].map((side) => {
-  const inner = bay.u + side * (liftGeometry.pivot - 0.06)
-  const outer = bay.u + side * (bayRoom.post + liftGeometry.carriage / 2)
-  const reach = liftGeometry.tucked + 0.08
-  return {
-    u0: Math.min(inner, outer),
-    u1: Math.max(inner, outer),
-    v0: bay.v - reach,
-    v1: bay.v + reach,
-  }
-})
+export function liftRects(swung: boolean, across = 0.6, along = 0.7): Rect[] {
+  return [-1, 1].map((side) => {
+    const inner = bay.u + side * (swung ? across - 0.1 : liftGeometry.pivot - liftGeometry.bar)
+    const outer = bay.u + side * (bayRoom.post + liftGeometry.carriage / 2)
+    const reach = (swung ? Math.max(along, liftGeometry.tucked) : liftGeometry.tucked) + 0.08
+    return {
+      u0: Math.min(inner, outer),
+      u1: Math.max(inner, outer),
+      v0: bay.v - reach,
+      v1: bay.v + reach,
+    }
+  })
+}
 
 export const bayInterior: Rect = {
   u0: -half + bayRoom.wall,
@@ -166,41 +171,40 @@ export interface BayPlan {
   tail: number
   nose: number
   lane(side: CrewSide): number
+  band(side: CrewSide): number
   home(side: CrewSide): Spot
-  face(side: CrewSide): Spot
-  stage(side: CrewSide, v: number): Spot
-  fresh(side: CrewSide, v: number): Spot
-  spent(side: CrewSide, v: number): Spot
+  trolley(side: CrewSide): Spot
 }
 
 export function bayPlan(car: BayCar): BayPlan {
   const rect = carRect(car)
-  const reach = Math.max(
-    crewSpace.lane,
-    car.halfWidth + crewSpace.body + 0.45,
-    bayRoom.post + liftGeometry.carriage / 2 + crewSpace.laden + 0.02,
-  )
   const lane = (side: CrewSide) =>
-    side > 0 ? bay.u + reach : Math.max(bay.u - reach, bayInterior.u0 + 1.55)
-  const centre = rect.v0 + car.rear
+    bay.u + side * Math.max(crewSpace.lane, car.halfWidth + crewSpace.staged)
+  const band = (side: CrewSide) =>
+    bay.u +
+    side *
+      Math.min(
+        car.halfWidth + crewSpace.band,
+        liftGeometry.pivot - liftGeometry.bar - crewSpace.body - 0.01,
+      )
+  const home = (side: CrewSide) => ({
+    u: bay.u + side * (car.halfWidth + crewSpace.idle),
+    v: Math.max(bayInterior.v0 + 1.3, rect.v0 - crewSpace.rear),
+  })
   return {
     car: rect,
-    solids: [rect, ...bayLifts, ...bayFurniture],
+    solids: [rect, ...bayFurniture],
     props: [],
     tail: rect.v0 - crewSpace.tail,
-    nose: Math.min(rect.v1, back - 1.13 - crewSpace.body - 0.06),
+    nose: Math.min(rect.v1 + crewSpace.tail, bayInterior.v1 - 1.25),
     lane,
-    home: (side) =>
-      side > 0 ? { u: lane(1) + 3.6, v: back - 2.5 } : { u: lane(-1), v: centre + 1.9 },
-    face: () => ({ u: bay.u, v: bay.v }),
-    stage: (side, v) => ({ u: lane(side), v }),
-    fresh: (side, v) => ({ u: lane(side) + side * crewSpace.staged, v: v + crewSpace.apart }),
-    spent: (side, v) => ({ u: lane(side) + side * crewSpace.staged, v: v - crewSpace.apart }),
+    band,
+    home,
+    trolley: (side) => ({
+      u: home(side).u + side * crewSpace.trolley.out,
+      v: home(side).v - crewSpace.trolley.back,
+    }),
   }
-}
-
-export function wheelSpot(side: CrewSide, wheel: BayWheel): Spot {
-  return { u: wheel.u + side * (wheel.width / 2 + crewSpace.wheel), v: wheel.v }
 }
 
 export function crewRoom(side: CrewSide | 0, margin: number): Rect {
@@ -266,15 +270,17 @@ export function crewRoute(
   solids: readonly Rect[],
   room: Rect,
   margin: number,
+  last: number = margin,
 ): Spot[] | null {
   if (Math.hypot(to.u - from.u, to.v - from.v) < 0.02) return [to]
   const tight = margin - 0.004
+  const close = Math.min(margin, last) - 0.004
   const open = (spot: Spot) => {
     if (!within(grow(room, 0.01), spot)) return false
     for (const solid of solids) if (inside(grow(solid, tight), spot)) return false
     return true
   }
-  if (legClear(solids, from, to, tight)) return [to]
+  if (legClear(solids, from, to, close)) return [to]
   const nodes: Spot[] = [from, to]
   for (const solid of solids) {
     const wide = grow(solid, margin + 0.012)
@@ -306,7 +312,7 @@ export function crewRoute(
       const length = Math.hypot(there.u - here.u, there.v - here.v)
       const total = (cost[best] as number) + length
       if (total >= (cost[index] as number)) continue
-      if (!legClear(solids, here, there, tight)) continue
+      if (!legClear(solids, here, there, index === 1 ? close : tight)) continue
       cost[index] = total
       before[index] = best
     }
@@ -376,16 +382,12 @@ export function liftPose(
 }
 
 export const cameraRoom = {
-  margin: 0.55,
-  floor: 0.4,
-  ceiling: 0.7,
-  near: bay.u + 1.4,
-  fov: 50,
-  clear: 0.45,
-  ease: 1.5,
-  jamb: 0.85,
-  lens: 0.4,
-  post: 0.6,
+  fov: 40,
+  ease: 1.6,
+  car: 3,
+  people: 1.5,
+  solid: 0.5,
+  aside: 0.07,
 } as const
 
 export interface Eye {
@@ -400,39 +402,28 @@ export interface Framing {
   fov: number
 }
 
-export function cameraInside(u: number, v: number, y: number, target: Eye = { u: 0, v: 0, y: 0 }) {
-  target.u = Math.min(bayInterior.u1 - cameraRoom.margin, Math.max(cameraRoom.near, u))
-  target.v = Math.min(
-    bayInterior.v1 - cameraRoom.margin,
-    Math.max(bayInterior.v0 + cameraRoom.margin, v),
-  )
-  target.y = Math.min(bayRoom.height - cameraRoom.ceiling, Math.max(cameraRoom.floor, y))
-  return target
-}
-
-export type Shot =
-  | 'arrive'
-  | 'ready'
-  | 'leave'
-  | 'rear'
-  | 'front'
-  | 'hub'
-  | 'carry'
-  | 'lift'
-  | 'under'
-  | 'tips'
+export type Shot = 'arrive' | 'ready' | 'leave' | 'high' | 'tips' | 'quarter' | 'bow' | 'hub'
 
 export const shotFov: Record<Shot, number> = {
-  arrive: 54,
-  ready: 46,
-  leave: 50,
-  rear: 50,
-  front: 50,
-  hub: 40,
-  carry: 48,
-  lift: 44,
-  under: 46,
-  tips: 44,
+  arrive: 50,
+  ready: 40,
+  leave: 38,
+  high: 42,
+  tips: 30,
+  quarter: 36,
+  bow: 36,
+  hub: 20,
+}
+
+export const shotIndoors: Record<Shot, boolean> = {
+  arrive: false,
+  ready: false,
+  leave: false,
+  high: false,
+  tips: false,
+  quarter: true,
+  bow: true,
+  hub: true,
 }
 
 export interface ShotScene {
@@ -460,68 +451,41 @@ export function shotFrame(
   target.fov = shotFov[shot]
   const centre = bayCentre(car)
   const tail = centre - car.rear
+  const apart = car.halfWidth + cameraRoom.car + 0.45
   const { eye, look } = target
   if (shot === 'arrive') {
     const cos = Math.cos(pose.heading)
     const sin = Math.sin(pose.heading)
-    aim(eye, pose.u - cos * 6.4 + sin * 1.5, pose.v - sin * 6.4 - cos * 1.5, 1.85)
+    aim(eye, pose.u - cos * 6.6 + sin * 1.6, pose.v - sin * 6.6 - cos * 1.6, 1.9)
     aim(look, pose.u + cos * 0.8, pose.v + sin * 0.8, 0.75)
   } else if (shot === 'ready') {
-    aim(eye, bay.u + 2.2 + drift * 0.3, front - 1.5 - Math.max(0, car.rear - 2.3), 1.5)
-    aim(look, bay.u - 0.1, centre - 0.4, 0.72 + lift * 0.6)
+    aim(eye, bay.u + 2.2 + drift * 0.2, Math.min(front - 1.8, tail - 3.6), 1.75)
+    aim(look, bay.u - 0.1, centre - 0.3, 0.7 + lift * 0.5)
   } else if (shot === 'leave') {
-    aim(eye, bay.u + scene.direction * 3.6, front - 5.6, 1.7)
+    aim(eye, bay.u + scene.direction * 9.5, 6.2, 2.1)
     aim(look, pose.u, pose.v, 0.7)
-  } else if (shot === 'rear') {
-    cameraInside(bay.u + 2.3, front + 1.5, 1.45 + lift * 0.3, eye)
+  } else if (shot === 'high') {
+    aim(eye, bay.u + 0.5, Math.min(front - 2.2, tail - 3.6), 3)
+    aim(look, bay.u, centre - 0.2, 0.55 + lift)
+  } else if (shot === 'tips') {
+    aim(eye, bay.u + 1.5, tail - 3.4, 0.6)
+    aim(look, bay.u, tail + 0.2, 0.45 + lift)
+  } else if (shot === 'quarter') {
+    aim(eye, bay.u + Math.max(car.halfWidth + 4.45, apart), front + 1, 1.5)
     aim(look, focus.u, focus.v, scene.height)
-  } else if (shot === 'front') {
-    cameraInside(bay.u + 2.3, back - 1.65, 1.5 + lift * 0.3, eye)
-    aim(look, focus.u, focus.v, scene.height)
-  } else if (shot === 'hub') {
-    cameraInside(
-      focus.u + 2.25,
-      focus.v + (focus.v > centre ? -0.25 : 0.25),
-      scene.height + 0.12,
-      eye,
-    )
-    aim(look, focus.u, focus.v, scene.height)
-  } else if (shot === 'carry') {
-    cameraInside(bay.u + 4.4, centre + (focus.v >= centre - 0.2 ? -1 : 1), 1.6, eye)
-    aim(look, focus.u, focus.v, scene.height)
-  } else if (shot === 'lift') {
-    cameraInside(bay.u + 4.6, front + 1, 0.75 + lift * 0.45, eye)
-    aim(look, bay.u + 0.6, centre - 0.7, 0.3 + lift * 0.9)
-  } else if (shot === 'under') {
-    cameraInside(bay.u + 2.9, front + 0.8, 1.15, eye)
+  } else if (shot === 'bow') {
+    aim(eye, bay.u + Math.max(car.halfWidth + 4.45, apart), back - 1.9, 1.55)
     aim(look, focus.u, focus.v, scene.height)
   } else {
-    aim(eye, bay.u + 1.7, tail - 2.6, 0.62)
-    aim(look, bay.u, tail, 0.42)
+    aim(
+      eye,
+      bay.u + Math.max(car.halfWidth + 4.45, apart),
+      focus.v > centre ? back - 1.9 : front + 1,
+      1.1,
+    )
+    aim(look, focus.u, focus.v, scene.height)
   }
   return target
-}
-
-export function sightClear(eye: Spot, look: Spot, solids: readonly Rect[], margin: number) {
-  return legClear(solids, eye, look, margin)
-}
-
-export function doorway(from: Spot, to: Spot): Spot | null {
-  if (!legClear(bayLifts, from, to, cameraRoom.post)) {
-    const side = Math.sign((from.u + to.u) / 2 - bay.u) || 1
-    return { u: bay.u + side * (bayRoom.post + cameraRoom.post + 0.75), v: bay.v }
-  }
-  const line = front - 0.05
-  if (from.v < line === to.v < line) return null
-  const t = (line - from.v) / (to.v - from.v)
-  const u = from.u + (to.u - from.u) * t
-  const reach = (garageLayout.door.to - garageLayout.door.from) / 2 - cameraRoom.jamb
-  if (Math.abs(u - bay.u) <= reach) return null
-  return { u: bay.u + Math.sign(u - bay.u) * reach, v: front + cameraRoom.margin }
-}
-
-export function outsideShot(shot: Shot) {
-  return shot === 'arrive' || shot === 'ready' || shot === 'leave'
 }
 
 export interface DrivePose {
@@ -656,9 +620,9 @@ export function drivePath(start: DrivePose, speed = 0, stop: number = bay.v): Dr
 
 export const exitLayout = {
   lane: 1.5,
-  radius: 5.5,
-  swing: (70 * Math.PI) / 180,
-  runout: 14,
+  radius: 6,
+  runout: 12,
+  merge: 18,
   pause: 0.7,
   step: 0.25,
 } as const
@@ -691,41 +655,30 @@ export function exitLane(side: 1 | -1, direction: 1 | -1) {
 }
 
 export function leavePath(car: BayCar, direction: 1 | -1, lane: number): DriveLeg[] {
-  const { radius, swing, runout, step } = exitLayout
+  const { radius, runout, merge, step } = exitLayout
   const centre = bayCentre(car)
-  const sin = Math.sin(swing)
-  const cos = Math.cos(swing)
-  const turn = Math.min(
-    lane + radius * sin - radius * (1 - sin),
-    front - 0.4 - car.front,
-    centre - 0.6,
-  )
+  const near = exitLayout.lane
+  const turn = near + radius
   const back: Spot[] = []
   for (let v = centre; v > turn + 1e-6; v -= step) back.push({ u: bay.u, v })
   const pivot = { u: bay.u - direction * radius, v: turn }
-  const arcs = Math.max(8, Math.ceil((radius * swing) / step))
+  const arcs = Math.ceil((radius * Math.PI) / 2 / step)
   for (let index = 0; index <= arcs; index++) {
-    const angle = (swing * index) / arcs
+    const angle = (Math.PI / 2) * (index / arcs)
     back.push({
       u: pivot.u + direction * radius * Math.cos(angle),
       v: pivot.v - radius * Math.sin(angle),
     })
   }
   const stopped = back[back.length - 1] as Spot
-  const reach = (lane - stopped.v) / (1 - sin)
-  const hub = { u: stopped.u + direction * reach * cos, v: stopped.v - reach * sin }
-  const ahead: Spot[] = []
-  const sweeps = Math.max(6, Math.ceil((reach * (Math.PI / 2 - swing)) / step))
-  for (let index = 0; index <= sweeps; index++) {
-    const angle = swing + ((Math.PI / 2 - swing) * index) / sweeps
-    ahead.push({
-      u: hub.u - direction * reach * Math.cos(angle),
-      v: hub.v + reach * Math.sin(angle),
-    })
+  const ahead: Spot[] = [{ u: stopped.u, v: near }]
+  const across = lane - near
+  const length = Math.abs(across) > 0.01 ? merge : 0
+  for (let along = step; along <= length + runout + 1e-6; along += step) {
+    const t = length > 0 ? Math.min(1, along / length) : 1
+    const eased = t * t * t * (t * (t * 6 - 15) + 10)
+    ahead.push({ u: stopped.u + direction * along, v: near + across * eased })
   }
-  const joined = ahead[ahead.length - 1] as Spot
-  for (let along = step; along <= runout + 1e-6; along += step)
-    ahead.push({ u: joined.u + direction * along, v: lane })
   return [traced(back, true), traced(ahead, false, true)]
 }
 
@@ -759,7 +712,7 @@ export const drivePace = {
   cruise: 5.2,
   door: 2.3,
   reverse: 2.6,
-  away: 6.5,
+  away: 7,
   gain: 2.2,
   brake: 3.4,
   grip: 2.6,

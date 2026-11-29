@@ -268,6 +268,7 @@ export class RoadEngine {
   handTurn = new THREE.Quaternion()
   departing = 1
   garageFov = 0
+  garageCuts = 0
   viewShift = { x: 0, y: 0 }
   sunReach = new THREE.Vector3()
   sunToward = new THREE.Vector3()
@@ -1511,7 +1512,10 @@ export class RoadEngine {
     if (garaged) {
       this.camera.position.copy(this.workshop.session.camera)
       this.camera.lookAt(this.workshop.session.look)
-      this.garageFov = damp(this.garageFov || this.camera.fov, this.workshop.session.fov, 2.2, dt)
+      const session = this.workshop.session
+      if (session.cuts !== this.garageCuts) this.garageFov = session.fov
+      this.garageCuts = session.cuts
+      this.garageFov = damp(this.garageFov || this.camera.fov, session.fov, 6, dt)
       this.camera.fov = this.garageFov
       this.camera.updateProjectionMatrix()
     } else {

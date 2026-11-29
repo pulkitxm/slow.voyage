@@ -4,21 +4,27 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import manUrl from '../assets/models/man.glb?url'
 import { restClip, standing, stridePace } from './cast'
+import { garageLayout } from './garages'
 
 export type CrewTool = 'none' | 'lance' | 'spray' | 'wrench' | 'sponge' | 'cloth' | 'lamp'
 
 export const crewLayout = {
   height: 1.78,
-  walk: 1.32,
-  laden: 1.22,
+  floor: garageLayout.slab,
+  chest: 1.38,
+  shoulder: 0.2,
+  hold: 0.3,
+  knelt: 0.42,
+  walk: 1.5,
+  laden: 1.3,
   gain: 3.4,
   slow: 3,
   turn: 5.2,
-  swivel: 3.3,
+  swivel: 4.2,
   shuffle: 0.55,
   pocket: 0.45,
   blend: 0.22,
-  reach: 0.56,
+  reach: 0.53,
   drop: 0.46,
   settle: 9,
   near: 0.025,
@@ -43,7 +49,7 @@ export const toolHosed: Record<CrewTool, boolean> = {
   none: false,
   lance: true,
   spray: true,
-  wrench: true,
+  wrench: false,
   sponge: false,
   cloth: false,
   lamp: false,
@@ -80,7 +86,7 @@ function load() {
   return template
 }
 
-function toolMesh(kind: CrewTool) {
+export function toolMesh(kind: CrewTool) {
   const group = new THREE.Group()
   if (kind === 'none') return group
   const dark = new THREE.MeshStandardMaterial({ color: '#23262a', roughness: 0.55, metalness: 0.5 })
@@ -149,10 +155,19 @@ function toolMesh(kind: CrewTool) {
     group.userData.socket = socket
     group.userData.inlet = new THREE.Vector3(0, -0.18, -0.02)
   }
-  if (kind === 'sponge') add(new THREE.BoxGeometry(0.14, 0.07, 0.2), bright, 0, 0, 0.06)
+  if (kind === 'sponge') {
+    const pad = add(new THREE.SphereGeometry(0.5, 14, 10), bright, 0, 0.02, 0.066)
+    pad.scale.set(0.17, 0.22, 0.068)
+  }
   if (kind === 'cloth') {
-    add(new THREE.BoxGeometry(0.2, 0.025, 0.24), bright, 0, 0, 0.07)
-    add(new THREE.BoxGeometry(0.16, 0.03, 0.1), bright, 0.03, -0.03, -0.02).rotation.z = 0.4
+    const pad = add(new THREE.SphereGeometry(0.5, 14, 10), bright, 0, 0.02, 0.078)
+    pad.scale.set(0.24, 0.26, 0.044)
+    const fold = add(new THREE.SphereGeometry(0.5, 12, 8), bright, 0.03, -0.11, 0.05)
+    fold.scale.set(0.2, 0.16, 0.05)
+    fold.rotation.x = -0.5
+    const tail = add(new THREE.SphereGeometry(0.5, 10, 8), bright, -0.05, -0.19, 0.02)
+    tail.scale.set(0.12, 0.14, 0.04)
+    tail.rotation.x = -0.9
   }
   if (kind === 'lamp') {
     add(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 10), dark, 0, 0, -0.02).rotation.x =
@@ -259,9 +274,16 @@ export class CrewMember {
   speed = 0
   effort = 0
   crouch = 0
+  kneel = 0
   lean = 0
   spin = 0
   pace = 0
+  crab = 0
+  brace = false
+  reached = false
+  hand = new THREE.Vector3()
+  offHand = new THREE.Vector3()
+  tip = new THREE.Vector3()
   private body: THREE.Object3D | null = null
   private base = 0
   private mixer: THREE.AnimationMixer | null = null
@@ -279,6 +301,7 @@ export class CrewMember {
   private stride = 1.4
   private clock = 0
   private bent = 0
+  private knelt = 0
   private leant = 0
   private rightGoal = new THREE.Vector3()
   private leftGoal = new THREE.Vector3()
@@ -291,15 +314,19 @@ export class CrewMember {
   private rightHeld = false
   private leftHeld = false
   private working = false
+  private touching = false
+  private standoff = 0
   private looking = false
   private glance = 0
   private turning = 0
   private stowed = false
   private leaving = false
   private shrink = 1
-  brace = false
+  private joint = new THREE.Vector3()
+  private grasp = new THREE.Vector3()
   constructor(index: number) {
     this.root.visible = false
+    this.root.position.y = crewLayout.floor
     this.clock = index * 1.7
     void load()
       .then((made) => this.dress(made, index))
@@ -373,12 +400,12 @@ export class CrewMember {
   }
   stow(parent: THREE.Object3D, x: number, y: number, z: number, yaw: number) {
     const mesh = this.tools.get(this.tool)
+    this.stowed = true
     if (!mesh) return
     parent.add(mesh)
     mesh.scale.setScalar(1)
     mesh.position.set(x, y, z)
     mesh.rotation.set(0, yaw, Math.PI / 2)
-    this.stowed = true
   }
   unstow() {
     if (!this.stowed) return
@@ -389,6 +416,9 @@ export class CrewMember {
     mesh.position.set(0, 0, 0)
     mesh.rotation.set(0, 0, 0)
   }
+  get resting() {
+    return this.stowed
+  }
   get stowing() {
     return this.leaving
   }
@@ -398,18 +428,19 @@ export class CrewMember {
   inlet(target: THREE.Vector3) {
     const mesh = this.tools.get(this.tool)
     const inlet = mesh?.userData.inlet as THREE.Vector3 | undefined
-    if (!mesh || !inlet || !this.ready || !toolHosed[this.tool]) return null
+    if (!mesh || !inlet || !this.ready || !toolHosed[this.tool] || this.stowed) return null
     mesh.updateWorldMatrix(true, false)
     return target.copy(inlet).applyMatrix4(mesh.matrixWorld)
   }
   place(x: number, z: number, face: number) {
-    this.root.position.set(x, 0, z)
+    this.root.position.set(x, crewLayout.floor, z)
     this.heading = face
     this.root.rotation.y = face
     this.path.length = 0
     this.cursor = 0
     this.finalFace = null
     this.speed = 0
+    this.measure()
   }
   walk(points: readonly number[], face: number | null = null) {
     this.path.length = 0
@@ -430,14 +461,30 @@ export class CrewMember {
   get laden() {
     return this.rightHeld && this.leftHeld
   }
+  get stature() {
+    return crewLayout.height - this.sunk - (1 - Math.cos(this.fold)) * 0.55
+  }
+  get lead() {
+    return Math.sin(this.fold) * 0.22
+  }
+  get knee() {
+    return this.knelt * 0.36 + this.bent * 0.26
+  }
+  private get sunk() {
+    return this.bent * crewLayout.drop + this.knelt * crewLayout.knelt
+  }
+  private get fold() {
+    return this.leant + this.bent * 0.55 + this.knelt * 0.2
+  }
   rest() {
     this.rightHeld = this.leftHeld = this.working = this.looking = this.brace = false
-    this.crouch = this.lean = this.effort = this.spin = 0
+    this.crouch = this.kneel = this.lean = this.effort = this.spin = this.crab = 0
   }
   settle() {
     this.rest()
     this.rightWeight = this.leftWeight = this.workWeight = this.lookWeight = 0
-    this.bent = this.leant = this.glance = 0
+    this.bent = this.knelt = this.leant = this.glance = 0
+    this.measure()
   }
   grip(left: THREE.Vector3 | null, right: THREE.Vector3 | null) {
     this.leftHeld = left !== null
@@ -446,18 +493,89 @@ export class CrewMember {
     if (right) this.rightGoal.copy(right)
     if (right) this.working = false
   }
-  work(point: THREE.Vector3 | null) {
+  reachLeft(point: THREE.Vector3 | null) {
+    this.leftHeld = point !== null
+    if (point) this.leftGoal.copy(point)
+  }
+  work(point: THREE.Vector3 | null, touching = false, standoff = 0) {
     this.working = point !== null
+    this.touching = touching
+    this.standoff = standoff
     if (point) {
       this.workGoal.copy(point)
       this.rightHeld = false
-    }
+    } else this.reached = false
   }
   look(point: THREE.Vector3 | null) {
     this.looking = point !== null
     if (point) this.lookGoal.copy(point)
   }
+  shoulder(side: 1 | -1, target: THREE.Vector3) {
+    const bone = this.bones.get(side > 0 ? 'UpperArmL' : 'UpperArmR')
+    const site = this.root.parent
+    if (bone && this.ready) {
+      bone.getWorldPosition(target)
+      return site ? site.worldToLocal(target) : target
+    }
+    const fold = this.fold
+    const ahead = Math.sin(fold) * 0.5
+    const sin = Math.sin(this.heading)
+    const cos = Math.cos(this.heading)
+    return target.set(
+      this.root.position.x + sin * ahead + cos * side * crewLayout.shoulder,
+      this.root.position.y + crewLayout.chest - this.sunk - (1 - Math.cos(fold)) * 0.5,
+      this.root.position.z + cos * ahead - sin * side * crewLayout.shoulder,
+    )
+  }
+  private hang(side: 1 | -1, target: THREE.Vector3) {
+    const sin = Math.sin(this.heading)
+    const cos = Math.cos(this.heading)
+    return target.set(
+      this.root.position.x + cos * side * 0.3 + sin * this.lead,
+      this.root.position.y + 0.84 - this.sunk,
+      this.root.position.z - sin * side * 0.3 + cos * this.lead,
+    )
+  }
+  private within(side: 1 | -1, goal: THREE.Vector3, target: THREE.Vector3) {
+    this.shoulder(side, this.joint)
+    target.copy(goal).sub(this.joint)
+    const far = target.length()
+    if (far > crewLayout.reach) target.multiplyScalar(crewLayout.reach / far)
+    return target.add(this.joint)
+  }
+  private measure() {
+    if (this.working) {
+      this.shoulder(-1, this.joint)
+      this.joint.y -= 0.1
+      this.grasp.copy(this.workGoal).sub(this.joint)
+      const far = this.grasp.length()
+      const length = toolReach[this.tool]
+      if (far > 1e-4) {
+        const wanted = far - length - this.standoff
+        const out = this.touching
+          ? Math.min(crewLayout.reach, Math.max(0.06, wanted))
+          : Math.min(crewLayout.hold, Math.max(0.08, wanted))
+        this.reached = this.touching && Math.abs(out - wanted) < 0.02
+        this.grasp.multiplyScalar(1 / far)
+        this.hand.copy(this.joint).addScaledVector(this.grasp, out)
+        this.tip.copy(this.hand).addScaledVector(this.grasp, length)
+      }
+    } else {
+      this.reached = false
+      if (this.rightHeld) this.within(-1, this.rightGoal, this.hand)
+      else this.hang(-1, this.hand)
+      this.tip.copy(this.hand)
+    }
+    if (this.leftHeld) this.within(1, this.leftGoal, this.offHand)
+    else if (this.working && this.brace)
+      this.offHand.copy(this.hand).lerp(this.tip, this.tool === 'lance' ? 0.38 : 0.2)
+    else this.hang(1, this.offHand)
+  }
   update(dt: number) {
+    this.advance(dt)
+    this.animate(dt)
+  }
+  advance(dt: number) {
     this.clock += dt
     this.turning = 0
     const root = this.root
@@ -472,7 +590,7 @@ export class CrewMember {
         root.position.z = tz
         this.cursor += 2
       } else {
-        const wanted = Math.atan2(dx, dz)
+        const wanted = Math.atan2(dx, dz) + this.crab
         const off = Math.abs(wrap(wanted - this.heading))
         const aligned = Math.min(1, Math.max(0, 1 - (off - 0.3) / 0.75))
         const last = this.cursor + 2 >= this.path.length
@@ -499,17 +617,34 @@ export class CrewMember {
       this.tools.get(this.tool)?.scale.setScalar(Math.max(0.001, this.shrink))
       if (this.shrink <= 0) this.hold('none')
     }
-    if (!this.mixer) return
-    const stepping = this.turning > 0.5 && this.bent < 0.1
+  }
+  animate(dt: number) {
+    const rate = crewLayout.settle
+    const stepping = this.turning > 0.5 && this.bent < 0.1 && this.knelt < 0.1
     const moving = this.speed > 0.14 || stepping
-    this.play(moving ? 'Walk' : 'Idle')
-    const walking = this.actions.get('Walk')
-    if (walking)
-      walking.timeScale = moving
-        ? Math.max(this.speed, stepping ? crewLayout.shuffle : 0) / this.stride
-        : 1
-    this.mixer.update(dt)
-    this.pose(dt, moving)
+    this.bent = approach(
+      this.bent,
+      moving ? Math.min(this.crouch, 0.2) : this.crouch,
+      rate * 0.7,
+      dt,
+    )
+    this.knelt = approach(this.knelt, moving ? 0 : this.kneel, rate * 0.6, dt)
+    this.leant = approach(this.leant, this.lean, rate * 0.7, dt)
+    this.rightWeight = approach(this.rightWeight, this.rightHeld ? 1 : 0, rate, dt)
+    this.leftWeight = approach(this.leftWeight, this.leftHeld ? 1 : 0, rate, dt)
+    this.workWeight = approach(this.workWeight, this.working ? 1 : 0, rate, dt)
+    this.lookWeight = approach(this.lookWeight, this.looking ? 1 : 0, rate * 0.5, dt)
+    if (this.mixer) {
+      this.play(moving ? 'Walk' : 'Idle')
+      const walking = this.actions.get('Walk')
+      if (walking)
+        walking.timeScale = moving
+          ? Math.max(this.speed, stepping ? crewLayout.shuffle : 0) / this.stride
+          : 1
+      this.mixer.update(dt)
+      this.pose(dt)
+    }
+    this.measure()
   }
   private turnTo(angle: number, dt: number) {
     const difference = wrap(angle - this.heading)
@@ -523,21 +658,14 @@ export class CrewMember {
     if (!bone) return
     bone.quaternion.multiply(turn.setFromEuler(euler.set(x, y, z)))
   }
-  private pose(dt: number, moving: boolean) {
+  private pose(dt: number) {
     const body = this.body
     if (!body) return
-    const rate = crewLayout.settle
-    this.bent = approach(this.bent, moving ? 0 : this.crouch, rate * 0.7, dt)
-    this.leant = approach(this.leant, this.lean, rate * 0.7, dt)
-    this.rightWeight = approach(this.rightWeight, this.rightHeld ? 1 : 0, rate, dt)
-    this.leftWeight = approach(this.leftWeight, this.leftHeld ? 1 : 0, rate, dt)
-    this.workWeight = approach(this.workWeight, this.working ? 1 : 0, rate, dt)
-    this.lookWeight = approach(this.lookWeight, this.looking ? 1 : 0, rate * 0.5, dt)
-    const drop = this.bent * crewLayout.drop
+    const drop = this.sunk
     body.position.y = this.base
     const shake = Math.sin(this.clock * 41) * 0.012 * this.effort
     const breathe = Math.sin(this.clock * 1.3) * 0.012
-    const fold = this.leant + this.bent * 0.55
+    const fold = this.fold
     if (fold > 0.002 || this.effort > 0) {
       this.bend('Spine', fold * 0.6 + shake, 0, 0)
       this.bend('Chest', fold * 0.4 + breathe, 0, 0)
@@ -587,12 +715,26 @@ export class CrewMember {
     for (const [side, , spot] of legs) this.bones.get(`Foot${side}`)?.getWorldPosition(spot)
     body.position.y = this.base - drop
     body.updateWorldMatrix(false, true)
+    const knelt = this.knelt
     for (const [side, sign, spot] of legs) {
       const upper = this.bones.get(`UpperLeg${side}`)
       const lower = this.bones.get(`LowerLeg${side}`)
       const foot = this.bones.get(`Foot${side}`)
       if (!upper || !lower || !foot) continue
-      pole.copy(facing).addScaledVector(sideways, sign * 0.35)
+      if (side === 'R') {
+        spot.addScaledVector(facing, -0.42 * knelt)
+        spot.y += 0.05 * knelt
+        pole
+          .copy(facing)
+          .addScaledVector(up, -1.4 * knelt)
+          .addScaledVector(sideways, sign * 0.1)
+      } else {
+        spot.addScaledVector(facing, 0.14 * knelt)
+        pole
+          .copy(facing)
+          .addScaledVector(up, 0.5 * knelt)
+          .addScaledVector(sideways, sign * 0.1)
+      }
       solveLimb(upper, lower, foot, spot, pole, 1)
     }
   }
@@ -615,17 +757,14 @@ export class CrewMember {
     const lower = this.bones.get('LowerArmR')
     const hand = this.bones.get('HandR')
     if (!upper || !lower || !hand) return
-    aimAt.copy(this.workGoal)
     const site = this.root.parent
-    if (site) site.localToWorld(aimAt)
-    upper.getWorldPosition(shoulder)
-    shoulder.addScaledVector(facing, 0.05).y -= 0.12
-    reach.copy(aimAt).sub(shoulder)
-    const far = reach.length()
-    if (far < 1e-4) return
-    const tip = toolReach[this.tool]
-    const out = Math.min(crewLayout.reach, Math.max(0.2, far - tip))
-    reach.multiplyScalar(out / far).add(shoulder)
+    this.measure()
+    reach.copy(this.hand)
+    aimAt.copy(this.workGoal)
+    if (site) {
+      site.localToWorld(reach)
+      site.localToWorld(aimAt)
+    }
     reach.y += shake
     pole.set(0, -1, 0).addScaledVector(sideways, -0.5).addScaledVector(facing, -0.2)
     solveLimb(upper, lower, hand, reach, pole, this.workWeight)
@@ -646,7 +785,6 @@ export class CrewMember {
         mesh.updateWorldMatrix(true, false)
         const far = this.tool === 'lance' ? 0.32 : 0.06
         reach.set(0, this.tool === 'lance' ? 0 : -0.1, far).applyMatrix4(mesh.matrixWorld)
-        const site = this.root.parent
         if (site) site.worldToLocal(reach)
         this.arm('L', reach, this.workWeight)
       }
@@ -654,9 +792,9 @@ export class CrewMember {
   }
   toolTip(target: THREE.Vector3) {
     const mesh = this.tools.get(this.tool)
+    const site = this.root.parent
     if (!mesh || !this.ready || this.stowed) {
-      target.set(this.root.position.x, 1.15, this.root.position.z)
-      const site = this.root.parent
+      target.copy(this.tip)
       return site ? site.localToWorld(target) : target
     }
     mesh.updateWorldMatrix(true, false)
