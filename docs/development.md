@@ -147,7 +147,12 @@ Drag the scenery to orbit in chase view or look around in bonnet view. Scroll to
 zoom in chase view and double-click to reset the camera. When mouse driving is
 enabled, use the middle mouse button for camera movement. Bonnet look-around
 returns smoothly to the road after release. The field of view widens subtly at
-speed, and portrait framing gives the vehicle more room.
+speed, and portrait framing gives the vehicle more room. The view tips a
+little with hard acceleration and braking at town speeds and holds almost still
+when the car is fast; boost opens it gently and lets it close slowly, and the
+chase camera stops falling back beyond about 320 km/h. Standing water drags a
+car only up to the speed where its tyres start to plane, so fast cars no longer
+lurch through puddles.
 
 Standard controllers use the left stick to steer, right trigger to accelerate,
 and left trigger to brake. A starts, B is the handbrake, X toggles assistance,
