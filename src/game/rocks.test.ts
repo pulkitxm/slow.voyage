@@ -46,12 +46,12 @@ function cross(vehicle: Vehicle, stone: Trunk, speed: number, seconds = 4) {
 }
 
 describe('rock heights', () => {
-  test('every rock kind states how tall it stands for its width', () => {
+  test('every rock kind states how tall it stands for its width, pillars included', () => {
     for (const landscape of landscapeIds) {
       const kinds: RoadsideKind[] = Object.values(landscapeProfiles[landscape].kinds)
       for (const kind of kinds.filter((kind) => kind.rock)) {
         expect(kind.rise).toBeGreaterThan(0.1)
-        expect(kind.rise).toBeLessThan(0.9)
+        expect(kind.rise).toBeLessThan(1.5)
       }
     }
   })

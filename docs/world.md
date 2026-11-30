@@ -667,6 +667,14 @@ mesh, the minimap and the tests all sample it, in any order. Keep the first
 off the road that never climbs more than 20 percent and a pickup that can drive
 out 600 m and back.
 
+Cliffs narrower than the distant ground mesh break into a sawtooth: beyond the
+nearest 64 m squares each square of open ground has 32 cells a side, so its
+cells grow from 4 m to 32 m with distance. A landscape with sheer landforms can
+set `groundDetail` to multiply the cells of every square but the nearest, so
+`groundDetail: 2` halves the cell size from the second level outwards and
+roughly doubles the distant ground's triangles without adding draw calls. The
+nearest squares keep the cells the physics samples.
+
 ### Known issue: tall roadside shrubs
 
 The roadside shrubs drawn from the `bush` and `leafyBush` pictures are soft: a

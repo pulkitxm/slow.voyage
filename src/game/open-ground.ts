@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { GroundWriter } from './ground'
+import { landscapeProfiles } from './landscapes'
 import { LodField } from './lod-field'
 import { type GridLayout, nodeSize, type OpenNode, openLayout } from './open-grid'
 import { StaticGroup } from './static-group'
@@ -12,7 +13,8 @@ export function* openGeometry(
   light: THREE.Color,
   batch: number,
 ): Generator<undefined, THREE.BufferGeometry, undefined> {
-  const { cells } = openLayout
+  const finer = node.level > 0 ? (landscapeProfiles[world.settings.landscape].groundDetail ?? 1) : 1
+  const cells = Math.round(openLayout.cells * finer)
   const size = nodeSize(node.level)
   const step = size / cells
   const left = node.column * size
