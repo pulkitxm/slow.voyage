@@ -135,8 +135,8 @@ export class SoundFrame {
       brakeSquealLevel(speed, input.brake) * mixLevels.brakeSqueal * (vehicle === 'bus' ? 1.8 : 1)
 
     const surge = car.boosting ? 1 : 0
-    const wind = windLayers(speed, 0)
-    v[at.rush] = wind.rush * mixLevels.wind * (1 + surge)
+    const wind = windLayers(speed, 0, vehicle)
+    v[at.rush] = wind.rush * mixLevels.wind
     v[at.band] = wind.band + surge * 900
     v[at.whistle] = wind.whistle * mixLevels.whistle
     v[at.whistlePitch] = wind.whistlePitch
