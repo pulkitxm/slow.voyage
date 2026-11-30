@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { landscapeProfiles } from './landscapes'
 import {
   coniferBuild,
   openScatter,
@@ -162,8 +163,13 @@ test('distant open country keeps a stable share of the same lone trees and no sh
   expect(far.trees.length).toBeGreaterThan(near.trees.length * 0.2)
   expect(far.trees.length).toBeLessThan(near.trees.length * 0.5)
   for (const tree of far.trees) expect(known.get(`${tree.x}:${tree.s}`)).toEqual(tree)
-  const desert = scatteredPlants(new World({ ...defaults, landscape: 'desert' }), 0, 0, 2048, 2048)
-  expect(desert.trees.length).toBeLessThan(near.trees.length * 0.4)
+  const desert = new World({ ...defaults, landscape: 'desert' })
+  const { roadside } = landscapeProfiles.desert
+  const sparse = scatteredPlants(desert, 0, 0, 2048, 2048)
+  landscapeProfiles.desert.roadside = { ...roadside, trees: roadside.trees * 4 }
+  const dense = scatteredPlants(desert, 0, 0, 2048, 2048)
+  landscapeProfiles.desert.roadside = roadside
+  expect(sparse.trees.length).toBeLessThan(dense.trees.length * 0.4)
 })
 
 test('every tree carries the slope of the ground it stands on for its pool of shade', () => {

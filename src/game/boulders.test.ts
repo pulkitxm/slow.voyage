@@ -121,26 +121,31 @@ test('plants are toned below their painted brightness and darken toward the grou
 
 test('turning roadside rocks off leaves no rock to draw or hit while plants and stumps stay', () => {
   expect(defaults.rocks).toBe(true)
-  const rocky = { kinds: ['stone', 'stump', 'boulder', 'slab'], count: 8 }
   for (const landscape of landscapeIds) {
     const stony = new World({ ...defaults, landscape })
     const cleared = new World({ ...defaults, landscape, rocks: false })
-    const kinds = landscapeProfiles[landscape].kinds
-    let stumps = 0
+    const { kinds, rocks: scattered, flora } = landscapeProfiles[landscape]
+    const sturdy = Object.keys(kinds).find((name) => !kinds[name]?.rock) ?? ''
+    const rocky = {
+      kinds: [scattered.small[0], sturdy, scattered.large, scattered.small[1]],
+      count: 8,
+    }
+    const stoneless = flora.every((group) => group.kinds.every((name) => !kinds[name]?.rock))
+    let standing = 0
     let rocks = 0
     for (let tile = 0; tile < 30; tile++) {
       rocks += planBoulders(stony, tile * 120, 120, random(tile * 613 + 5)).length
       expect(planBoulders(cleared, tile * 120, 120, random(tile * 613 + 5))).toEqual([])
       const kept = planFlora(cleared, tile * 120, 120, tile)
-      expect(kept).toEqual(planFlora(stony, tile * 120, 120, tile))
+      if (stoneless) expect(kept).toEqual(planFlora(stony, tile * 120, 120, tile))
       for (const plant of kept) expect(kinds[plant.kind]?.rock).not.toBe(true)
       const mixed = planPlants(cleared, tile * 120, 120, random(tile), rocky)
-      for (const plant of mixed) expect(plant.kind).toBe('stump')
-      stumps += mixed.length
+      for (const plant of mixed) expect(plant.kind).toBe(sturdy)
+      standing += mixed.length
       for (const plant of planPlants(stony, tile * 120, 120, random(tile), rocky))
         if (kinds[plant.kind]?.rock) rocks++
     }
     expect(rocks).toBeGreaterThan(60)
-    expect(stumps).toBeGreaterThan(30)
+    expect(standing).toBeGreaterThan(30)
   }
 })

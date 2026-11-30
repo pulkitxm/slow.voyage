@@ -79,7 +79,9 @@ test('sunlit ground throws more light back up than shaded ground', () => {
 })
 
 test('clear air scatters blue first and thick weather scatters every colour alike', () => {
-  const clear = scatterFor(atmosphereProfile({ ...defaults, daylight: 'day' }).fog)
+  const clear = scatterFor(
+    atmosphereProfile({ season: defaults.season, weather: defaults.weather, daylight: 'day' }).fog,
+  )
   expect(clear).toEqual([...airScatter.clear])
   expect(clear[2]).toBeGreaterThan(clear[1])
   expect(clear[1]).toBeGreaterThan(clear[0])
