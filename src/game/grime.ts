@@ -101,6 +101,10 @@ function f(value: number) {
   return value.toFixed(3)
 }
 
+export function unit(value: number) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
 function smooth(edge0: number, edge1: number, value: number) {
   const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
@@ -128,8 +132,8 @@ export class GrimeUniforms {
   mudTint = { value: new THREE.Color(landscapeProfiles.highlands.mud) }
   soak = { value: 0 }
   show(state: DirtState) {
-    this.layers.value.set(state.dust, state.spatter, state.mud, state.crust)
-    this.soak.value = state.wet
+    this.layers.value.set(unit(state.dust), unit(state.spatter), unit(state.mud), unit(state.crust))
+    this.soak.value = unit(state.wet)
   }
   frame = { value: new THREE.Matrix4() }
   span = { value: new THREE.Vector4(-2.3, 2.3, 0.345, 1.3) }
@@ -206,6 +210,9 @@ float grimeDots(vec3 p, float share) {
 `
 
 const grimeCommon = `${grimeShared}
+bool grimeBroken(vec4 value) {
+  return any(isnan(value)) || any(isinf(value)) || any(greaterThan(abs(value), vec4(65000.0)));
+}
 uniform float grimeWet;
 uniform vec3 grimePaintNext;
 uniform sampler2D grimeCoats;
@@ -399,13 +406,21 @@ export function applyGrime(material: THREE.MeshStandardMaterial, uniforms: Grime
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-${grimeSurface}${grimeColour}`,
+vec4 grimeBase = diffuseColor;
+${grimeSurface}${grimeColour}
+if (grimeBroken(diffuseColor)) diffuseColor = grimeBase;`,
       )
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${grimeFinish}`)
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+float grimeRoughBase = roughnessFactor;
+${grimeFinish}
+if (grimeBroken(vec4(roughnessFactor))) roughnessFactor = grimeRoughBase;`,
+      )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-totalEmissiveRadiance += vec3(0.2, 0.21, 0.22) * grimeThick;`,
+if (!grimeBroken(vec4(grimeThick))) totalEmissiveRadiance += vec3(0.2, 0.21, 0.22) * grimeThick;`,
       )
       .replace(
         '#include <lights_physical_fragment>',

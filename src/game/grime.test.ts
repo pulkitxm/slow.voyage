@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, test } from 'bun:test'
 import * as THREE from 'three'
 import { cleanDirt } from './dirt'
 import {
@@ -153,4 +153,17 @@ describe('grime', () => {
     expect(grime.along(-9)).toBe(0)
     expect(grime.along(9)).toBe(1)
   })
+})
+
+test('the body shader only ever receives dirt levels between 0 and 1', () => {
+  const uniforms = new GrimeUniforms()
+  const state = cleanDirt()
+  state.dust = Number.NaN
+  state.spatter = Number.POSITIVE_INFINITY
+  state.mud = -3
+  state.crust = 7
+  state.wet = Number.NaN
+  uniforms.show(state)
+  const shown = uniforms.layers.value
+  expect([shown.x, shown.y, shown.z, shown.w, uniforms.soak.value]).toEqual([0, 0, 0, 1, 0])
 })

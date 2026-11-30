@@ -55,7 +55,16 @@ export function dirtTone(settings: Pick<Settings, 'landscape' | 'season'>): Grou
 }
 
 function clamp01(value: number) {
-  return Math.max(0, Math.min(1, value))
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
+function finite(value: number) {
+  return Number.isFinite(value) ? value : 0
+}
+
+export function steadyDirt(state: DirtState) {
+  for (const layer of dirtLayers) state[layer] = clamp01(state[layer])
+  return state
 }
 
 export function groundCover(snowy: boolean, sand: boolean, verge: boolean, grass: number) {
@@ -160,14 +169,14 @@ export function airing(speed: number, weather: Settings['weather']) {
 }
 
 export function stepDirt(state: DirtState, conditions: DirtConditions, dt: number) {
-  if (dt <= 0) return state
+  if (!(dt > 0) || !Number.isFinite(dt)) return steadyDirt(state)
   const { film, salt, loose, roost, soak, rinse, cure, shed, wade, tyres } = dirtRates
-  const speed = Math.abs(conditions.speed)
+  const speed = Math.abs(finite(conditions.speed))
   const winter = conditions.season === 'winter'
   const falling =
     conditions.weather === 'storm' ? 'storm' : conditions.weather === 'rain' ? 'rain' : null
   const rain = winter ? null : falling
-  const wading = conditions.wading > 0
+  const wading = finite(conditions.wading) > 0
   const offroad = wading ? 0 : clamp01(conditions.offroad)
   const tarmac = wading ? 0 : clamp01(conditions.tarmac)
   const splash = clamp01(conditions.puddle) * Math.min(1, speed / soak.splashPace)
@@ -177,9 +186,8 @@ export function stepDirt(state: DirtState, conditions: DirtConditions, dt: numbe
   if (soaking > 0) state.wet = Math.min(1, state.wet + soaking * dt)
   else state.wet = Math.max(0, state.wet - dirtRates.dry.perSecond * air * dt)
 
-  const ground = rain
-    ? dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, conditions.cover)
-    : conditions.cover
+  const cover = Math.max(0, finite(conditions.cover))
+  const ground = rain ? dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, cover) : cover
   const stuck = rain ? 1 : state.wet
   const slip = clamp01(conditions.slip)
   const pace = clamp01(speed / loose.fullPace)
@@ -240,7 +248,7 @@ export function stepDirt(state: DirtState, conditions: DirtConditions, dt: numbe
     state.tyres += (carried - state.tyres) * Math.min(1, tyres.load * offroad * rolling * dt)
     state.tyres *= Math.exp((-speed * dt * tarmac) / (rain ? tyres.wetTrack : tyres.track))
   }
-  return state
+  return steadyDirt(state)
 }
 
 const storageKey = 'slow-voyage-grime'
