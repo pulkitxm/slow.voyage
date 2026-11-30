@@ -52,7 +52,7 @@ describe('grime', () => {
     const grime = new GrimeUniforms()
     grime.stand(0.2, 1.3)
     expect(grime.rise.value.x).toBe(0.2)
-    expect(grime.rise.value.y).toBeCloseTo(0.55, 6)
+    expect(grime.rise.value.y).toBeCloseTo(1.1 * grimeReach.share, 6)
     grime.stand(0.4, 3.2)
     expect(grime.rise.value.y).toBe(grimeReach.tallest)
     grime.stand(0.3, 0.7)
@@ -61,8 +61,9 @@ describe('grime', () => {
   it('seats dirt low, behind the wheels and on the tail, and caps it above the waist', () => {
     const top = 0.55
     const side = { above: 0, behind: -1, rear: 0, skyward: 0 }
-    expect(dirtSeat(side, top)).toBe(1)
-    expect(dirtSeat({ ...side, above: top * 0.5 }, top)).toBeGreaterThan(0.4)
+    expect(dirtSeat(side, top)).toBeGreaterThan(0.9)
+    expect(dirtSeat({ ...side, above: top * 0.75 }, top)).toBe(grimeSeat.ceiling)
+    expect(dirtSeat({ ...side, above: top * 0.3 }, top)).toBeGreaterThan(0.4)
     for (const above of [top * 1.6, top * 2, top * 3])
       expect(dirtSeat({ ...side, above }, top)).toBe(grimeSeat.ceiling)
     const beside = dirtSeat({ ...side, above: top * 0.7 }, top)
@@ -70,9 +71,13 @@ describe('grime', () => {
     const farBack = dirtSeat({ ...side, above: top * 0.7, behind: 2.5 }, top)
     expect(behindWheel).toBeGreaterThan(beside + 0.3)
     expect(farBack).toBeLessThan(behindWheel)
-    expect(dirtSeat({ ...side, above: top * 1.2, rear: 1 }, top)).toBeGreaterThan(
-      dirtSeat({ ...side, above: top * 1.2 }, top) + 0.2,
+    expect(dirtSeat({ ...side, above: top * 0.4, rear: 1 }, top)).toBeGreaterThan(
+      dirtSeat({ ...side, above: top * 0.4 }, top) + 0.1,
     )
+    expect(dirtSeat({ ...side, above: 0, rear: 1 }, top)).toBeGreaterThan(
+      dirtSeat({ ...side, above: top * 0.6, rear: 1 }, top) * 3,
+    )
+    expect(dirtSeat({ ...side, above: top * 1.3, rear: 1 }, top)).toBe(grimeSeat.ceiling)
     for (const behind of [-1, 0.3])
       expect(dirtSeat({ above: 0, behind, rear: 1, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
     expect(grimeSeat.ceiling).toBeLessThan(0.2)

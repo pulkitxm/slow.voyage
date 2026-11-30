@@ -21,6 +21,8 @@ export const effectsLayout = {
   hazeFloor: 0.04,
   hazeShare: 0.45,
   hazeReach: 0.3,
+  wispFloor: 0.12,
+  wispOpacity: 0.85,
   dustCarry: 0.55,
   dustOpacity: 0.65,
   dustSunlit: 0.18,
@@ -248,7 +250,7 @@ export class RoadEffects {
       const share = plume.kind === 'dust' && leading ? effectsLayout.frontDust : 1
       carry += plumeRates[plume.kind] * plume.strength * share * scale
       while (carry >= 1) {
-        carry -= 1
+        carry -= plume.kind === 'dust' ? 0.4 + Math.random() * 1.2 : 1
         const r1 = Math.random() - 0.5
         const r2 = Math.random() - 0.5
         const r3 = Math.random()
@@ -274,22 +276,25 @@ export class RoadEffects {
           const reach = plume.reach
           const fling = plume.roost * (2 + r3 * 5) * (p.speed < -0.5 ? -1 : 1)
           const fan = outward * (1.2 + r3 * 2.6 * lift)
+          const wisp = reach < 1
+          const lag = Math.random() * dt
           particles.emit(
             particleKind.dust,
-            x + r1 * 0.4,
-            y + 0.2,
-            z + r2 * 0.4,
+            x + r1 * 0.4 - moveX * lag,
+            y + (wisp ? effectsLayout.wispFloor : 0.2),
+            z + r2 * 0.4 - moveZ * lag,
             moveX * effectsLayout.dustCarry + r1 * 1.6 + rightX * fan - forwardX * fling,
             (0.6 + r3 * 2.2 * lift) * reach + plume.roost * (0.6 + r3 * 1.6),
             moveZ * effectsLayout.dustCarry + r2 * 1.6 + rightZ * fan - forwardZ * fling,
             (2.4 + r3 * 2.4) * reach,
-            (0.5 + lift * 0.25) * (0.35 + 0.65 * reach) * (1 + r1 * 0.5),
-            (1.8 + lift * 0.8) * (0.35 + 0.65 * reach),
-            0.2,
+            (0.5 + lift * 0.25) * (0.35 + 0.65 * reach) * (wisp ? 0.45 + r3 * 1.1 : 1 + r1 * 0.5),
+            (1.8 + lift * 0.8) * (0.35 + 0.65 * reach) * (wisp ? 0.6 : 1),
+            wisp ? effectsLayout.wispFloor : 0.2,
             this.tone,
             Math.min(
               effectsLayout.dustOpacity,
-              (0.26 + plume.strength * 0.36 + plume.roost * 0.1) * (0.4 + 0.6 * reach),
+              (0.26 + plume.strength * 0.36 + plume.roost * 0.1) *
+                (wisp ? effectsLayout.wispOpacity * (0.4 + Math.random() * 1.2) : 1),
             ),
             seconds,
           )

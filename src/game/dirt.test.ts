@@ -26,6 +26,12 @@ const track: DirtConditions = {
   cover: groundCovers.bare,
 }
 
+function saturation(hex: string) {
+  const { red, green, blue } = channels(hex)
+  const top = Math.max(red, green, blue)
+  return top ? (top - Math.min(red, green, blue)) / top : 0
+}
+
 function drive(
   state: DirtState,
   conditions: DirtConditions,
@@ -105,7 +111,7 @@ describe('dirt', () => {
       if (landscape !== 'desert')
         expect(brightness(summerTone('desert').plume)).toBeGreaterThan(brightness(tone.plume))
       expect(brightness(tone.mud)).toBeLessThan(brightness(tone.film) * 0.75)
-      expect(brightness(tone.film)).toBeLessThan(brightness(tone.plume))
+      expect(saturation(tone.film)).toBeLessThan(saturation(tone.plume) + 0.05)
       const redness = channels(tone.plume).red / channels(tone.plume).blue
       const canyon = channels(summerTone('canyon').plume)
       if (landscape !== 'canyon') expect(canyon.red / canyon.blue).toBeGreaterThan(redness)

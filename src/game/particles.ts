@@ -83,7 +83,8 @@ void main() {
   puffSmear = 0.0;
   vec2 aim = vec2(0.0, 1.0);
   float pace = 0.0;
-  if (kind > 1.5 && kind < 3.5) {
+  float wisp = kind > 0.5 && kind < 1.5 ? 1.0 - smoothstep(0.14, 0.18, shape.w) : 0.0;
+  if ((kind > 1.5 && kind < 3.5) || wisp > 0.0) {
     vec3 sight = normalize(centre.xyz);
     vec3 swept = (viewMatrix * vec4(velocity - drift, 0.0)).xyz;
     swept -= sight * dot(swept, sight);
@@ -116,6 +117,10 @@ void main() {
       float c = cos(turn);
       float s = sin(turn);
       offset = mat2(c, s, -s, c) * corner * radius;
+      if (wisp > 0.0) {
+        float trail = min(pace * 0.05 + radius, radius * 3.0) * wisp;
+        offset = aim * (corner.y * (radius + trail)) + vec2(aim.y, -aim.x) * (corner.x * radius * 0.45);
+      }
     }
   }
   vec4 mvPosition = centre;

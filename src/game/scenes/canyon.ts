@@ -37,7 +37,7 @@ export const canyon: Scene = {
   herds: { species: ['horse', 'goat'] },
   landmarks: ['tower', 'cairn', 'mast', 'cabin'],
   dust: '#c97a50',
-  grime: '#b07a5c',
-  mud: '#5c3220',
+  grime: '#c9a48e',
+  mud: '#6b4535',
   sound: { climate: 'hot', snowUnderfoot: false },
 }
