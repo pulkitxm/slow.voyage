@@ -36,6 +36,7 @@ test.each(landscapeIds)('%s is a complete definition', (landscape) => {
   expect(scene.swatch).toStartWith('linear-gradient(')
   expect(scene.dust).toMatch(colour)
   expect(scene.grime).toMatch(colour)
+  expect(scene.mud).toMatch(colour)
   expect(scene.road).toHaveLength(3)
   expect(scene.grass).toBeGreaterThan(0)
   expect(scene.herds.species.length).toBeGreaterThan(0)

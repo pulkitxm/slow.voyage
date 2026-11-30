@@ -1,6 +1,19 @@
 import * as THREE from 'three'
 import type { DriveAudio } from './audio'
 import { bodyFootprint, bodyFor, bodyTire, wheelGeometry } from './car-bodies'
+import {
+  cleanDirt,
+  type DirtState,
+  dirtLevel,
+  dirtTone,
+  type GroundTone,
+  keepDirt,
+  loadDirt,
+  stepDirt,
+  stillConditions,
+  surveyGround,
+  washDirt,
+} from './dirt'
 import { engineSoundFor } from './engine-sound'
 import { ExhaustCrackle } from './exhaust-crackle'
 import { exitsForward, frontierLayout, retireLine } from './frontier'
@@ -8,17 +21,9 @@ import { type BayCar, liftGeometry, liftReach } from './garage-plan'
 import { type GarageJob, GarageSession, type GarageStatus, type SurfaceHit } from './garage-session'
 import { GarageSites } from './garage-sites'
 import { type Garage, garageFrame, garageLayout, garageSpot, nearestGarage } from './garages'
-import {
-  accumulate,
-  applyGrime,
-  coverKinds,
-  GrimeUniforms,
-  grimeGain,
-  grimeTint,
-  keepGrime,
-  loadGrime,
-} from './grime'
+import { applyGlassFilm, applyGrime, coverKinds, GrimeUniforms, ScreenSpan } from './grime'
 import { groundSurface } from './ground-grid'
+import { landscapeProfiles } from './landscapes'
 import type { VehicleModel } from './model'
 import { tintPaint } from './paint'
 import type { CarPhysics, Input } from './physics'
@@ -96,7 +101,13 @@ export class EntryGate {
   }
 }
 
-export const workshopFinish = { dry: 7, hold: 0.6, clearance: 0.16 } as const
+export const workshopFinish = {
+  dry: 7,
+  hold: 0.6,
+  clearance: 0.16,
+  keepEvery: 6,
+  tinting: 30,
+} as const
 
 interface WheelRest {
   x: number
@@ -136,7 +147,8 @@ function flameTexture() {
 
 export class Workshop {
   grime = new GrimeUniforms()
-  levels: Partial<Record<Vehicle, number>> = {}
+  dirt: DirtState = cleanDirt()
+  kept: Partial<Record<Vehicle, DirtState>> = {}
   crackle = new ExhaustCrackle()
   sites: GarageSites
   session: GarageSession
@@ -148,7 +160,11 @@ export class Workshop {
   private flameGeometry: THREE.PlaneGeometry
   private flameLife = 0
   private flamePower = 0
-  private kept = 0
+  private keptFor = 0
+  private conditions = stillConditions()
+  private toned: GroundTone | null = null
+  private filmTone = new THREE.Color()
+  private mudTone = new THREE.Color()
   private bayCar: BayCar = {
     halfWidth: 0.9,
     front: 2.2,
@@ -178,7 +194,7 @@ export class Workshop {
     private settings: () => Settings,
     private storage: Storage | null,
   ) {
-    this.levels = loadGrime(storage)
+    this.kept = loadDirt(storage)
     this.sites = new GarageSites(scene, world)
     this.flameGeometry = new THREE.PlaneGeometry(0.11, 0.42)
     this.flameGeometry.translate(0, 0.21, 0)
@@ -212,7 +228,8 @@ export class Workshop {
         this.grime.slide.value = amount
       },
       washed: () => {
-        this.setLevel(0)
+        this.grime.show(washDirt(this.dirt))
+        this.keep()
         this.clearSweeps()
         this.grime.wet.value = 0
       },
@@ -355,6 +372,8 @@ export class Workshop {
       lifts: restyles(settings.vehicle),
     }
     this.bayCar.sill = this.sill(model, inverse)
+    this.grime.stand(this.bayCar.sill, this.bayCar.height)
+    this.glaze(model, inverse)
     this.rests = model.wheels.map((spin) => {
       const pivot = spin.parent
       const z = pivot?.position.z ?? 0
@@ -377,6 +396,49 @@ export class Workshop {
       }
     model.group.add(this.flames)
     this.matchVehicle()
+  }
+  private glaze(model: VehicleModel, inverse: THREE.Matrix4) {
+    const screen = new ScreenSpan()
+    const placement = new THREE.Matrix4()
+    const turned = new THREE.Matrix3()
+    const point = new THREE.Vector3()
+    const normal = new THREE.Vector3()
+    const vertex = { x: 0, y: 0, z: 0, facing: 0, leaning: 0 }
+    const target = model.exterior ?? model.group
+    target.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return
+      const looks: THREE.Material[] = Array.isArray(part.material) ? part.material : [part.material]
+      const geometry = part.geometry as THREE.BufferGeometry
+      const positions = geometry.getAttribute('position')
+      const normals = geometry.getAttribute('normal')
+      const index = geometry.getIndex()
+      const total = index ? index.count : (positions?.count ?? 0)
+      placement.copy(inverse).multiply(part.matrixWorld)
+      turned.setFromMatrix4(placement)
+      for (const [slot, look] of looks.entries()) {
+        if (look.userData.glass !== true || !(look instanceof THREE.MeshStandardMaterial)) continue
+        applyGlassFilm(look, this.grime)
+        if (!positions || !normals) continue
+        const ranges = Array.isArray(part.material)
+          ? geometry.groups.filter((group) => (group.materialIndex ?? 0) === slot)
+          : [{ start: 0, count: total }]
+        for (const range of ranges) {
+          const end = Math.min(total, range.start + range.count)
+          for (let at = range.start; at < end; at++) {
+            const corner = index ? index.getX(at) : at
+            point.fromBufferAttribute(positions, corner).applyMatrix4(placement)
+            normal.fromBufferAttribute(normals, corner).applyMatrix3(turned).normalize()
+            vertex.x = point.x
+            vertex.y = point.y
+            vertex.z = point.z
+            vertex.facing = normal.z
+            vertex.leaning = normal.y
+            screen.add(vertex)
+          }
+        }
+      }
+    })
+    screen.settle(this.grime)
   }
   private sill(model: VehicleModel, inverse: THREE.Matrix4) {
     const reach = liftReach(this.bayCar)
@@ -404,18 +466,16 @@ export class Workshop {
     return Number.isFinite(lowest) ? Math.max(clearance * 0.6, Math.min(0.6, lowest)) : clearance
   }
   matchVehicle() {
-    this.setLevel(this.levels[this.settings().vehicle] ?? 0, false)
-    this.grime.tint.value.set(grimeTint(this.settings()))
+    const settings = this.settings()
+    const tone = dirtTone(settings)
+    this.dirt = this.kept[settings.vehicle] ??= cleanDirt()
+    this.grime.tint.value.set(tone.film)
+    this.grime.mudTint.value.set(tone.mud)
+    this.grime.show(this.dirt)
   }
   restyle() {
     const settings = this.settings()
     styleWheels(this.car(), settings.vehicle, settings.wheelStyle, settings.rimFinish)
-  }
-  private setLevel(level: number, keep = true) {
-    const vehicle = this.settings().vehicle
-    this.levels[vehicle] = level
-    this.grime.level.value = level
-    if (keep) keepGrime(this.storage, this.levels)
   }
   refresh() {
     const active = this.session.active
@@ -424,7 +484,7 @@ export class Workshop {
     this.sites.refresh()
   }
   get grimeLevel() {
-    return this.grime.level.value
+    return dirtLevel(this.dirt)
   }
   canEnter() {
     if (this.session.active) return null
@@ -469,28 +529,7 @@ export class Workshop {
   drive(dt: number, input: Input, moving: boolean) {
     const settings = this.settings()
     const physics = this.physics
-    if (moving) {
-      const metres = Math.abs(physics.speed) * dt
-      const gain = grimeGain({
-        metres,
-        offroad: physics.offroad,
-        wading: physics.wading > 0,
-        weather: settings.weather,
-        season: settings.season,
-      })
-      if (gain > 0) {
-        const level = accumulate(this.grime.level.value, gain)
-        this.grime.level.value = level
-        this.levels[settings.vehicle] = level
-        const tint = new THREE.Color(grimeTint(settings))
-        this.grime.tint.value.lerp(tint, Math.min(1, gain * 30))
-      }
-      this.kept += dt
-      if (this.kept > 6) {
-        this.kept = 0
-        keepGrime(this.storage, this.levels)
-      }
-    }
+    if (moving) this.soil(dt, settings)
     this.grime.wet.value = Math.max(0, this.grime.wet.value - dt / workshopFinish.dry)
     if (this.paintHold > 0) {
       this.paintHold -= dt
@@ -549,6 +588,39 @@ export class Workshop {
         )
     }
     return { throttle }
+  }
+  private soil(dt: number, settings: Settings) {
+    const dirt = this.dirt
+    const physics = this.physics
+    const loose = dirt.dust + dirt.spatter
+    const caked = dirt.mud
+    surveyGround(
+      this.conditions,
+      physics.suspension.wheels,
+      physics.speed,
+      physics.wading,
+      landscapeProfiles[settings.landscape].grass,
+      settings,
+    )
+    stepDirt(dirt, this.conditions, dt)
+    const tone = dirtTone(settings)
+    if (tone !== this.toned) {
+      this.toned = tone
+      this.filmTone.set(tone.film)
+      this.mudTone.set(tone.mud)
+    }
+    const settled = dirt.dust + dirt.spatter - loose
+    const stuck = dirt.mud - caked
+    if (settled > 0)
+      this.grime.tint.value.lerp(this.filmTone, Math.min(1, settled * workshopFinish.tinting))
+    if (stuck > 0)
+      this.grime.mudTint.value.lerp(this.mudTone, Math.min(1, stuck * workshopFinish.tinting))
+    this.grime.show(dirt)
+    this.keptFor += dt
+    if (this.keptFor > workshopFinish.keepEvery) {
+      this.keptFor = 0
+      this.keep()
+    }
   }
   update(
     dt: number,
@@ -628,11 +700,11 @@ export class Workshop {
     return {
       near: this.near,
       garage: this.session.status(),
-      grime: this.grime.level.value * (1 - this.grime.cover.share('rinse')),
+      grime: dirtLevel(this.dirt) * (1 - this.grime.cover.share('rinse')),
     }
   }
   keep() {
-    keepGrime(this.storage, this.levels)
+    keepDirt(this.storage, this.kept)
   }
   dispose() {
     this.keep()

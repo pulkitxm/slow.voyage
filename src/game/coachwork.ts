@@ -309,12 +309,14 @@ export function dressVehicle(
             material.opacity = 0.42
             material.color.set('#20262b')
             material.roughness = 0.08
+            material.userData.glass = true
             reflectSkyline(material, 1 / material.opacity, glassFace.floor)
           } else if (
             material instanceof THREE.MeshStandardMaterial &&
             material.transparent &&
             /glass/i.test(material.name)
           ) {
+            material.userData.glass = true
             if (spec.body) {
               material.opacity = 0.74
               material.roughness = 0.07

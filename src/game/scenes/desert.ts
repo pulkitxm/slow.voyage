@@ -36,7 +36,8 @@ export const desert: Scene = {
   flora: [{ kinds: ['quiver', 'quiver', 'quiver', 'stump', 'scrub', 'scrub', 'scrub'], count: 7 }],
   herds: { species: ['camel', 'goat', 'camel'] },
   landmarks: ['tower', 'mast', 'turbine', 'cairn'],
-  dust: '#e3c899',
-  grime: '#b59a72',
+  dust: '#e0c08a',
+  grime: '#c8b28c',
+  mud: '#6e5a3e',
   sound: { climate: 'hot', snowUnderfoot: false },
 }

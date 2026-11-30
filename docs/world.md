@@ -495,7 +495,8 @@ the end. Everything that makes a landscape what it is sits in its scene file:
 its name, subtitle and settings swatch, the road and relief numbers, coast,
 snow and tree lines, woodland, roadside tree and shrub counts, grass, ground and
 field palette, minimap tones, leaf tint, reflection tone, waterfalls, palms,
-roadside models, herds, landmark pool, dust and grime tints and sound character.
+roadside models, herds, landmark pool, the dirt colours (`dust` for the plume,
+`grime` for the film on the body, `mud` for wet mud) and sound character.
 The lake bed colour follows from the field soil and the ground tones.
 
 Work on one landscape should touch only three places: its scene file, its models

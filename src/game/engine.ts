@@ -1264,7 +1264,7 @@ export class RoadEngine {
         active && wheel.contact && wheel.onRoad && wheel.slip > trailLayout.markSlip && speed > 3
       this.skids.trace(index, sliding, wheel.x, wheel.ground + 0.03, -wheel.s)
     }
-    this.effects?.update(p, this.world, active, seconds, dt)
+    this.effects?.update(p, this.world, active, seconds, dt, this.workshop.dirt.tyres)
     if (this.wake) {
       const rear = p.suspension.wheels.filter(
         (wheel) => !wheel.front || p.suspension.wheels.length <= 2,

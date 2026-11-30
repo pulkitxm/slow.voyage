@@ -106,5 +106,6 @@ export interface Scene {
   landmarks: readonly LandmarkKind[]
   dust: string
   grime: string
+  mud: string
   sound: { climate: 'temperate' | 'hot' | 'lush'; snowUnderfoot: boolean }
 }
