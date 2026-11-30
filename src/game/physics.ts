@@ -14,6 +14,7 @@ import {
 import { cruiseLimits, cruisePedals, reverseDriveFactor } from './cruise'
 import { forwardDriveForce, reverseDriveForce } from './drive'
 import { boostPull, fitCar, spoolBoost } from './engines'
+import { wallObstacle } from './frontier'
 import { surfaceGrip } from './grip'
 import { HeadingHold, handsOff } from './heading-hold'
 import { NitroTank, nitroForce } from './nitro'
@@ -118,6 +119,8 @@ export class CarPhysics {
   deflection = 0
   mounted = 0
   tireSteeringLimit = Number.POSITIVE_INFINITY
+  wall = Number.NEGATIVE_INFINITY
+  walled = 0
   trunks: (s: number, x: number) => Iterable<Trunk> = () => []
   suspension: Suspension
   constructor(public world: World) {
@@ -395,6 +398,11 @@ export class CarPhysics {
     }
     const boundary = boundaryObstacle(this.world, this, footprint)
     if (boundary) obstacles.push(boundary)
+    const closed = wallObstacle(this.wall, this, footprint)
+    if (closed) {
+      obstacles.push(closed)
+      this.walled++
+    }
     if (obstacles.length) {
       for (const obstacle of obstacles) {
         this.x -= obstacle.normalX * (obstacle.penetration + 0.001)

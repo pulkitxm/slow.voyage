@@ -236,7 +236,12 @@ export class Suspension {
       const { weather, season } = this.world.settings
       wheel.puddle =
         governing.onRoad && season !== 'winter' && (weather === 'rain' || weather === 'storm')
-          ? puddleDepth(weather, contactS, roadCoordinates(this.world, contactX, contactS).distance)
+          ? puddleDepth(
+              weather,
+              this.world.settings.seed,
+              contactS,
+              roadCoordinates(this.world, contactX, contactS).distance,
+            )
           : 0
       wheel.slopeX = governing.slopeX
       wheel.slopeS = governing.slopeS

@@ -19,6 +19,14 @@ interface Build<T> {
   steps: Generator<undefined, T, undefined>
 }
 
+export const lodBias = { behind: 2.5 }
+
+export function buildUrgency(node: OpenNode, x: number, s: number, leaf: number) {
+  const size = nodeSize(node.level, leaf)
+  const passed = (node.row + 1) * size <= s ? lodBias.behind : 1
+  return (nodeDistance(node, x, s, leaf) / size) * passed + node.level * 0.01
+}
+
 export class LodField<T> {
   private tiles = new Map<string, Tile<T>>()
   private nodes = new Map<string, OpenNode>()
@@ -26,6 +34,7 @@ export class LodField<T> {
   private builds = new Map<string, Build<T>>()
   private queue: OpenNode[] = []
   linger = 90
+  rear = 1
 
   constructor(
     public layout: GridLayout,
@@ -38,8 +47,12 @@ export class LodField<T> {
     return this.queue.length
   }
 
-  update(x: number, s: number) {
-    const wanted = selectNodes(x, s, this.layout)
+  get held() {
+    return this.tiles.size
+  }
+
+  update(x: number, s: number, floor = Number.NEGATIVE_INFINITY) {
+    const wanted = selectNodes(x, s, this.layout, floor, this.rear)
     const { show, build } = chooseShown(wanted, this.nodes, this.shown, this.layout.levels)
     const wantedKeys = new Set(wanted.map(nodeKey))
     for (const [key, tile] of this.tiles) {
@@ -50,9 +63,7 @@ export class LodField<T> {
     for (const key of this.builds.keys()) if (!wantedKeys.has(key)) this.builds.delete(key)
     this.shown = show
     const leaf = this.layout.leaf
-    const urgency = (node: OpenNode) =>
-      nodeDistance(node, x, s, leaf) / nodeSize(node.level, leaf) + node.level * 0.01
-    this.queue = build.sort((a, b) => urgency(a) - urgency(b))
+    this.queue = build.sort((a, b) => buildUrgency(a, x, s, leaf) - buildUrgency(b, x, s, leaf))
   }
 
   work(deadline: number) {

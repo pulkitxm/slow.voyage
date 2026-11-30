@@ -22,7 +22,13 @@ export interface Landmark {
   yaw: number
 }
 
-export const landmarkLayout = { spacing: 1500, nearest: 70, farthest: 250, found: 75 } as const
+export const landmarkLayout = {
+  spacing: 1500,
+  nearest: 70,
+  farthest: 250,
+  found: 75,
+  remembered: 256,
+} as const
 
 export const landmarkNames: Record<LandmarkKind, string> = {
   lighthouse: 'the lighthouse',
@@ -70,6 +76,7 @@ function slotLandmark(world: World, slot: number): Landmark | null {
     if (coastal && attempt < 9 && surface.height > 14) continue
     landmark = { id: slot, kind, x, s, height: surface.height, yaw: rng() * Math.PI * 2 }
   }
+  if (cached.slots.size >= landmarkLayout.remembered) cached.slots.clear()
   cached.slots.set(slot, landmark)
   return landmark
 }

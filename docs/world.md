@@ -14,35 +14,104 @@ line `x = f(s)` that keeps going.
   from it.
 - Landmarks are placed one per 1.5 km of road and waterfalls per 12 km stretch,
   each generated when that part of the road is first reached.
+- The patches of dry and lush ground, the gravel edge, the oil, seals and
+  cracks on the asphalt and the streaks on the guardrails are read from one
+  small noise picture painted from the world seed (`src/game/field-noise.ts`).
+  It is laid over the country turned by the golden-ratio angle, so its rows
+  never line up with the road and no patch pattern returns along the drive,
+  however far it goes.
+
+## Forward only
+
+The drive only goes forward. The game remembers the furthest point the car has
+reached along the road and keeps a closure 250 m behind it
+(`src/game/frontier.ts`). On the road and its verges the closure is a row of
+red and white striped barriers with amber lamps that blink at night. To both
+sides a line of striped posts with reflectors, 10 m apart and joined by a
+sagging red and white tape, runs on across the country for 200 m either side of
+the car; each post stands on the ground it is planted in and none is set in
+water. Behind the line lies a wall of mist that crosses the whole country
+(`src/game/road-closure.ts`). The mist begins 45 m ahead of the closure: from
+there every fogged surface, ground, grass, trees and rails alike, takes the
+colour of the mist a little more with each metre until it is all mist 60 m
+behind the closure. Things within a few metres of the camera stay clear, and
+the barriers, posts and tape are never veiled.
+Only there do the sheets of mist that hide the empty country begin, so no sheet
+is ever seen against grass. Nothing passes
+the closure: not in reverse, not after a U-turn at full speed, and not far off
+the road. The first time the car is stopped by it, a short message says that
+the road only goes forward.
+
+- The closure moves up whenever the car sets a new furthest point and never
+  moves back. Opening a shared link or changing the landscape, seed or road
+  shape starts it 250 m behind the new spot. Resetting to the road leaves it
+  where it is.
+- The minimap draws it as a red and white line with mist behind it.
+- A garage closer than 26 m to the closure stays shut, and one closer than 60 m
+  always sends the car out facing forward, so the drive out never reaches the
+  barriers.
+- Walkers and herds stay on the near side of it.
+- The landscape capture tool (`scripts/scenes.ts`) lengthens the trail without
+  end before each jump, so its views show whole country in every direction and
+  never the closure or its mist.
+- `bun scripts/barrier-drive.ts` reverses into the closure, charges it after a
+  U-turn, tries to go round it off the road and slides along it, and fails if
+  the car ever gets past. Set `FRAME_URL` for another server.
 
 ## What is drawn
 
-Three layers follow the car and everything behind it is released.
+Three layers follow the car. Because the drive only goes forward, nothing is
+kept behind the mist: every layer ends 160 m behind the closure, just past the
+last sheet of mist, so the look-behind view still shows whole country up to the
+barriers and fog beyond them.
 
 - The road corridor is built in 120 m sections that reach 26 m to either side
-  of the centre line: 4 sections behind the car and 14 ahead. Each holds the
+  of the centre line: 14 ahead of the car, and behind it only as far as the end
+  of the mist, which is three or four sections while the car keeps moving
+  forward and fewer once it backs up toward the closure. Each holds the
   fitted ground, the asphalt, markings, rails, posts, signs, roadside trees,
   rocks, plants and grass. Sections that fall out of range are removed and
   their buffers freed.
 - Open ground beyond the corridor is a quadtree of square chunks around the
-  car, out to 2.6 km in every direction (`src/game/open-grid.ts`,
-  `src/game/open-ground.ts`). Chunks are 64 m across with 2 m cells under the
+  car, out to 2.6 km ahead and to both sides and back to the end of the mist
+  (`src/game/open-grid.ts`, `src/game/open-ground.ts`). Ground the car has
+  already passed is drawn one step coarser than ground the same distance ahead,
+  and chunks ahead are built before chunks behind. Chunks are 64 m across with 2 m cells under the
   car and double in size four times with distance, up to 1 km across with 32 m
   cells. A chunk is replaced by finer or coarser ones only once those are
   built, so the ground never shows a hole, and chunks that are no longer wanted
   are dropped after a moment.
-- Woodland uses the same scheme with 256 m chunks out to 1.5 km
-  (`src/game/open-scenery.ts`), so forests cover every hillside and not only
-  the roadside. Near chunks carry every tree, the next ring a third and the
+- Woodland uses the same scheme with 256 m chunks out to 1.5 km ahead and to
+  the sides (`src/game/open-scenery.ts`), so forests cover every hillside and
+  not only the roadside. Near chunks carry every tree, the next ring a third and the
   outer ring a ninth, always the same trees. Within 150 m trees are full crowns
   that cast shadows and can be hit; further out each chunk is one draw of flat
   tree cards. Between the groves the same chunks scatter lone trees and, close
   to the car, shrubs, in the proportions each landscape uses beside its road.
 
+Garages behind the mist are taken down, walkers and herds are only placed ahead
+of the closure, and a modelled walker or animal that nobody has needed for a
+minute is released. Road sections that fall out of range are freed within a few
+frames even while new ones are still being built, and the lists of landmarks,
+garages and waterfalls already worked out are capped, so a drive of any length
+holds a steady amount of memory. `bun scripts/long-drive.ts` proves it: it
+drives 60 km on autodrive at a simulated 30 frames a second and prints the
+geometries, textures, draw calls, triangles, road sections, ground and woodland
+chunks, scene objects and script memory every 5 km for Easy on the engine and
+Ultra. `--runs=low:60,ultra:20:unbounded` chooses the drives, and `unbounded`
+switches the forward-only trimming off for comparison.
+
 On a software renderer open ground reaches 1.7 km with less detail in the
 middle distance and woodland reaches 600 m. On Easy on the engine open ground
 reaches 1.3 km and woodland 900 m, and the haze never thins below 2 / 1300
 per metre, so their edges fade about as much as the full world's do.
+
+Both lighter worlds lean harder on the forward-only drive. Only the road
+section under the car and the next one cast tree shadows, shade pools and
+boulders are dropped as soon as their section is behind the car's, woodland the
+car has passed keeps full tree crowns out to 75 m instead of 150 m, and ground
+already passed is drawn coarser still. A software renderer builds 7 road
+sections ahead instead of 8.
 
 Before the first frame only the corridor from two sections behind the car to
 three ahead is built, in 30 ms tasks run back to back so the page keeps
@@ -54,8 +123,9 @@ corridor and the 2 m grid outside it.
 
 ## Leaving the road
 
-The car can be driven off the road in any direction for as long as the driver
-likes. Three rules keep the country open:
+The car can be driven off the road to either side and onward for as long as the
+driver likes; only the closure behind stops it. Three rules keep the country
+open:
 
 - Water is shallow everywhere. Terrain eases onto a bed 0.3 m under the surface,
   so lakes and bays can be forded slowly instead of acting as walls.
@@ -187,7 +257,8 @@ vehicle, and then resist steeply.
 - `bun scripts/frame-times.ts 20 --angle=vulkan` drives on autodrive at
   1600 by 900 and prints the median and 95th percentile frame time for Full
   beauty and Ultra. Add `--uncapped` to lift the display pacing and see the
-  real cost of a frame. It keeps each run on the level it asked for, so a slow
+  real cost of a frame, `--quality=low` to time Easy on the engine, and
+  `--software` to time the software renderer. It keeps each run on the level it asked for, so a slow
   headless browser lowers the resolution and effects but never the level. In development `voyage.frameBudget()` in the console
   returns the current level, render scale, shed effects, frame times, and
   graphics card time.
@@ -229,10 +300,11 @@ vehicle, and then resist steeply.
   sampled from the same surface the tyres touch, so it follows banks and bumps
   off the road instead of tilting with the body, and it fades when the car
   leaves the ground.
-- The road wears. One condition map, 2.4 km long and repeated along the road,
-  holds puddle basins, dirt, pothole damage, and repair patches. The asphalt shader
-  and the pavement height both read it, so a pothole that shows is one the
-  suspension drops into. The road surface setting chooses freshly laid, well
+- The road wears. Puddle basins, dirt, pothole damage, and repair patches are
+  worked out from the world seed for every 0.6 m of road and never come round
+  again (`src/game/road-condition.ts`). The asphalt shader reads a 2.4 km
+  window of them that slides along with the car, and the pavement height reads
+  the same rows, so a pothole that shows is one the suspension drops into. The road surface setting chooses freshly laid, well
   travelled (the default), or potholed. Only the potholed road changes the
   pavement height.
 - Rain falls as streaks that lean with the car's speed. On capable hardware the

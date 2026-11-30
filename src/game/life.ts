@@ -12,6 +12,7 @@ import {
   type Species,
   species,
 } from './creatures'
+import { heldAhead } from './frontier'
 import { garageLayout, garagesNear } from './garages'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import {
@@ -703,6 +704,7 @@ export class Life {
   shadeAt: ((x: number, s: number) => number) | null = null
   solids: ((s: number, x: number) => Iterable<Trunk>) | null = null
   private clock = 0
+  wall = Number.NEGATIVE_INFINITY
   placed: Placed[] = []
   private material = lifeMaterial()
   private troupes = new Map<Creature, Troupe>()
@@ -746,7 +748,10 @@ export class Life {
     this.stage?.begin()
     const counts = new Map<Creature, number>()
     if (settings.life !== 'none') {
-      const first = Math.floor((car.s - lifeLayout.behind) / lifeLayout.slot)
+      const first = Math.max(
+        Math.floor((car.s - lifeLayout.behind) / lifeLayout.slot),
+        Math.ceil(this.wall / lifeLayout.slot),
+      )
       const last = Math.floor((car.s + lifeLayout.ahead) / lifeLayout.slot)
       for (const [slot, plan] of this.plans) {
         if (slot >= first - 4 && slot <= last + 4) continue
@@ -784,6 +789,7 @@ export class Life {
             spot.x += fate.dx
             spot.s += fate.ds
           }
+          if (!fate?.fallen) spot.s = heldAhead(this.wall, spot.s)
           if (!fate?.fallen && near < 70) {
             const who = {
               kind: member.kind,

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { LodField } from './lod-field'
+import { buildUrgency, LodField, lodBias } from './lod-field'
 import { nodeKey, type OpenNode } from './open-grid'
 
 const layout = { leaf: 64, levels: 3, detail: 1.2, reach: 400 }
@@ -80,4 +80,41 @@ test('ground left behind is dropped after a short wait and the rest is kept', ()
   lod.clear()
   expect(live.size).toBe(0)
   expect(lod.pending).toBe(0)
+})
+
+test('ground behind the retire line is dropped after it lingers and is never rebuilt', () => {
+  const { lod, live, builds } = field()
+  lod.linger = 3
+  lod.update(0, 1000)
+  lod.work(Number.POSITIVE_INFINITY)
+  lod.update(0, 1000)
+  const everything = live.size
+  expect(
+    [...live.values()].some((entry) => (entry.node.row + 1) * 64 * 2 ** entry.node.level <= 900),
+  ).toBe(true)
+  for (let frame = 0; frame < 6; frame++) {
+    lod.update(0, 1000, 900)
+    lod.work(Number.POSITIVE_INFINITY)
+  }
+  expect(live.size).toBeLessThan(everything)
+  for (const entry of live.values())
+    expect((entry.node.row + 1) * 64 * 2 ** entry.node.level).toBeGreaterThan(900)
+  const built = builds()
+  lod.update(0, 1000, 900)
+  expect(lod.pending).toBe(0)
+  expect(builds()).toBe(built)
+  expect(lod.held).toBe(live.size)
+})
+
+test('what lies ahead is built before what the car has passed', () => {
+  const ahead = { level: 0, column: 0, row: 20 }
+  const passed = { level: 0, column: 0, row: 11 }
+  const s = 16 * 64
+  expect(buildUrgency(ahead, 32, s, 64)).toBeLessThan(buildUrgency(passed, 32, s, 64))
+  expect(buildUrgency(passed, 32, s, 64)).toBeCloseTo(
+    buildUrgency(ahead, 32, s, 64) * lodBias.behind,
+    9,
+  )
+  const beside = { level: 0, column: 3, row: 16 }
+  expect(buildUrgency(beside, 32, s + 1, 64)).toBeLessThan(buildUrgency(ahead, 32, s + 1, 64))
 })

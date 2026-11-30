@@ -16,6 +16,7 @@ export interface Garage {
 
 export const garageLayout = {
   stretch: 3000,
+  remembered: 256,
   roadEdge: roadLayout.halfWidth + roadLayout.shoulder,
   front: 11.5,
   back: 20,
@@ -136,6 +137,7 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
   const stretches = cached.stretches
   const known = stretches.get(stretch)
   if (known !== undefined) return known
+  if (stretches.size >= garageLayout.remembered) stretches.clear()
   stretches.set(stretch, null)
   const { stretch: length } = garageLayout
   const rng = random(

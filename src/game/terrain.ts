@@ -5,6 +5,7 @@ import { type Boulder, Boulders, planBoulders, planFlora } from './boulders'
 import { CanopyIndex, canopyShade, shadeStops, shadeTone, tuftLight } from './canopy'
 import { clearance, type Trunk, trunkRadius } from './collision'
 import { evergreenRelief, evergreenTile, Foliage, plantTint } from './foliage'
+import { castsShadow, corridorTiles, lightReach, retireLine } from './frontier'
 import { garageClearing } from './garages'
 import {
   grassDead,
@@ -68,6 +69,7 @@ const grassSway = 1.5
 const canopyReach = 64
 const stoneReach = { behind: 1, ahead: 5 }
 const poolReach = { behind: 1, ahead: 3 }
+
 const plantRootRecess = 0.1
 const bushBody = 0.7
 
@@ -130,6 +132,8 @@ export const tileStreaming = {
   groundBatch: 2,
   grassBatch: 400,
   treeBatch: 30,
+  retiredHeld: 3,
+  rearDetail: 2,
 }
 
 interface TileBuild {
@@ -227,6 +231,7 @@ export class Terrain {
   rebuilding = false
   fogFloor: number
   private current = 0
+  wallAt: () => number = () => Number.NEGATIVE_INFINITY
   windTime = { value: 0 }
   grassDead = { value: new THREE.Color() }
   roadWetness: { value: number }
@@ -271,6 +276,7 @@ export class Terrain {
       tileStreaming.groundBatch,
       view.open,
     )
+    this.open.field.rear = quality === 'low' ? lightReach.rearDetail : tileStreaming.rearDetail
     this.open.group.userData.label = 'open-ground'
     scene.add(this.open.group)
     this.foliage = new Foliage(world.settings.season, software)
@@ -823,14 +829,17 @@ export class Terrain {
   }
   update(s: number, time: number, cameraS: number, x = this.world.road(s).x) {
     this.windTime.value = time
-    const current = Math.floor(s / groundLayout.tileLength),
-      ahead = this.quality === 'low' ? 8 : 14
+    this.roadSurface.update(this.world.settings.seed, s)
+    const light = this.quality === 'low'
+    const ahead = this.software ? lightReach.softwareAhead : light ? lightReach.ahead : 14
+    const floor = retireLine(this.wallAt())
+    const { current, first } = corridorTiles(s, ahead, this.wallAt())
     const cameraTile = Math.floor(cameraS / groundLayout.tileLength)
     const near = Math.min(current, cameraTile) - 1
     const far = Math.max(current, cameraTile) + 1
     const rowsFor = (id: number) =>
       this.software && (id < near || id > far) ? groundLayout.distantRows : groundLayout.fullRows
-    const outside = (id: number) => id < current - 4 || id > current + ahead
+    const outside = (id: number) => id < first || id > current + ahead
     for (const [id, group] of this.tiles) if (outside(id)) this.removeTile(id, group)
     for (const [id, build] of this.builds)
       if (outside(id)) {
@@ -838,7 +847,7 @@ export class Terrain {
         this.builds.delete(id)
       }
     let missing = 0
-    for (let id = current - 4; id <= current + ahead; id++)
+    for (let id = first; id <= current + ahead; id++)
       if (!this.tiles.has(id) && !this.builds.has(id)) missing++
     const jump = this.software && missing > tileStreaming.jump && !this.rebuilding
     const urgent = (id: number) =>
@@ -846,7 +855,7 @@ export class Terrain {
         ? jump || id <= far + tileStreaming.lead
         : id >= near - 1 && id <= far + tileStreaming.lead
     this.current = current
-    for (let id = current - 4; id <= current + ahead; id++) {
+    for (let id = first; id <= current + ahead; id++) {
       if (this.tiles.has(id)) continue
       let build = this.builds.get(id)
       if (!build) {
@@ -864,13 +873,13 @@ export class Terrain {
         this.builds.delete(id)
       }
     }
-    this.open.field.update(x, s)
-    this.scenery.update(x, s)
+    this.open.field.update(x, s, floor)
+    this.scenery.update(x, s, floor)
     this.stream()
     for (const [id, group] of this.tiles) {
       this.settleStones(id, group)
       const gap = id - current
-      const close = Math.abs(gap) <= 1
+      const close = castsShadow(gap, light)
       if (group.userData.close !== close) {
         group.userData.close = close
         for (const child of group.children)
@@ -878,7 +887,9 @@ export class Terrain {
             child.castShadow = close
       }
       const shade = group.getObjectByName('shade')
-      if (shade) shade.visible = gap >= -poolReach.behind && gap <= poolReach.ahead
+      if (shade)
+        shade.visible =
+          gap >= -(light ? lightReach.behind : poolReach.behind) && gap <= poolReach.ahead
       const rows = rowsFor(id)
       if (group.userData.groundRows !== rows) {
         const ground = group.getObjectByName('ground')
@@ -983,8 +994,9 @@ export class Terrain {
     }
     const strips = last - first + 1
     if (ready < strips) return ready / (strips + 1)
-    this.open.field.update(x, s)
-    this.scenery.update(x, s)
+    const floor = retireLine(this.wallAt())
+    this.open.field.update(x, s, floor)
+    this.scenery.update(x, s, floor)
     return this.open.field.work(deadline) && this.scenery.field.work(deadline)
       ? 1
       : strips / (strips + 1)
@@ -1012,6 +1024,10 @@ export class Terrain {
   }
   stream() {
     if (!this.builds.size) this.rebuilding = false
+    if (this.retired.length > tileStreaming.retiredHeld) {
+      const overdue = this.retired.shift()
+      if (overdue) this.disposeGroup(overdue)
+    }
     const budget = this.rebuilding
       ? this.software
         ? this.unhurried
@@ -1046,7 +1062,8 @@ export class Terrain {
       | { list: Boulder[]; ground: (x: number, s: number) => number; near?: boolean | null }
       | undefined
     const gap = id - this.current
-    const near = gap < -stoneReach.behind || gap > stoneReach.ahead ? null : Math.abs(gap) <= 1
+    const behind = this.quality === 'low' ? lightReach.behind : stoneReach.behind
+    const near = gap < -behind || gap > stoneReach.ahead ? null : Math.abs(gap) <= 1
     const settled = stones?.near === near && group.userData.loaded === this.boulders?.revision
     if (!stones || !this.boulders || settled) return
     group.userData.release?.()
@@ -1085,6 +1102,7 @@ export class Terrain {
   refresh(settings: Settings, quality: Settings['quality']) {
     this.quality = quality
     this.scenery.quality = quality
+    this.open.field.rear = quality === 'low' ? lightReach.rearDetail : tileStreaming.rearDetail
     const view = viewLayouts(quality, this.software)
     this.open.field.layout = view.open
     this.scenery.field.layout = view.scenery

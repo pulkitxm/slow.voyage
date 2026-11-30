@@ -274,6 +274,7 @@ export function useDrive() {
       instance.workshop.onCustomize = (changes) => handlers.current.applySettings(changes)
       instance.onDiscover = (kind, found) =>
         announce(`You found ${landmarkNames[kind]}. ${found} found so far.`)
+      instance.onClosure = () => announce('The road only goes forward.')
       instance.onQuality = (quality) => {
         handlers.current.update('quality', quality)
         announce('Ultra detail eased to Full beauty to keep the drive smooth.')

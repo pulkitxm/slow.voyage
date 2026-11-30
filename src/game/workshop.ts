@@ -3,6 +3,7 @@ import type { DriveAudio } from './audio'
 import { bodyFootprint, bodyFor, bodyTire, wheelGeometry } from './car-bodies'
 import { engineSoundFor } from './engine-sound'
 import { ExhaustCrackle } from './exhaust-crackle'
+import { exitsForward, frontierLayout, retireLine } from './frontier'
 import { type BayCar, liftGeometry, liftReach } from './garage-plan'
 import { type GarageJob, GarageSession, type GarageStatus, type SurfaceHit } from './garage-session'
 import { GarageSites } from './garage-sites'
@@ -428,7 +429,8 @@ export class Workshop {
   canEnter() {
     if (this.session.active) return null
     const physics = this.physics
-    return garageInReach(this.world, physics.x, physics.s, physics.speed)
+    const garage = garageInReach(this.world, physics.x, physics.s, physics.speed)
+    return garage && garage.s - physics.wall >= frontierLayout.garageShut ? garage : null
   }
   enter(eye?: THREE.Vector3, look?: THREE.Vector3) {
     const garage = this.canEnter()
@@ -457,7 +459,8 @@ export class Workshop {
     return this.session.choose(job)
   }
   leave() {
-    return this.session.leave()
+    const garage = this.session.garage
+    return this.session.leave(garage !== null && exitsForward(this.physics.wall, garage.s))
   }
   skip() {
     return this.session.skip()
@@ -553,7 +556,7 @@ export class Workshop {
     car: VehicleModel,
     settle: (x: number, z: number, yaw: number, speed: number) => void,
   ) {
-    this.sites.update(s, dark, dt)
+    this.sites.update(s, dark, dt, retireLine(this.physics.wall))
     const session = this.session
     if (!session.active)
       this.gate.update(this.world, this.physics.x, this.physics.s, this.physics.speed)

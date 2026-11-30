@@ -61,15 +61,24 @@ export function nodeContains(outer: OpenNode, inner: OpenNode) {
   )
 }
 
-export function selectNodes(x: number, s: number, layout: GridLayout = openLayout) {
+export function selectNodes(
+  x: number,
+  s: number,
+  layout: GridLayout = openLayout,
+  floor = Number.NEGATIVE_INFINITY,
+  rear = 1,
+) {
   const { leaf, levels, detail, reach } = layout
   const chosen: OpenNode[] = []
   const top = levels - 1
   const size = nodeSize(top, leaf)
   const visit = (node: OpenNode) => {
+    const span = nodeSize(node.level, leaf)
+    if ((node.row + 1) * span <= floor) return
     const distance = nodeDistance(node, x, s, leaf)
     if (distance > reach) return
-    if (node.level === 0 || distance >= nodeSize(node.level, leaf) * detail) {
+    const passed = (node.row + 1) * span <= s - leaf
+    if (node.level === 0 || distance * (passed ? rear : 1) >= span * detail) {
       chosen.push(node)
       return
     }
@@ -77,7 +86,8 @@ export function selectNodes(x: number, s: number, layout: GridLayout = openLayou
       for (let column = 0; column < 2; column++)
         visit({ level: node.level - 1, column: node.column * 2 + column, row: node.row * 2 + row })
   }
-  for (let row = Math.floor((s - reach) / size); row <= Math.floor((s + reach) / size); row++)
+  const nearest = Math.floor(Math.max(s - reach, floor) / size)
+  for (let row = nearest; row <= Math.floor((s + reach) / size); row++)
     for (
       let column = Math.floor((x - reach) / size);
       column <= Math.floor((x + reach) / size);

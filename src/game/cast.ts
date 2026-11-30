@@ -155,6 +155,11 @@ export const castPace = {
   still: 0.1,
   slowest: 0.3,
   fastest: 2.8,
+  rest: 3600,
+}
+
+export function overRested(idle: number, held: number, used: number) {
+  return held > used && idle > castPace.rest
 }
 
 export const castShade = { depth: 0.85, steps: 24 }
@@ -206,6 +211,7 @@ interface Actor {
   meshes: THREE.Mesh[]
   shaded: boolean
   owed: number
+  idle: number
 }
 
 export class Cast implements Stage {
@@ -320,6 +326,7 @@ export class Cast implements Stage {
       meshes,
       shaded: true,
       owed: 0,
+      idle: 0,
     }
     pool[index] = actor
     this.group.add(root)
@@ -340,6 +347,7 @@ export class Cast implements Stage {
     this.used.set(template, index + 1)
     const actor = this.actor(template, index)
     actor.root.visible = true
+    actor.idle = 0
     const felled = spot.mood === 2
     const lying = felled && !actor.actions.has('Death') ? spot.tip : 0
     actor.root.rotation.order = 'YXZ'
@@ -417,18 +425,30 @@ export class Cast implements Stage {
       const used = this.used.get(template) ?? 0
       for (let index = used; index < pool.length; index++) {
         const actor = pool[index]
-        if (actor) actor.root.visible = false
+        if (!actor) continue
+        actor.root.visible = false
+        actor.idle++
+      }
+      const last = pool[pool.length - 1]
+      if (last && overRested(last.idle, pool.length, used)) {
+        pool.pop()
+        this.retire(last)
       }
     }
+  }
+  private retire(actor: Actor) {
+    actor.mixer.stopAllAction()
+    actor.mixer.uncacheRoot(actor.root)
+    actor.root.removeFromParent()
+    actor.root.traverse((part) => {
+      if (part instanceof THREE.SkinnedMesh) part.skeleton.dispose()
+    })
+    for (const material of actor.owned) material.dispose()
   }
   dispose() {
     this.disposed = true
     this.group.removeFromParent()
-    for (const pool of this.actors.values())
-      for (const actor of pool) {
-        actor.mixer.stopAllAction()
-        for (const material of actor.owned) material.dispose()
-      }
+    for (const pool of this.actors.values()) for (const actor of pool) this.retire(actor)
     for (const list of this.templates.values())
       for (const template of list)
         template.scene.traverse((part) => {

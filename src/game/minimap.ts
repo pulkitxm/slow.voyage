@@ -17,6 +17,7 @@ export const minimapLayout = {
   roadSpan: 2600,
   roadStep: 24,
   guideDistance: 12,
+  wallDash: 5,
 } as const
 
 export interface MapPose {
@@ -87,6 +88,10 @@ export function roadGuide(world: World, pose: MapPose) {
   }
 }
 
+export function wallLine(pose: MapPose, wall: number, zoom: number) {
+  return (pose.s - wall) * zoom
+}
+
 interface Raster {
   canvas: HTMLCanvasElement
   x: number
@@ -108,6 +113,7 @@ export class Minimap {
   private build: RasterBuild | null = null
   private frame = 0
   dim = 1
+  wall = Number.NEGATIVE_INFINITY
   found = new Set<number>()
   private scale = 1
 
@@ -267,6 +273,22 @@ export class Minimap {
         context.fillRect(-1.1, -1.1, 2.2, 2.2)
       }
       context.restore()
+    }
+    const closed = wallLine(pose, this.wall, zoom)
+    if (closed < size * 2) {
+      context.fillStyle = 'rgba(226, 232, 228, 0.62)'
+      context.fillRect(-size * 2, closed, size * 4, size * 2)
+      context.lineCap = 'butt'
+      context.beginPath()
+      context.moveTo(-size * 2, closed)
+      context.lineTo(size * 2, closed)
+      context.strokeStyle = '#f4f1e6'
+      context.lineWidth = 3
+      context.stroke()
+      context.setLineDash([minimapLayout.wallDash, minimapLayout.wallDash])
+      context.strokeStyle = '#c7281d'
+      context.stroke()
+      context.setLineDash([])
     }
     context.restore()
 

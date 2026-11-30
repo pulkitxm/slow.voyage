@@ -20,8 +20,13 @@ export const sceneryLayout = {
   rootRecess: 0.1,
   band: 32,
   bucket: 16,
-  crowns: { show: 150, hide: 190 },
+  crowns: { show: 150, hide: 190, passed: 0.5 },
 } as const
+
+export function crownReach(node: OpenNode, s: number, light: boolean) {
+  const passed = (node.row + 1) * nodeSize(node.level, sceneryLayout.leaf) <= s
+  return light && passed ? sceneryLayout.crowns.passed : 1
+}
 
 export const lightSceneryLayout: GridLayout = { ...sceneryLayout, reach: 600 }
 
@@ -238,8 +243,8 @@ export class OpenScenery {
     return grove
   }
 
-  update(x: number, s: number) {
-    this.field.update(x, s)
+  update(x: number, s: number, floor = Number.NEGATIVE_INFINITY) {
+    this.field.update(x, s, floor)
     if (this.undressed.size && this.flora?.loaded) {
       for (const grove of this.undressed)
         for (const mesh of this.flora.stand(grove.far)) grove.group.add(mesh)
@@ -249,8 +254,9 @@ export class OpenScenery {
     for (const { item } of this.field.visible(0)) {
       if (!item.crowns || !item.cards) continue
       const distance = nodeDistance(item.node, x, s, sceneryLayout.leaf)
-      if (distance < show) item.crowns.visible = true
-      else if (distance > hide) item.crowns.visible = false
+      const reach = crownReach(item.node, s, this.quality === 'low')
+      if (distance < show * reach) item.crowns.visible = true
+      else if (distance > hide * reach) item.crowns.visible = false
       item.cards.visible = !item.crowns.visible
     }
   }

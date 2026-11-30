@@ -7,6 +7,7 @@ import {
   castPick,
   castShade,
   castSources,
+  overRested,
   restClip,
   standing,
   stridePace,
@@ -142,4 +143,11 @@ test('animals and walkers darken with the canopy shade they stand in', () => {
   expect(castLight(2)).toBe(castLight(1))
   expect(castLight(-1)).toBe(1)
   expect(castLight(0.6)).toBeLessThan(castLight(0.3))
+})
+
+test('an actor nobody has needed for a minute is released, one at a time from the end', () => {
+  expect(overRested(castPace.rest + 1, 5, 3)).toBe(true)
+  expect(overRested(castPace.rest, 5, 3)).toBe(false)
+  expect(overRested(castPace.rest * 4, 3, 3)).toBe(false)
+  expect(castPace.rest).toBeGreaterThanOrEqual(1800)
 })
