@@ -141,9 +141,9 @@ ${meadowNoise}`,
       '#include <color_fragment>',
       `#include <color_fragment>
 float railAlong = railPosition.x * 0.6 + railPosition.z;
-float railSpangle = texture2D(fieldNoiseMap, (vec2(railAlong * 19.0, railPosition.y * 23.0) + 0.5) / 128.0).r;
+float railSpangle = fieldGrainAt(vec2(railAlong * 19.0, railPosition.y * 23.0));
 float railCloud = fieldVariationAt(vec2(railAlong, railPosition.y * 2.0) * 21.0 + vec2(5.0, 31.0));
-float railStreak = texture2D(fieldNoiseMap, (vec2(railAlong * 27.0, railPosition.y * 2.3) + 0.5) / 128.0).r;
+float railStreak = fieldGrainAt(vec2(railAlong * 27.0, railPosition.y * 2.3));
 float railGrime = smoothstep(0.5, 0.95, railStreak * 0.6 + railCloud * 0.5) * 0.55;
 float railRust = smoothstep(0.74, 0.82, fieldVariationAt(vec2(railAlong, railPosition.y * 4.0) * 3.3 + vec2(71.0, 3.0))) * smoothstep(0.45, 0.8, railSpangle);
 diffuseColor.rgb *= 0.84 + railSpangle * 0.12 + railCloud * 0.14;

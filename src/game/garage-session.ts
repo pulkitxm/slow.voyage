@@ -913,9 +913,10 @@ export class GarageSession {
             : this.exhaustStages(job.exhaust)
     return true
   }
-  leave() {
+  leave(forward = false) {
     if (this.phase !== 'ready') return false
     this.phase = 'leaving'
+    if (forward) this.direction = 1
     const exit = planExit(
       this.car,
       this.centre,

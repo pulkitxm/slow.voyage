@@ -13,6 +13,8 @@ export interface FrameOptions {
   seconds: number
   angle?: string
   uncapped?: boolean
+  software?: boolean
+  settle?: number
   hash?: string
   settings?: Partial<Settings>
 }
@@ -35,7 +37,8 @@ export async function measureFrames(quality: Settings['quality'], options: Frame
     args: [
       '--ignore-gpu-blocklist',
       '--enable-gpu-rasterization',
-      ...(options.angle ? [`--use-angle=${options.angle}`] : []),
+      ...(options.software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []),
+      ...(options.angle && !options.software ? [`--use-angle=${options.angle}`] : []),
       ...(options.uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []),
     ],
   })
@@ -84,15 +87,15 @@ export async function measureFrames(quality: Settings['quality'], options: Frame
       { ...options.settings, quality },
     )
     await page.goto(`${options.url}${options.hash ? `#${options.hash}` : ''}`)
-    await page.waitForFunction(() => 'voyage' in window, null, { timeout: 60000 })
+    await page.waitForFunction(() => 'voyage' in window, null, { timeout: 300000 })
     await page.evaluate(() => {
       const scope = window as unknown as { voyage: { easeQuality: () => void } }
       scope.voyage.easeQuality = () => {}
     })
-    await page.locator('.intro .primary-button').click({ timeout: 60000 })
+    await page.locator('.intro .primary-button').click({ timeout: 300000 })
     await page.keyboard.press('f')
     await page.waitForSelector('[data-assistance="full"]')
-    await page.waitForTimeout(6000)
+    await page.waitForTimeout((options.settle ?? 6) * 1000)
     await page.evaluate(() => {
       const scope = window as unknown as Record<
         'frameIntervals' | 'frameCalls' | 'frameTriangles',
@@ -167,10 +170,15 @@ if (import.meta.main) {
   const angle = flags.find((flag) => flag.startsWith('--angle='))?.slice(8)
   const seconds = Number(flags.find((flag) => /^\d+$/.test(flag)) ?? 20)
   const url = process.env.FRAME_URL ?? 'http://localhost:3002/'
-  const qualities: Settings['quality'][] = ['high', 'ultra']
+  const software = flags.includes('--software')
+  const settle = Number(flags.find((flag) => flag.startsWith('--settle='))?.slice(9) ?? 6)
+  const qualities = (flags
+    .find((flag) => flag.startsWith('--quality='))
+    ?.slice(10)
+    .split(',') ?? ['high', 'ultra']) as Settings['quality'][]
   console.log(`${seconds} s of autodrive at 1600x900, ${uncapped ? 'uncapped' : 'display paced'}`)
   for (const [index, quality] of qualities.entries()) {
-    const run = await measureFrames(quality, { url, seconds, angle, uncapped })
+    const run = await measureFrames(quality, { url, seconds, angle, uncapped, software, settle })
     if (index === 0) console.log(`renderer: ${run.renderer || 'unknown'}`)
     const readout = run.readout
       ? `, ended on ${run.readout.quality} at ${run.readout.scale.toFixed(2)}x, relief ${run.readout.relief}`

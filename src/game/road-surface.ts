@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { meadowNoise } from './ground'
 import { roadLayout } from './road'
-import { type RoadWear, roadConditionData, roadConditionLayout } from './road-condition'
+import { ConditionWindow, type RoadWear, roadConditionLayout } from './road-condition'
 
 export const asphaltLook = {
   albedo: 0.8,
@@ -31,14 +31,9 @@ export const roadWearLook: Record<RoadWear, [dirt: number, damage: number, repai
   broken: [1, 1, 1],
 }
 
-function roadConditionTexture() {
+function roadConditionTexture(data: Uint8Array) {
   const { rows, columns } = roadConditionLayout
-  const texture = new THREE.DataTexture(
-    new Uint8Array(roadConditionData()),
-    columns,
-    rows,
-    THREE.RGBAFormat,
-  )
+  const texture = new THREE.DataTexture(data, columns, rows, THREE.RGBAFormat)
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.RepeatWrapping
   texture.magFilter = THREE.LinearFilter
@@ -120,8 +115,8 @@ ${meadowNoise}`,
 float markNear = 1.0 - smoothstep(${markingLook.chipNear.toFixed(1)}, ${markingLook.chipFar.toFixed(1)}, length(vViewPosition));
 float markStretch = smoothstep(0.3, 0.75, fieldVariationAt(markPosition * 1.3 + vec2(40.0, 9.0)));
 float markBlotch = fieldVariationAt(markPosition * 14.0 + vec2(3.0, 71.0));
-float markChip = texture2D(fieldNoiseMap, (markPosition * 23.0 + 0.5) / 128.0).r;
-float markFleck = texture2D(fieldNoiseMap, (markPosition * 71.0 + 0.5) / 128.0).r;
+float markChip = fieldGrainAt(markPosition * 23.0);
+float markFleck = fieldGrainAt(markPosition * 71.0);
 float markCover = markBlotch * 0.55 + markChip * 0.3 + markFleck * 0.15;
 float markLoss = (0.18 + markStretch * 0.2) * markWear;
 if (markCover < markLoss * markNear) discard;
@@ -135,7 +130,9 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.9, 0.82), markStretch * 0.5 * mi
 }
 
 export class RoadSurface {
-  condition = roadConditionTexture()
+  window = new ConditionWindow()
+  condition = roadConditionTexture(this.window.data)
+  private uploaded = false
   uniforms = {
     roadConditionMap: { value: this.condition },
     roadWetness: { value: 0 },
@@ -156,6 +153,9 @@ export class RoadSurface {
     software: boolean,
   ) {
     this.marking = roadMarkingMaterial(noise)
+    this.condition.onUpdate = () => {
+      this.uploaded = true
+    }
     this.material = new THREE.MeshStandardMaterial({
       map: photo?.albedo ?? asphalt,
       normalMap: photo?.normal ?? null,
@@ -177,7 +177,7 @@ export class RoadSurface {
 roadPosition = (modelMatrix * vec4(position, 1.0)).xz;
 roadLane = abs(uv.x - 0.5) * 2.0;
 roadLevel = (modelMatrix * vec4(position, 1.0)).y;
-roadGrid = vec2(uv.x, -roadPosition.y / ${roadConditionLayout.period.toFixed(1)});`,
+roadGrid = vec2(uv.x, -roadPosition.y / ${roadConditionLayout.span.toFixed(1)});`,
       )
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <common>',
@@ -226,14 +226,14 @@ float roadPolish = roadTracks * (0.4 + roadPatchy * 0.9) * roadAged;
 diffuseColor.rgb *= 1.0 + roadPolish * ${asphaltLook.polish.toFixed(2)};
 float roadLaneMid = (roadAcross - ${(roadLayout.halfWidth / 2).toFixed(2)}) / ${asphaltLook.oilWidth.toFixed(2)};
 float roadOilBlot = fieldVariationAt(roadFrame * vec2(7.0, 1.6) + vec2(13.0, 57.0));
-float roadOilDrip = texture2D(fieldNoiseMap, (roadFrame * vec2(9.0, 4.0) + 0.5) / 128.0).r;
+float roadOilDrip = fieldGrainAt(roadFrame * vec2(9.0, 4.0));
 float roadOil = exp(-roadLaneMid * roadLaneMid) * (0.2 + smoothstep(0.38, 0.7, roadOilBlot) * 0.8 + smoothstep(0.7, 0.9, roadOilDrip) * 0.5) * roadAged;
 diffuseColor.rgb *= 1.0 - min(roadOil, 1.2) * ${asphaltLook.oil.toFixed(2)};
 diffuseColor.rgb *= 1.0 - smoothstep(0.69, 0.72, fieldVariationAt(roadPosition * 0.9 + vec2(31.0, 7.0))) * 0.1;
 float roadMidJoint = roadLine(roadFrame.x + (roadPatchy - 0.5) * 0.03, 0.012) * roadAged;
 float roadSealSide = sign(roadFrame.x + 0.25);
-float roadSealZone = smoothstep(0.52, 0.68, texture2D(fieldNoiseMap, (vec2(roadAlong * 0.031, 17.0 + roadSealSide * 40.0) + 0.5) / 128.0).r) * roadWear.z;
-float roadSealWobble = (texture2D(fieldNoiseMap, (vec2(roadAlong * 0.23, 91.0 + roadSealSide * 13.0) + 0.5) / 128.0).r - 0.5) * 0.5;
+float roadSealZone = smoothstep(0.52, 0.68, fieldGrainAt(vec2(roadAlong * 0.031, 17.0 + roadSealSide * 40.0))) * roadWear.z;
+float roadSealWobble = (fieldGrainAt(vec2(roadAlong * 0.23, 91.0 + roadSealSide * 13.0)) - 0.5) * 0.5;
 float roadSeal = roadLine(abs(roadFrame.x + 0.25) - 1.25 - roadSealWobble, 0.016) * roadSealZone;
 float roadCrossAt = roadAlong / 7.0 + (roadPatchy - 0.5) * 0.12;
 vec2 roadCrossRoll = fract(sin(floor(roadCrossAt) * vec2(37.3, 71.9)) * 43758.5453);
@@ -255,7 +255,7 @@ float roadCrackWidth = max(0.0035, fwidth(roadCrackField) * 1.2);
 roadCrack = (1.0 - smoothstep(roadCrackWidth * 0.4, roadCrackWidth, abs(roadCrackField - 0.5))) * roadCrackZone * min(1.0, 0.0035 / roadCrackWidth * 2.0) * smoothstep(0.46, 0.56, fieldVariationAt(roadPosition * 9.0 + vec2(47.0, 83.0)));`
     : `if (roadCrackZone > 0.0) {
   vec2 roadBlock = roadFrame * vec2(${(1 / asphaltLook.crackCell).toFixed(2)}, ${(1 / asphaltLook.crackCell / 1.7).toFixed(2)}) + (vec2(roadVariation, roadSurfaceNoise) - 0.5) * 0.5;
-  float roadBlockEdge = roadCells(roadBlock);
+  float roadBlockEdge = roadCells(fieldTurn * roadBlock);
   float roadBlockWidth = max(0.03, fwidth(roadBlockEdge) * 1.2);
   roadCrack = (1.0 - smoothstep(roadBlockWidth * 0.4, roadBlockWidth, roadBlockEdge)) * min(1.0, 0.03 / roadBlockWidth * 1.6)
     * roadCrackZone * (0.35 + roadTracks * 0.65) * smoothstep(0.4, 0.56, fieldVariationAt(roadPosition * 5.0 + vec2(47.0, 83.0)));
@@ -270,7 +270,7 @@ float roadGrit = fieldVariationAt(roadPosition * 140.0 + vec2(9.0, 4.0));
 vec3 roadEye = normalize(cameraPosition - vec3(roadPosition.x, roadLevel, roadPosition.y));
 vec2 roadSink = -roadEye.xz / max(roadEye.y, 0.12) * 0.11;
 vec2 roadBelow = roadPosition + roadSink;
-float roadDeep = texture2D(roadConditionMap, roadGrid + vec2(roadSink.x / 6.0, -roadSink.y / ${roadConditionLayout.period.toFixed(1)})).b + (fieldVariationAt(roadBelow * 45.0) - 0.5) * 0.16 + (fieldVariationAt(roadBelow * 25.0) - 0.5) * 0.1;
+float roadDeep = texture2D(roadConditionMap, roadGrid + vec2(roadSink.x / 6.0, -roadSink.y / ${roadConditionLayout.span.toFixed(1)})).b + (fieldVariationAt(roadBelow * 45.0) - 0.5) * 0.16 + (fieldVariationAt(roadBelow * 25.0) - 0.5) * 0.1;
 float roadFloor = roadPit * smoothstep(0.47, 0.53, roadDeep);
 float roadWall = roadPit - roadFloor;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.14, 0.13) * (0.45 + fieldVariationAt(roadBelow * 140.0) * 1.2), roadFloor * 0.95);
@@ -283,7 +283,7 @@ float roadCrumble = 0.0;
 float roadEdgeReach = (roadAcross - ${(roadLayout.halfWidth - asphaltLook.crumble).toFixed(2)}) / ${asphaltLook.crumble.toFixed(2)};
 if (roadEdgeReach > -1.3) {
   float roadEdgeRag = fieldVariationAt(roadPosition * 6.0 + vec2(91.0, 37.0));
-  float roadEdgeFine = texture2D(fieldNoiseMap, (roadPosition * 3.3 + 0.5) / 128.0).r;
+  float roadEdgeFine = fieldGrainAt(roadPosition * 3.3);
   roadCrumble = smoothstep(0.42, 0.62, roadEdgeReach + (roadEdgeRag - 0.5) * 1.3 + (roadEdgeFine - 0.5) * 0.45) * mix(0.55, 1.0, roadWear.z);
   float roadDust = smoothstep(-0.6, 1.0, roadEdgeReach + (roadEdgeRag - 0.5) * 1.2) * 0.3 * (1.0 - roadCrumble);
   vec3 roadShoulder = mix(roadGravelColor, roadDirtColor, 0.45 + (roadVariation - 0.5) * 0.5) * (0.5 + roadGrit * 0.55) * mix(1.0, 0.55, roadWetness);
@@ -334,6 +334,16 @@ material.specularColor = mix(material.specularColor, vec3(0.11), roadPuddle);`,
     }
     this.material.customProgramCacheKey = () =>
       `asphalt-aged-tracks-oil-seals-block-cracks-crumbling-edge-${software ? 'plain' : 'full'}`
+  }
+  update(seed: number, s: number) {
+    const { fresh, dirty } = this.window.cover(seed, s)
+    if (!dirty.length) return
+    const texture = this.condition
+    const row = roadConditionLayout.columns * 4
+    if (fresh) this.uploaded = false
+    if (!this.uploaded) texture.clearUpdateRanges()
+    else for (const slot of dirty) texture.addUpdateRange(slot * row, row)
+    texture.needsUpdate = true
   }
   setCondition(
     wear: RoadWear,

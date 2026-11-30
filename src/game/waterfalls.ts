@@ -4,6 +4,7 @@ import { roadCoordinates, roadLayout, roadPoint } from './road'
 import { random, shoreHeight, type World } from './world'
 
 export const waterfallLayout = {
+  remembered: 64,
   nearest: 30,
   farthest: 95,
   step: 2,
@@ -84,6 +85,7 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
   const known = cached.stretches.get(stretch)
   if (known) return known
   const list: Waterfall[] = []
+  if (cached.stretches.size >= waterfallLayout.remembered) cached.stretches.clear()
   cached.stretches.set(stretch, list)
   const wanted = landscapeProfiles[landscape].falls
   const rng = random(

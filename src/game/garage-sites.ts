@@ -6,7 +6,7 @@ import { stepDoor } from './garage-rig'
 import { type Garage, type GarageFrame, garageLayout, garagesNear } from './garages'
 import type { World } from './world'
 
-export const garageStreaming = { reach: 650, keep: 800 } as const
+export const garageStreaming = { reach: 650, keep: 800, footprint: 48 } as const
 
 interface Built {
   garage: Garage
@@ -27,16 +27,18 @@ export class GarageSites {
     for (const site of this.built.values()) this.retire(site)
     this.built.clear()
   }
-  update(s: number, dark: number, dt = 0) {
+  update(s: number, dark: number, dt = 0, floor = Number.NEGATIVE_INFINITY) {
     for (const site of this.built.values()) stepDoor(site.rig, dt)
+    const gone = floor - garageStreaming.footprint
     for (const garage of garagesNear(this.world, s, garageStreaming.reach)) {
       if (Math.abs(garage.s - s) > garageStreaming.reach || this.built.has(garage.id)) continue
+      if (garage.s < gone) continue
       const made = buildGarage(this.world, garage, this.materials)
       this.scene.add(made.group)
       this.built.set(garage.id, { garage, ...made })
     }
     for (const [id, site] of this.built)
-      if (Math.abs(site.garage.s - s) > garageStreaming.keep) {
+      if (Math.abs(site.garage.s - s) > garageStreaming.keep || site.garage.s < gone) {
         this.retire(site)
         this.built.delete(id)
       }

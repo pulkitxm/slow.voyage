@@ -105,6 +105,12 @@ arrow back to the road when off it. Far from the road a pointer on screen shows
 the way back. The Journey
 tab copies a link that reopens the same road at the same spot.
 
+The road only leads forward. A row of striped barriers, a taped line of posts
+across the country and a wall of mist follow 250 m behind the furthest point
+reached, and the minimap marks them with a red and white line. The car can back
+up or turn round as far as that line and no further, and the game says so once,
+the first time the car is stopped there.
+
 The Controls tab selects full autodrive, steering assistance, or speed assistance.
 Steering input releases steering assistance; pedal input releases speed
 assistance. One-pedal driving gently brakes on accelerator release without
@@ -297,4 +303,6 @@ every vehicle through the full mix into WAV files and spectrograms there.
 - `src/game/scenes`: one definition per landscape, the shared roadside models and the scene type.
 - `scripts/frame-times.ts`: median and 95th percentile frame times per detail level.
 - `scripts/scenes.ts`: repeatable landscape captures, frame costs and side by side comparison.
+- `scripts/long-drive.ts`: scene size and memory every 5 km of a 60 km autodrive.
+- `scripts/barrier-drive.ts`: drives at the closure behind the car from every side.
 - `tests/offline.test.ts`: production worker tests against an unavailable origin.

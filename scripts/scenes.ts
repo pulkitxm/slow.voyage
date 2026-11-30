@@ -228,8 +228,11 @@ async function holdLevel(page: Page) {
 
 async function travel(page: Page, s: number) {
   await page.evaluate((distance) => {
-    const scope = window as unknown as { voyage: { idle: number; travelTo(s: number): void } }
+    const scope = window as unknown as {
+      voyage: { idle: number; frontier: { trail: number }; travelTo(s: number): void }
+    }
     scope.voyage.idle = 0
+    scope.voyage.frontier.trail = Number.POSITIVE_INFINITY
     scope.voyage.travelTo(distance)
   }, s)
 }

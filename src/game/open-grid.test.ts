@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import {
   chooseShown,
+  easyOpenLayout,
   nodeContains,
   nodeDistance,
   nodeKey,
@@ -155,5 +156,64 @@ test('a drive never shows overlapping ground or leaves a gap once nodes are buil
       expect(over.length).toBe(1)
     }
     shown = show
+  }
+})
+
+test('nodes wholly behind the retire line are left out and nothing ahead of it changes', () => {
+  for (const layout of [openLayout, easyOpenLayout, { ...openLayout, leaf: 256, levels: 3 }])
+    for (const [x, s] of [
+      [0, 180],
+      [-310.5, 64000.25],
+      [40, 5e7 + 17],
+    ] as const) {
+      const floor = s - 410
+      const all = selectNodes(x, s, layout)
+      const kept = selectNodes(x, s, layout, floor)
+      const keys = new Set(kept.map(nodeKey))
+      expect(keys.size).toBe(kept.length)
+      for (const node of all) {
+        const ends = (node.row + 1) * nodeSize(node.level, layout.leaf)
+        expect(keys.has(nodeKey(node))).toBe(ends > floor)
+      }
+      expect(kept.length).toBeLessThan(all.length)
+      expect(kept.every((node) => all.some((other) => nodeKey(other) === nodeKey(node)))).toBe(true)
+    }
+})
+
+test('a retire line far behind the reach changes nothing', () => {
+  const all = selectNodes(12, 900)
+  expect(selectNodes(12, 900, openLayout, 900 - openLayout.reach - 2000).map(nodeKey)).toEqual(
+    all.map(nodeKey),
+  )
+  expect(selectNodes(12, 900, openLayout, Number.NEGATIVE_INFINITY).map(nodeKey)).toEqual(
+    all.map(nodeKey),
+  )
+})
+
+test('ground the car has passed is drawn coarser, and the ground under and ahead of it is untouched', () => {
+  for (const [x, s] of [
+    [0, 180],
+    [-310.5, 64000.25],
+  ] as const) {
+    const even = selectNodes(x, s, openLayout, s - 410)
+    const biased = selectNodes(x, s, openLayout, s - 410, 2)
+    expect(biased.length).toBeLessThanOrEqual(even.length - 6)
+    const keys = new Set(even.map(nodeKey))
+    for (const node of biased) {
+      const ends = (node.row + 1) * nodeSize(node.level)
+      if (ends > s - openLayout.leaf) expect(keys.has(nodeKey(node))).toBe(true)
+    }
+    for (const node of even) {
+      const ends = (node.row + 1) * nodeSize(node.level)
+      if (ends > s) expect(biased.some((other) => nodeKey(other) === nodeKey(node))).toBe(true)
+    }
+    const rng = random(3)
+    for (let sample = 0; sample < 300; sample++) {
+      const px = x + (rng() - 0.5) * 3000
+      const ps = s - 400 + rng() * 2400
+      if (Math.hypot(px - x, ps - s) > openLayout.reach - 1) continue
+      expect(covering(biased, px, ps).length).toBe(1)
+    }
+    expect(covering(biased, x, s - 20)[0]?.level).toBe(0)
   }
 })

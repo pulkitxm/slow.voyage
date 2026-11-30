@@ -31,6 +31,7 @@ import { crossfadeTiming, SceneCrossfade } from './crossfade'
 import { effectsLevel, RoadEffects } from './effects'
 import { fitCar } from './engines'
 import { developOnFilm, undevelop } from './film'
+import { Frontier } from './frontier'
 import { type ControllerLook, type ControllerStatus, GamepadControls } from './gamepad'
 import type { GarageJob, GarageStatus } from './garage-session'
 import { FrameGovernor, governorPlan, reliefLevels } from './governor'
@@ -69,6 +70,7 @@ import { CarPhysics, type Input, type Telemetry } from './physics'
 import { Precipitation } from './precipitation'
 import { bulky, carFrame, heft, reactionLayout } from './reactions'
 import { ReflectionProbe } from './reflection-probe'
+import { RoadClosure } from './road-closure'
 import { puddleLevel } from './road-condition'
 import { fitShadowsToSurfaces } from './shadow-filter'
 import { SimulationClock } from './simulation-clock'
@@ -203,6 +205,8 @@ export class RoadEngine {
   retiredFrames = 0
   onDiscover?: (kind: LandmarkKind, found: number) => void
   onQuality?: (quality: Settings['quality']) => void
+  onClosure?: () => void
+  closureTold = false
   lightingAt = 0
   reflectionAt = Number.NEGATIVE_INFINITY
   dark = false
@@ -222,6 +226,8 @@ export class RoadEngine {
   settings: Settings
   world: World
   physics: CarPhysics
+  frontier = new Frontier()
+  closure: RoadClosure
   minimap: Minimap
   water: Water
   terrain: Terrain
@@ -513,6 +519,9 @@ export class RoadEngine {
     this.settings = { ...settings }
     this.world = new World(this.settings)
     this.physics = new CarPhysics(this.world)
+    this.physics.wall = this.frontier.restart(this.physics.s)
+    this.closure = new RoadClosure(this.world)
+    this.scene.add(this.closure.group)
     this.minimap = new Minimap(this.world)
     this.crossfade = new SceneCrossfade(canvas)
     fitShadowsToSurfaces()
@@ -542,6 +551,7 @@ export class RoadEngine {
     this.scene.add(this.sky)
     this.water = new Water(this.scene, (x, s) => this.world.height(x, s))
     this.terrain = new Terrain(this.scene, this.world, budget.detail, budget.software)
+    this.terrain.wallAt = () => this.physics.wall
     if (!budget.software) {
       this.life = new Life(this.world)
       this.cast = new Cast()
@@ -790,6 +800,7 @@ export class RoadEngine {
   }
   travelTo(s: number) {
     this.physics.reset(s)
+    this.physics.wall = this.frontier.restart(s)
     this.view.center()
     this.view.snap()
   }
@@ -926,6 +937,8 @@ export class RoadEngine {
       const speed = this.physics.speed
       this.physics.reset()
       this.physics.speed = speed
+      this.physics.wall = this.frontier.restart(this.physics.s)
+      this.closure.invalidate()
       this.view.snap()
     }
     if (mouseChange || cameraChange) {
@@ -1171,6 +1184,7 @@ export class RoadEngine {
     if (this.scene.fog instanceof THREE.FogExp2) {
       undevelop(this.scene.fog.color.set(profile.horizon), profile.exposure)
       this.scene.fog.density = Math.max(profile.fog, this.terrain.fogFloor)
+      this.closure.setLight(this.scene.fog.color, night, this.terrain.quality === 'low')
     }
     this.sun.color.set(profile.sun)
     this.sun.intensity = profile.sunlight
@@ -1474,6 +1488,11 @@ export class RoadEngine {
         } else this.shiftQueue = 0
         if (this.neutral && this.started) input = { ...input, neutral: true }
         this.physics.update(step, input, this.settings)
+        body.wall = this.frontier.reach(body.s)
+        if (body.walled && !this.closureTold) {
+          this.closureTold = true
+          this.onClosure?.()
+        }
       })
     }
     this.idle = idleTime(
@@ -1619,6 +1638,7 @@ export class RoadEngine {
       driver.halfWidth = footprint.halfWidth
       driver.front = footprint.front
       driver.rear = footprint.rear
+      this.life.wall = this.physics.wall
       this.life.update(
         this.settings,
         driver,
@@ -1683,6 +1703,8 @@ export class RoadEngine {
       dt,
       this.dayClock,
     )
+    this.closure.update(this.physics.wall, p, time / 1000)
+    this.minimap.wall = this.physics.wall
     if (this.started) this.minimap.update(p)
     this.car.group.updateMatrixWorld()
     this.workshop.frame(this.car)
@@ -1794,6 +1816,7 @@ export class RoadEngine {
     this.canvas.removeEventListener('dblclick', this.cameraCenter)
     this.canvas.removeEventListener('lostpointercapture', this.pointerCancel)
     this.terrain.dispose()
+    this.closure.dispose()
     this.water.dispose()
     this.precipitation.dispose()
     this.life?.dispose()

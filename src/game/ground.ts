@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { fieldNoiseLayout, fieldNoisePixels, fieldNoiseShader } from './field-noise'
 import { sharpness } from './graphics'
 import { groundLayout, groundOffsets } from './ground-grid'
 import { landscapeProfiles, seasonLook } from './landscapes'
@@ -224,20 +225,14 @@ export const meadowNoise = `
 uniform sampler2D fieldNoiseMap;
 uniform sampler2D fieldDetailMap;
 uniform float fieldDetail;
-float fieldVariationAt(vec2 p) {
-  return texture2D(fieldNoiseMap, (p * 0.007 + 0.5) / 128.0).r * 0.6
-    + texture2D(fieldNoiseMap, (p * 0.037 + 0.5) / 128.0).r * 0.28
-    + texture2D(fieldNoiseMap, (p * 0.17 + 0.5) / 128.0).r * 0.12;
-}
+${fieldNoiseShader}
 float fieldMeadowAt(vec2 p) {
   return smoothstep(0.28, 0.68, fieldVariationAt(p * 0.35 + vec2(41.7, 93.2)));
 }
 `
 function meadowNoiseTexture() {
-  const pixels = new Uint8Array(128 * 128)
-  const rng = random(941)
-  for (let i = 0; i < pixels.length; i++) pixels[i] = Math.floor(rng() * 256)
-  const texture = new THREE.DataTexture(pixels, 128, 128, THREE.RedFormat)
+  const { size } = fieldNoiseLayout
+  const texture = new THREE.DataTexture(new Uint8Array(size * size), size, size, THREE.RedFormat)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.magFilter = THREE.LinearFilter
   texture.minFilter = THREE.LinearMipmapLinearFilter
@@ -400,8 +395,8 @@ float fieldScree = 0.0;
 float sandRelief = 0.0;
 #ifndef FIELD_PLAIN
 float fieldPatch = 1.0 - fieldDrift;
-float fieldClump = texture2D(fieldNoiseMap, (fieldPosition * 0.011 + 0.5) / 128.0).r * 0.6
-  + texture2D(fieldNoiseMap, (fieldPosition * 0.23 + vec2(31.5, 7.5)) / 128.0).r * 0.4;
+float fieldClump = fieldGrainAt(fieldPosition * 0.011) * 0.6
+  + fieldGrainAt(fieldPosition * 0.23 + vec2(31.0, 7.0)) * 0.4;
 float fieldTuft = fieldVariation;
 float fieldScrub = smoothstep(0.5, 0.6, fieldPatch * 0.5 + fieldClump * 0.4 + fieldTuft * 0.1);
 diffuseColor.rgb *= mix(vec3(1.0), fieldScrubTint, fieldScrub * fieldBreakup);
@@ -440,7 +435,7 @@ if (fieldSand > 0.0) {
 }
 if (fieldScree > 0.0) {
   float screeGrain = texture2D(fieldDetailMap, fieldPosition * 0.19 + vec2(0.71, 0.23)).g;
-  float screeStone = texture2D(fieldNoiseMap, (fieldPosition * 2.9 + vec2(3.5, 41.5)) / 128.0).r;
+  float screeStone = fieldGrainAt(fieldPosition * 2.9 + vec2(3.0, 41.0));
   float screeRubble = fieldReach < 220.0 ? stoneAt(fieldPosition * 0.07) : 0.5;
   vec3 screeTone = mix(fieldSoil, fieldRock, smoothstep(0.35, 0.75, screeStone) * 0.6) * sampledDiffuseColor.rgb * (0.5 + screeGrain * 0.45 + screeRubble * 0.5);
   diffuseColor.rgb = mix(diffuseColor.rgb, screeTone, fieldScree * (0.45 + screeGrain * 0.5));
@@ -484,13 +479,13 @@ if (fieldRoadDistance < ${vergeReach.toFixed(2)}) {
 #else
   float gravelAlong = -fieldPosition.y;
   float gravelWidth = ${verge.width.toFixed(2)} + ${verge.wander.toFixed(2)} * (0.5 + 0.5 * sin(gravelAlong * 0.9 + sin(gravelAlong * 0.23) * 2.0));
-  float gravelRag = texture2D(fieldNoiseMap, (fieldPosition * ${verge.ragScale.toFixed(2)} + 0.5) / 128.0).r - 0.5;
-  float gravelFray = texture2D(fieldNoiseMap, (fieldPosition * ${verge.frayScale.toFixed(2)} + 0.5) / 128.0).r - 0.5;
-  float gravelTuft = texture2D(fieldNoiseMap, (fieldPosition * ${verge.tuftScale.toFixed(1)} + 0.5) / 128.0).r - 0.5;
+  float gravelRag = fieldGrainAt(fieldPosition * ${verge.ragScale.toFixed(2)}) - 0.5;
+  float gravelFray = fieldGrainAt(fieldPosition * ${verge.frayScale.toFixed(2)}) - 0.5;
+  float gravelTuft = fieldGrainAt(fieldPosition * ${verge.tuftScale.toFixed(1)}) - 0.5;
   float gravelEdge = fieldRoadDistance + gravelRag * ${verge.rag.toFixed(2)} + gravelFray * ${verge.fray.toFixed(2)} + gravelTuft * ${verge.tuft.toFixed(2)} - gravelWidth;
   float gravelBlend = 1.0 - smoothstep(-0.07, 0.09, gravelEdge);
   float gravelGrain = texture2D(fieldDetailMap, fieldPosition * ${verge.grainScale.toFixed(2)}).g;
-  float gravelStone = texture2D(fieldNoiseMap, (fieldPosition * ${verge.stoneScale.toFixed(1)} + 0.5) / 128.0).r;
+  float gravelStone = fieldGrainAt(fieldPosition * ${verge.stoneScale.toFixed(1)});
   float gravelPebble = stoneAt(fieldPosition * ${verge.pebbleScale.toFixed(2)});
   float gravelDirt = smoothstep(0.35, 0.7, fieldVariationAt(fieldPosition * 3.1 + vec2(23.0, 5.0)));
   vec3 gravelTone = mix(fieldGravel * ${verge.tone.toFixed(2)}, fieldSoil * 0.8, 0.12 + gravelDirt * 0.55) * (1.0 + fieldSand * ${verge.sandLift.toFixed(2)}) * sampledDiffuseColor.rgb
@@ -535,6 +530,12 @@ if (rockBlend > 0.0) {
     }
   }
   setAppearance(settings: Settings) {
+    const noise = this.fieldUniforms.fieldNoiseMap.value
+    if (noise.userData.seed !== settings.seed) {
+      noise.userData.seed = settings.seed
+      noise.image.data?.set(fieldNoisePixels(settings.seed))
+      noise.needsUpdate = true
+    }
     const winter = settings.season === 'winter',
       autumn = settings.season === 'autumn',
       own = seasonLook(settings)?.field,

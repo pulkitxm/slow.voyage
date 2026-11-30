@@ -240,7 +240,7 @@ export class World {
       return { ...ground, onRoad, sand: this.sandy(ground.height, distance) }
     }
     return {
-      height: road.y - potholeDepth(this.settings.roadWear, along, distance),
+      height: road.y - potholeDepth(this.settings.roadWear, this.settings.seed, along, distance),
       onRoad,
       sand: false,
       slopeX: grade * road.dx,

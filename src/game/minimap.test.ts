@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mapOffset, roadGuide, terrainTone } from './minimap'
+import { mapOffset, minimapLayout, roadGuide, terrainTone, wallLine } from './minimap'
 import { roadPoint } from './road'
 import { defaults, World } from './world'
 
@@ -45,4 +45,12 @@ test('map tones separate water, woodland, desert and alpine snow', () => {
   expect(Math.min(...snow)).toBeGreaterThan(230)
   const sand = terrainTone({ ...defaults, landscape: 'desert' }, 20, 0, 1)
   expect(sand[0]).toBeGreaterThan(sand[2])
+})
+
+test('the closure is drawn behind the car at its true distance and scale', () => {
+  const zoom = minimapLayout.radius / minimapLayout.range
+  const pose = { x: 0, s: 1000, yaw: 0.4 }
+  expect(wallLine(pose, 750, zoom)).toBeCloseTo(250 * zoom, 9)
+  expect(wallLine(pose, 1000, zoom)).toBe(0)
+  expect(wallLine(pose, Number.NEGATIVE_INFINITY, zoom)).toBe(Number.POSITIVE_INFINITY)
 })
