@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mapOffset, minimapLayout, roadGuide, terrainTone, wallLine } from './minimap'
+import { mapOffset, mapReach, minimapLayout, roadGuide, terrainTone, wallLine } from './minimap'
 import { roadPoint } from './road'
 import { defaults, World } from './world'
 
@@ -53,4 +53,18 @@ test('the closure is drawn behind the car at its true distance and scale', () =>
   expect(wallLine(pose, 750, zoom)).toBeCloseTo(250 * zoom, 9)
   expect(wallLine(pose, 1000, zoom)).toBe(0)
   expect(wallLine(pose, Number.NEGATIVE_INFINITY, zoom)).toBe(Number.POSITIVE_INFINITY)
+})
+
+test('the map shows the next few hundred metres, mostly ahead of the car', () => {
+  expect(mapReach.ahead).toBeGreaterThan(350)
+  expect(mapReach.ahead).toBeLessThan(600)
+  expect(mapReach.ahead).toBeGreaterThan(mapReach.behind * 2)
+})
+
+test('the terrain under the map stays sharp at that zoom and covers it between refreshes', () => {
+  const { cells, cell, refresh, radius, range } = minimapLayout
+  const pixelsPerCell = (cell * radius) / range
+  expect(pixelsPerCell).toBeLessThan(3)
+  const centre = range * minimapLayout.carDrop
+  expect(refresh * Math.SQRT2 + centre + range).toBeLessThan((cells * cell) / 2)
 })

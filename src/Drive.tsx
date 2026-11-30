@@ -34,7 +34,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { bodyFor } from './game/car-bodies'
 import { assistanceLabels } from './game/controls'
 import { fitCar } from './game/engines'
-import { minimapLayout } from './game/minimap'
+import { mapReach } from './game/minimap'
 import { vehicleNames } from './game/vehicles'
 import type { Vehicle } from './game/world'
 import { useDrive } from './useDrive'
@@ -230,7 +230,10 @@ export function Drive() {
             <canvas ref={minimap} />
             <div className="minimap-caption">
               <span>
-                NEXT {(minimapLayout.range / mapUnit).toFixed(1)} {settings.units}
+                NEXT{' '}
+                {settings.units === 'km'
+                  ? `${Math.round(mapReach.ahead / 50) * 50} m`
+                  : `${(mapReach.ahead / mapUnit).toFixed(1)} mi`}
               </span>
               {state.found > 0 && <span>FOUND {state.found}</span>}
             </div>
