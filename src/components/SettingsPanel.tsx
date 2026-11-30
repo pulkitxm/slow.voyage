@@ -375,8 +375,9 @@ export function SettingsPanel({
                 ))}
               </div>
               <p>
-                Autodrive handles both. Autosteer follows the road while you use the pedals.
-                Autospeed holds your speed while you steer.
+                Autodrive drives itself like a quick driver on an empty road, using the whole width
+                through bends. Autosteer follows the road while you use the pedals. Autospeed holds
+                your cruise speed while you steer.
               </p>
             </section>
             <section className="setting-section">
@@ -438,7 +439,10 @@ export function SettingsPanel({
                   )
                 }
               />
-              <p>Use + and - while driving. Decrease through Stop to select reverse.</p>
+              <p>
+                Use + and - while driving. Decrease through Stop to select reverse. Autodrive picks
+                its own pace going forward.
+              </p>
             </section>
             <section className="setting-section">
               <h3>Gearbox</h3>

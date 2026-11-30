@@ -163,6 +163,17 @@ vehicle, and then resist steeply.
   drive for a moment and make a clunk, with exhaust pops on hard upshifts and a
   stutter on the limiter. The gear readout turns amber near the redline and red
   on the limiter. Autodrive always shifts for itself.
+- Full autodrive is a driver, not a lane follower. Ten times a second it plans
+  a racing line up to 700 m ahead, the curve of least bending that stays inside
+  the road edges, so it turns in from the outside, clips the apex and runs out
+  wide again. A speed plan along that line takes the grip of the tyres, road and
+  weather, brakes earlier on downhill stretches, lifts over
+  blind crests and spends spare grip on throttle and nitro on the exits and
+  straights. The driver is human: each one has its own taste in lines and
+  margins, reacts a little later at some braking points than others, and
+  misjudges about one corner in twenty slightly too fast. Confidence wanders,
+  drops after a hit or a wheel off the road and returns over the next minute. If
+  the car ends up facing the wrong way or stuck, it backs up and turns around.
 - The road has three shapes, chosen in the Journey settings. Winding Roads adds
   broad sweeps, medium curves and tight bends. Endless Straight removes all
   three, so the road keeps one heading while terrain, woodland, water and
@@ -369,9 +380,12 @@ vehicle, and then resist steeply.
   lower when a wheel locks. Gravel throws grains and pinging stones, the
   suspension thumps over bumps and landings, and road joints tick at a fixed
   spacing under the front then the rear axle.
-- Wind is turbulent and gusts, rain hisses outside and drums on glass and roof,
-  and the land answers through three generated impulse responses, open ground,
-  rock cutting and forest, mixed by what surrounds the car. Birds sing by day,
+- Wind is turbulent and gusts, and stays well under the engine. Open vehicles
+  hear the most of it: the motorcycle and roadster roar and buffet, the pickup
+  whistles round its mirrors, and saloons, supercars and the bus only hush.
+  Rain hisses outside and drums on glass and roof, and the land answers
+  through three generated impulse responses, open ground, rock cutting and
+  forest, mixed by what surrounds the car. Birds sing by day,
   insects chirp at dusk, cicadas buzz in hot country, water laps or breaks on
   nearby shores and waterfalls rush as they pass. Voices of walkers shift in
   pitch as the car passes them, and the horn returns as a shifted echo.

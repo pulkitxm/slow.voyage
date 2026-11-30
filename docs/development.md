@@ -149,7 +149,9 @@ the first time the car is stopped there.
 
 The Controls tab selects full autodrive, steering assistance, or speed assistance.
 Steering input releases steering assistance; pedal input releases speed
-assistance. One-pedal driving gently brakes on accelerator release without
+assistance. Full autodrive picks its own pace going forward; the cruise speed
+governs Autospeed and Autosteer's pedals, and Stop and reverse cruise still
+apply to every mode. One-pedal driving gently brakes on accelerator release without
 selecting reverse. Cruise speed follows the selected display units.
 
 Keyboard steering is free by default: a key turns the car as hard as the tyres

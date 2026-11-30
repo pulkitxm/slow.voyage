@@ -67,6 +67,7 @@ import {
 import { MouseControls } from './mouse'
 import { paintFinish, tintPaint } from './paint'
 import { CarPhysics, type Input, type Telemetry } from './physics'
+import { Pilot } from './pilot'
 import { Precipitation } from './precipitation'
 import { bulky, carFrame, heft, reactionLayout } from './reactions'
 import { ReflectionProbe } from './reflection-probe'
@@ -177,6 +178,7 @@ export class RoadEngine {
   strainGauge = new StrainGauge()
   softwareGauge = new SoftwareGauge()
   handover = new SteeringHandover()
+  pilot = new Pilot((Math.random() * 2 ** 31) | 0)
   redraw = false
   framePace = 1 / 60
   frameJitter = 0
@@ -722,6 +724,7 @@ export class RoadEngine {
   start(assistance: AssistanceMode = 'off') {
     this.started = true
     this.assistance = assistance
+    this.pilot.reset()
     this.paused = false
     this.governor.hold()
     this.audio.start(this.settings.volume)
@@ -734,6 +737,7 @@ export class RoadEngine {
     else {
       if (steers(this.assistance) && !steers(mode)) this.handover.begin()
       else if (steers(mode)) this.handover.cancel()
+      if (mode !== this.assistance) this.pilot.reset()
       this.assistance = mode
       this.emitState()
     }
@@ -1464,16 +1468,19 @@ export class RoadEngine {
         held.yaw = body.yaw
         held.pitch = body.pitch
         held.roll = body.roll
-        const automatic = this.physics.autoInput(
-          this.started
-            ? automaticTarget(
-                this.assistance,
-                this.settings.cruiseSpeed,
-                this.settings.vehicle,
-                this.settings.engine,
+        const automatic =
+          this.started && this.assistance === 'full' && this.settings.cruiseSpeed > 0
+            ? this.pilot.drive(body, step)
+            : this.physics.autoInput(
+                this.started
+                  ? automaticTarget(
+                      this.assistance,
+                      this.settings.cruiseSpeed,
+                      this.settings.vehicle,
+                      this.settings.engine,
+                    )
+                  : 10,
               )
-            : 10,
-        )
         const manual = this.manualInput()
         input = !this.started
           ? automatic
