@@ -1,5 +1,15 @@
 import { expect, test } from 'bun:test'
-import { boulderLayout, planBoulders, planFlora, planPlants, plantLook } from './boulders'
+import {
+  type Boulder,
+  boulderLayout,
+  farFloraSites,
+  floraSites,
+  planBoulders,
+  planFarFlora,
+  planFlora,
+  planPlants,
+  plantLook,
+} from './boulders'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
 import type { RoadsideKind } from './scenes/scene'
@@ -124,21 +134,21 @@ test('turning roadside rocks off leaves no rock to draw or hit while plants and 
   for (const landscape of landscapeIds) {
     const stony = new World({ ...defaults, landscape })
     const cleared = new World({ ...defaults, landscape, rocks: false })
-    const { kinds, rocks: scattered, flora } = landscapeProfiles[landscape]
+    const { kinds, rocks: scattered } = landscapeProfiles[landscape]
     const sturdy = Object.keys(kinds).find((name) => !kinds[name]?.rock) ?? ''
     const rocky = {
       kinds: [scattered.small[0], sturdy, scattered.large, scattered.small[1]],
       count: 8,
     }
-    const stoneless = flora.every((group) => group.kinds.every((name) => !kinds[name]?.rock))
     let standing = 0
     let rocks = 0
     for (let tile = 0; tile < 30; tile++) {
       rocks += planBoulders(stony, tile * 120, 120, random(tile * 613 + 5)).length
       expect(planBoulders(cleared, tile * 120, 120, random(tile * 613 + 5))).toEqual([])
       const kept = planFlora(cleared, tile * 120, 120, tile)
-      if (stoneless) expect(kept).toEqual(planFlora(stony, tile * 120, 120, tile))
-      for (const plant of kept) expect(kinds[plant.kind]?.rock).not.toBe(true)
+      expect(kept).toEqual(
+        planFlora(stony, tile * 120, 120, tile).filter((plant) => !kinds[plant.kind]?.rock),
+      )
       const mixed = planPlants(cleared, tile * 120, 120, random(tile), rocky)
       for (const plant of mixed) expect(plant.kind).toBe(sturdy)
       standing += mixed.length
@@ -147,5 +157,41 @@ test('turning roadside rocks off leaves no rock to draw or hit while plants and 
     }
     expect(rocks).toBeGreaterThan(60)
     expect(standing).toBeGreaterThan(30)
+  }
+})
+
+test('roadside planting stays in place when the season changes and only soft plants come and go', () => {
+  const seasons = ['summer', 'autumn', 'winter'] as const
+  const spot = (plant: Boulder) => `${plant.x} ${plant.s} ${plant.yaw} ${plant.size}`
+  for (const landscape of landscapeIds) {
+    const worlds = seasons.map((season) => new World({ ...defaults, landscape, season }))
+    const [summer] = worlds
+    if (!summer) throw new Error('A summer world')
+    const { flora, kinds } = landscapeProfiles[landscape]
+    for (const kind of Object.values(kinds)) if (kind.leafy) expect(kind.solid).toBe(0)
+    for (const group of flora)
+      if (group.seasons) for (const name of group.kinds) expect(kinds[name]?.solid).toBe(0)
+    const owners = new Map<string, number>()
+    let planted = 0
+    for (let tile = 0; tile < 16; tile++) {
+      const near = floraSites(summer, tile * 120, 120, tile)
+      const far = farFloraSites(summer, -768, tile * 256, 1536, 256, 0)
+      const sites = new Set([...near, ...far].map(spot))
+      for (const world of worlds) {
+        expect(floraSites(world, tile * 120, 120, tile)).toEqual(near)
+        expect(farFloraSites(world, -768, tile * 256, 1536, 256, 0)).toEqual(far)
+        for (const plant of [
+          ...planFlora(world, tile * 120, 120, tile),
+          ...planFarFlora(world, -768, tile * 256, 1536, 256, 0),
+        ]) {
+          expect(sites).toContain(spot(plant))
+          const at = `${plant.x} ${plant.s}`
+          owners.set(at, (owners.get(at) ?? 0) + 1)
+          planted++
+        }
+      }
+    }
+    expect(planted).toBeGreaterThan(100)
+    expect([...owners.values()].filter((count) => count > 1).length).toBeGreaterThan(30)
   }
 })

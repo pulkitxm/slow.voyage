@@ -80,6 +80,9 @@ test.each(landscapeIds)('%s names only roadside kinds it defines', (landscape) =
     expect(group.count).toBeGreaterThan(0)
     expect(group.kinds.length).toBeGreaterThan(0)
     for (const name of group.kinds) expect(scene.kinds[name]).toBeDefined()
+    for (const name of group.kinds)
+      for (const look of Object.values(scene.kinds[name]?.looks ?? {}))
+        expect(scene.kinds[look]).toBeDefined()
     const [nearest, farthest] = group.band ?? [
       boulderLayout.plantNearest,
       boulderLayout.plantFarthest,
@@ -127,6 +130,41 @@ test('a landscape can add a kind under its own name without touching the others'
   }
   expect(landscapeProfiles.canyon.kinds.marker).toBeUndefined()
   expect(planPlants(world, 0, 120, random(7), { kinds: ['missing'], count: 4 })).toEqual([])
+})
+
+test('a kind can take another kind’s look for a season in the same place', () => {
+  desert.kinds.marker = { url: 'marker.glb', size: [2, 3], solid: 0.2, looks: { winter: 'snowy' } }
+  desert.kinds.snowy = { url: 'snowy.glb', size: [1, 1], solid: 0.1, rise: 0.5 }
+  const group: FloraGroup = { kinds: ['marker'], count: 6 }
+  const summer = planPlants(
+    new World({ ...defaults, landscape: 'desert' }),
+    0,
+    120,
+    random(7),
+    group,
+  )
+  const winter = planPlants(
+    new World({ ...defaults, landscape: 'desert', season: 'winter' }),
+    0,
+    120,
+    random(7),
+    group,
+  )
+  expect(summer.length).toBeGreaterThan(0)
+  expect(winter.length).toBe(summer.length)
+  for (const [index, plant] of winter.entries()) {
+    const was = summer[index]
+    expect(plant.kind).toBe('snowy')
+    expect(was?.kind).toBe('marker')
+    expect([plant.x, plant.s, plant.yaw, plant.size]).toEqual([
+      was?.x ?? 0,
+      was?.s ?? 0,
+      was?.yaw ?? 0,
+      was?.size ?? 0,
+    ])
+    expect(plant.radius).toBeCloseTo(plant.size * 0.1, 9)
+    expect(plant.rise).toBeCloseTo(plant.size * 0.5, 9)
+  }
 })
 
 test('a flora group keeps to its band, slope, altitude and seasons', () => {
