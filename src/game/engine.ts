@@ -77,6 +77,7 @@ import { SimulationClock } from './simulation-clock'
 import { ScenicSky } from './sky'
 import { skyline } from './skyline'
 import { SoftwareAntialias } from './software-antialias'
+import { keepBumpsFinite } from './steady-bump'
 import { Terrain } from './terrain'
 import { SkidMarks, trailLayout } from './tyre-trail'
 import type { UltraPipeline } from './ultra'
@@ -525,6 +526,7 @@ export class RoadEngine {
     this.minimap = new Minimap(this.world)
     this.crossfade = new SceneCrossfade(canvas)
     fitShadowsToSurfaces()
+    keepBumpsFinite()
     developOnFilm()
     scatterAir()
     this.renderer = createGraphicsRenderer(canvas)
