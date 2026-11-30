@@ -103,6 +103,7 @@ export interface Scene {
   trees?: Partial<Record<TreeSlot, TreePicture>>
   air?: Air
   landform?: Landform
+  groundDetail?: number
   herds: { species: readonly Species[]; ceiling?: number }
   landmarks: readonly LandmarkKind[]
   dust: string
