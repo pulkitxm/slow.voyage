@@ -81,21 +81,27 @@ export function Speed({
   const nitro = useTelemetry(store, (state) => Math.round(state.nitro * 100))
   return (
     <div className="speed">
-      {boost && !quiet && <span className="boost-indicator">BOOST</span>}
-      {!quiet && <AidLamps store={store} aids={aids} />}
-      <span className="speed-value">{String(speed).padStart(2, '0')}</span>
-      <span className="speed-unit">
-        {units === 'km' ? 'km/h' : 'mph'}
-        <button
-          type="button"
-          aria-label={gear === 'N' ? 'Neutral. Select to engage a gear' : 'Shift into neutral'}
-          title="Neutral (Z)"
-          onClick={onNeutral}
-          className={strain}
-        >
-          {gear}
-        </button>
-      </span>
+      <div className="speed-signals">
+        <span className="boost-indicator" data-on={boost && !quiet}>
+          BOOST
+        </span>
+        {!quiet && <AidLamps store={store} aids={aids} />}
+      </div>
+      <div className="speed-reading">
+        <span className="speed-value">{String(speed).padStart(2, '0')}</span>
+        <span className="speed-side">
+          <button
+            type="button"
+            aria-label={gear === 'N' ? 'Neutral. Select to engage a gear' : 'Shift into neutral'}
+            title="Neutral (Z)"
+            onClick={onNeutral}
+            className={strain}
+          >
+            {gear}
+          </button>
+          <span className="speed-unit">{units === 'km' ? 'km/h' : 'mph'}</span>
+        </span>
+      </div>
       <div className="speed-track">
         <span style={{ width: `${Math.min(speed / 2, 100)}%` }} />
       </div>
@@ -245,15 +251,17 @@ export function Cluster({
         {gear}
       </button>
       <div className="cluster-readout">
-        {!quiet && <AidLamps store={store} aids={aids} />}
         <span className="cluster-unit">
-          {boost && !quiet && <span className="cluster-boost">BOOST</span>}
-          {units === 'km' ? 'km/h' : 'mph'}
+          <span className="cluster-boost" data-on={boost && !quiet}>
+            BOOST
+          </span>
+          <span>{units === 'km' ? 'km/h' : 'mph'}</span>
         </span>
         <span className="cluster-speed">{speed}</span>
         <div className="nitro-track" data-firing={boost} title="Boost charge">
           <span style={{ width: `${nitro}%` }} />
         </div>
+        <div className="cluster-lamps">{!quiet && <AidLamps store={store} aids={aids} />}</div>
       </div>
     </div>
   )
