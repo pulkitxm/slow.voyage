@@ -13,6 +13,7 @@ export interface RoadsideKind {
   rock?: boolean
   glow?: number
   leafy?: boolean
+  looks?: Partial<Record<Season, string>>
 }
 
 export interface FloraGroup {

@@ -10,11 +10,17 @@ import { type FloraGroup, type Scene, treeSlots } from './scene'
 
 const colour = /^#[0-9a-f]{6}$/
 const desert: Scene = landscapeProfiles.desert
+const hooks = ['landform', 'air', 'seasons', 'trees'] as const
 const stock = { ...desert, kinds: { ...desert.kinds }, flora: desert.flora }
+const seasons = ['summer', 'autumn', 'winter'] as const
+
+function bare() {
+  for (const key of hooks) delete desert[key]
+}
 
 afterEach(() => {
+  bare()
   Object.assign(desert, stock)
-  for (const key of ['landform', 'air', 'seasons', 'trees'] as const) delete desert[key]
 })
 
 test('the registry keeps the order that seeds landmarks, herds, garages and waterfalls', () => {
@@ -74,6 +80,9 @@ test.each(landscapeIds)('%s names only roadside kinds it defines', (landscape) =
     expect(group.count).toBeGreaterThan(0)
     expect(group.kinds.length).toBeGreaterThan(0)
     for (const name of group.kinds) expect(scene.kinds[name]).toBeDefined()
+    for (const name of group.kinds)
+      for (const look of Object.values(scene.kinds[name]?.looks ?? {}))
+        expect(scene.kinds[look]).toBeDefined()
     const [nearest, farthest] = group.band ?? [
       boulderLayout.plantNearest,
       boulderLayout.plantFarthest,
@@ -123,6 +132,41 @@ test('a landscape can add a kind under its own name without touching the others'
   expect(planPlants(world, 0, 120, random(7), { kinds: ['missing'], count: 4 })).toEqual([])
 })
 
+test('a kind can take another kind’s look for a season in the same place', () => {
+  desert.kinds.marker = { url: 'marker.glb', size: [2, 3], solid: 0.2, looks: { winter: 'snowy' } }
+  desert.kinds.snowy = { url: 'snowy.glb', size: [1, 1], solid: 0.1, rise: 0.5 }
+  const group: FloraGroup = { kinds: ['marker'], count: 6 }
+  const summer = planPlants(
+    new World({ ...defaults, landscape: 'desert' }),
+    0,
+    120,
+    random(7),
+    group,
+  )
+  const winter = planPlants(
+    new World({ ...defaults, landscape: 'desert', season: 'winter' }),
+    0,
+    120,
+    random(7),
+    group,
+  )
+  expect(summer.length).toBeGreaterThan(0)
+  expect(winter.length).toBe(summer.length)
+  for (const [index, plant] of winter.entries()) {
+    const was = summer[index]
+    expect(plant.kind).toBe('snowy')
+    expect(was?.kind).toBe('marker')
+    expect([plant.x, plant.s, plant.yaw, plant.size]).toEqual([
+      was?.x ?? 0,
+      was?.s ?? 0,
+      was?.yaw ?? 0,
+      was?.size ?? 0,
+    ])
+    expect(plant.radius).toBeCloseTo(plant.size * 0.1, 9)
+    expect(plant.rise).toBeCloseTo(plant.size * 0.5, 9)
+  }
+})
+
 test('a flora group keeps to its band, slope, altitude and seasons', () => {
   const world = new World({ ...defaults, landscape: 'alpine' })
   const group: FloraGroup = {
@@ -153,12 +197,17 @@ test('a flora group keeps to its band, slope, altitude and seasons', () => {
 
 test('no landscape scatters model plants beyond the road tiles unless a group asks for it', () => {
   for (const landscape of landscapeIds) {
+    const scene: Scene = landscapeProfiles[landscape]
+    const asked = new Set(scene.flora.flatMap((group) => (group.far ? group.kinds : [])))
     const world = new World({ ...defaults, landscape })
-    expect(planFarFlora(world, -512, 0, 1024, 1024, 0)).toEqual([])
+    const far = planFarFlora(world, -512, 0, 1024, 1024, 0)
+    if (!asked.size) expect(far).toEqual([])
+    for (const plant of far) expect(asked).toContain(plant.kind)
   }
 })
 
 test('far flora stands beyond its roadside band, the same every time and thinner with distance', () => {
+  bare()
   desert.flora = [
     { kinds: ['quiver', 'scrub'], count: 7, slope: 0.4, far: { share: 0.5, levels: 2 } },
   ]
@@ -188,6 +237,7 @@ test('far flora stands beyond its roadside band, the same every time and thinner
 })
 
 test('a landform reshapes the country and leaves the road and its verge alone', () => {
+  bare()
   const plain = new World({ ...defaults, landscape: 'desert' })
   const before: number[] = []
   const spots: [number, number][] = []
@@ -212,20 +262,27 @@ test('a landform reshapes the country and leaves the road and its verge alone', 
 })
 
 test('every landscape leaves the weather and daylight as they were until it sets its own air', () => {
-  for (const landscape of landscapeIds)
+  for (const landscape of landscapeIds) {
+    const { air } = landscapeProfiles[landscape] as Scene
     for (const daylight of ['dawn', 'day', 'sunset', 'night'] as const)
       for (const weather of ['clear', 'rain', 'fog'] as const)
         expect(atmosphereProfile({ ...defaults, landscape, daylight, weather })).toEqual(
-          atmosphereProfile({ season: 'summer', daylight, weather }),
+          aired(atmosphereProfile({ season: 'summer', daylight, weather }), air),
         )
+  }
 })
 
 test('air thickens and tints the atmosphere on top of weather and daylight', () => {
+  bare()
   const clear = atmosphereProfile({ ...defaults, landscape: 'desert' })
   expect(aired(clear, undefined)).toBe(clear)
   desert.air = { fog: 1.5, haze: '#ffe2b8', sun: '#ffe9cc', sunlight: 1.1, ambient: 0.9 }
   for (const weather of ['clear', 'fog'] as const) {
-    const plain = atmosphereProfile({ ...defaults, landscape: 'highlands', weather })
+    const plain = atmosphereProfile({
+      season: defaults.season,
+      daylight: defaults.daylight,
+      weather,
+    })
     const dusty = atmosphereProfile({ ...defaults, landscape: 'desert', weather })
     expect(dusty.fog).toBeCloseTo(plain.fog * 1.5, 9)
     expect(dusty.sunlight).toBeCloseTo(plain.sunlight * 1.1, 9)
@@ -241,21 +298,34 @@ test('air thickens and tints the atmosphere on top of weather and daylight', () 
   expect(cycling.fog).toBeCloseTo(stock.fog * 1.5, 9)
 })
 
+test('a landscape without its own palette leaves the ground and field to the season', () => {
+  for (const landscape of landscapeIds) {
+    const scene: Scene = landscapeProfiles[landscape]
+    for (const season of seasons) {
+      const chosen = { landscape, season }
+      const look = seasonLook(chosen)
+      expect(look).toBe(scene.seasons?.[season])
+      if (!look?.ground && (!scene.ground || (season === 'winter' && !scene.sand)))
+        expect(groundTones(chosen)).toBeNull()
+      if (!look?.field && !scene.field) expect(fieldTone(chosen, 'soil', '#7d6a4f')).toBe('#7d6a4f')
+    }
+  }
+})
+
 test('a season look replaces the ground and field palette for that season only', () => {
+  bare()
+  if (!desert.field) throw new Error('The desert has a field palette')
+  const { gravel, rock } = desert.field
   expect(seasonLook({ landscape: 'desert', season: 'autumn' })).toBeUndefined()
   const summer = { landscape: 'desert', season: 'summer' } as const
   const autumn = { landscape: 'desert', season: 'autumn' } as const
   const winter = { landscape: 'desert', season: 'winter' } as const
   expect(groundTones(autumn)).toBe(desert.ground)
   expect(groundTones(winter)).toBe(desert.ground)
-  expect(groundTones({ landscape: 'canyon', season: 'winter' })).toBeNull()
-  expect(groundTones({ landscape: 'highlands', season: 'summer' })).toBeNull()
-  expect(fieldTone(autumn, 'gravel', '#a9a99b', '#b4bab8')).toBe('#b39a75')
+  expect(fieldTone(autumn, 'gravel', '#a9a99b', '#b4bab8')).toBe(gravel)
   expect(fieldTone(winter, 'gravel', '#a9a99b', '#b4bab8')).toBe('#b4bab8')
-  expect(fieldTone(winter, 'rock', '#8c877a')).toBe('#9f8160')
-  expect(fieldTone({ landscape: 'highlands', season: 'summer' }, 'soil', '#7d6a4f')).toBe('#7d6a4f')
+  expect(fieldTone(winter, 'rock', '#8c877a')).toBe(rock)
   const ground = { base: '#b08a55', light: '#d2b27a' }
-  if (!desert.field) throw new Error('The desert has a field palette')
   desert.seasons = {
     autumn: { ground },
     winter: { field: { ...desert.field, gravel: '#c0a070' } },
@@ -263,8 +333,10 @@ test('a season look replaces the ground and field palette for that season only',
   expect(seasonLook(autumn)?.ground).toBe(ground)
   expect(groundTones(autumn)).toBe(ground)
   expect(groundTones(summer)).toBe(desert.ground)
-  expect(fieldTone(autumn, 'gravel', '#a9a99b', '#b4bab8')).toBe('#b39a75')
+  expect(fieldTone(autumn, 'gravel', '#a9a99b', '#b4bab8')).toBe(gravel)
   expect(fieldTone(winter, 'gravel', '#a9a99b', '#b4bab8')).toBe('#c0a070')
   expect(seasonLook(summer)).toBeUndefined()
-  expect(seasonLook({ landscape: 'canyon', season: 'autumn' })).toBeUndefined()
+  expect(seasonLook({ landscape: 'canyon', season: 'autumn' })).toBe(
+    landscapeProfiles.canyon.seasons?.autumn,
+  )
 })

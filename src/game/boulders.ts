@@ -109,15 +109,26 @@ function suits(group: FloraGroup, height: number, slopeX: number, slopeS: number
   return !group.altitude || (height >= group.altitude[0] && height <= group.altitude[1])
 }
 
-export function planPlants(
+function dressed(world: World, plants: Boulder[]) {
+  const { landscape, season } = world.settings
+  const kinds = landscapeProfiles[landscape].kinds
+  return plants.flatMap((plant) => {
+    const kind = kinds[plant.kind]?.looks?.[season] ?? plant.kind
+    const spec = kinds[kind]
+    if (!present(world, spec) || (season === 'winter' && spec.leafy)) return []
+    if (kind === plant.kind) return [plant]
+    return [{ ...plant, kind, radius: plant.size * spec.solid, rise: risen(spec, plant.size) }]
+  })
+}
+
+function sitePlants(
   world: World,
   start: number,
   length: number,
   rng: () => number,
-  group: FloraGroup | undefined = landscapeProfiles[world.settings.landscape].flora[0],
+  group: FloraGroup,
 ) {
   const list: Boulder[] = []
-  if (!group || !grows(group, world.settings.season)) return list
   const kinds = landscapeProfiles[world.settings.landscape].kinds
   const options = group.kinds
   const wanted = group.count
@@ -133,14 +144,13 @@ export function planPlants(
     const kind = options[Math.floor(rng() * options.length)] ?? ''
     const yaw = rng() * Math.PI * 2
     const spec = kinds[kind]
-    const bare = world.settings.season === 'winter' && spec?.leafy === true
     const [least, most] = spec?.size ?? [1, 1]
     const size = least + rng() * (most - least)
+    if (!spec) continue
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     const surface = world.surface(point.x, point.s)
-    if (surface.onRoad || bare || !present(world, spec)) continue
-    if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
+    if (surface.onRoad || !suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
     list.push({
       kind,
       x: point.x,
@@ -154,19 +164,96 @@ export function planPlants(
   return list
 }
 
+export function planPlants(
+  world: World,
+  start: number,
+  length: number,
+  rng: () => number,
+  group: FloraGroup | undefined = landscapeProfiles[world.settings.landscape].flora[0],
+) {
+  if (!group || !grows(group, world.settings.season)) return []
+  return dressed(world, sitePlants(world, start, length, rng, group))
+}
+
+function floraRandom(world: World, tile: number, index: number) {
+  return random(Math.imul(tile, 389) + world.settings.seed * 97 + 11 + index * 7919)
+}
+
+export function floraSites(world: World, start: number, length: number, tile: number) {
+  return landscapeProfiles[world.settings.landscape].flora.flatMap((group, index) =>
+    sitePlants(world, start, length, floraRandom(world, tile, index), group),
+  )
+}
+
 export function planFlora(world: World, start: number, length: number, tile: number) {
   return landscapeProfiles[world.settings.landscape].flora.flatMap((group, index) =>
-    planPlants(
-      world,
-      start,
-      length,
-      random(Math.imul(tile, 389) + world.settings.seed * 97 + 11 + index * 7919),
-      group,
-    ),
+    planPlants(world, start, length, floraRandom(world, tile, index), group),
   )
 }
 
 export const farFlora = { cell: 32, jitter: 24, thinning: 3 } as const
+
+function farSites(
+  world: World,
+  left: number,
+  near: number,
+  width: number,
+  length: number,
+  level: number,
+  group: FloraGroup,
+  index: number,
+) {
+  const list: Boulder[] = []
+  const far = group.far
+  if (!far || level >= far.levels) return list
+  const { landscape, seed } = world.settings
+  const kinds = landscapeProfiles[landscape].kinds
+  const { cell, jitter, thinning } = farFlora
+  const share = far.share / thinning ** level
+  const clear = widened(world, group.band ?? [0, boulderLayout.plantFarthest])[1]
+  const lastRow = Math.ceil((near + length) / cell)
+  const lastColumn = Math.ceil((left + width) / cell)
+  for (let row = Math.floor(near / cell); row < lastRow; row++)
+    for (let column = Math.floor(left / cell); column < lastColumn; column++) {
+      if ((latticeValue(column, row, seed + 6211 + index * 131) + 1) / 2 >= share) continue
+      const rng = random(Math.imul(row, 40503) ^ Math.imul(column, 69061) ^ (seed + index * 977))
+      const x = (column + 0.5) * cell + (rng() - 0.5) * jitter
+      const s = (row + 0.5) * cell + (rng() - 0.5) * jitter
+      const kind = group.kinds[Math.floor(rng() * group.kinds.length)] ?? ''
+      const growth = rng()
+      const yaw = rng() * Math.PI * 2
+      const spec = kinds[kind]
+      if (!spec || Math.abs(x - world.road(s).x) < clear) continue
+      const surface = world.surface(x, s)
+      if (surface.height < shoreHeight + 0.3) continue
+      if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
+      const size = spec.size[0] + growth * (spec.size[1] - spec.size[0])
+      list.push({
+        kind,
+        x,
+        s,
+        yaw,
+        size,
+        radius: size * spec.solid,
+        rise: risen(spec, size),
+        ground: surface.height,
+      })
+    }
+  return list
+}
+
+export function farFloraSites(
+  world: World,
+  left: number,
+  near: number,
+  width: number,
+  length: number,
+  level: number,
+) {
+  return landscapeProfiles[world.settings.landscape].flora.flatMap((group, index) =>
+    farSites(world, left, near, width, length, level, group, index),
+  )
+}
 
 export function planFarFlora(
   world: World,
@@ -176,44 +263,12 @@ export function planFarFlora(
   length: number,
   level: number,
 ) {
-  const list: Boulder[] = []
-  const { landscape, seed, season } = world.settings
-  const scene = landscapeProfiles[landscape]
-  const { cell, jitter, thinning } = farFlora
-  for (const [index, group] of scene.flora.entries()) {
-    const far = group.far
-    if (!far || level >= far.levels || !grows(group, season)) continue
-    const share = far.share / thinning ** level
-    const clear = widened(world, group.band ?? [0, boulderLayout.plantFarthest])[1]
-    const lastRow = Math.ceil((near + length) / cell)
-    const lastColumn = Math.ceil((left + width) / cell)
-    for (let row = Math.floor(near / cell); row < lastRow; row++)
-      for (let column = Math.floor(left / cell); column < lastColumn; column++) {
-        if ((latticeValue(column, row, seed + 6211 + index * 131) + 1) / 2 >= share) continue
-        const rng = random(Math.imul(row, 40503) ^ Math.imul(column, 69061) ^ (seed + index * 977))
-        const x = (column + 0.5) * cell + (rng() - 0.5) * jitter
-        const s = (row + 0.5) * cell + (rng() - 0.5) * jitter
-        if (Math.abs(x - world.road(s).x) < clear) continue
-        const kind = group.kinds[Math.floor(rng() * group.kinds.length)] ?? ''
-        const spec = scene.kinds[kind]
-        if (!present(world, spec) || (season === 'winter' && spec.leafy)) continue
-        const surface = world.surface(x, s)
-        if (surface.height < shoreHeight + 0.3) continue
-        if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
-        const size = spec.size[0] + rng() * (spec.size[1] - spec.size[0])
-        list.push({
-          kind,
-          x,
-          s,
-          yaw: rng() * Math.PI * 2,
-          size,
-          radius: size * spec.solid,
-          rise: risen(spec, size),
-          ground: surface.height,
-        })
-      }
-  }
-  return list
+  const { season } = world.settings
+  return landscapeProfiles[world.settings.landscape].flora.flatMap((group, index) =>
+    grows(group, season)
+      ? dressed(world, farSites(world, left, near, width, length, level, group, index))
+      : [],
+  )
 }
 
 export function planBoulders(world: World, start: number, length: number, rng: () => number) {

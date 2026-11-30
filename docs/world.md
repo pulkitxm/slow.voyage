@@ -534,7 +534,10 @@ stock rocks are 0.53, 0.23 and 0.58, the stump 0.55), and leave it out only for
 things as tall as a tree, which are then solid at any height. `rock: true` gives the shared stone look, tinted by the field
 rock tone and sunk a little into the ground. `glow` scales the painted
 brightness of a plant. `leafy: true` turns the leaves in autumn and leaves the
-plant out in winter. Only the kinds of the landscape being driven are loaded.
+plant out in winter. `looks` names another kind to draw in its place for a
+season, such as `{ winter: 'snowyBarn' }`: the swap keeps the spot, turn and size
+and takes the solid share and `rise` of the kind it shows. Only the kinds of the
+landscape being driven are loaded.
 
 `rocks` scatters boulders in clusters: `{ count, large, small: [a, b] }`, each a
 kind name, `count` per 120 m of road. `flora` is a list of groups, each planted
@@ -544,7 +547,7 @@ on its own:
 flora: [
   { kinds: ['scrub', 'scrub', 'stump'], count: 7 },
   {
-    kinds: ['saguaro'],
+    kinds: ['scrub'],
     count: 3,
     band: [14, 44],
     bias: 1,
@@ -562,6 +565,13 @@ near edge (2.6 when left out, 1 spreads them evenly). `slope` is the steepest
 ground gradient, `altitude` the lowest and highest ground height, and `seasons`
 the seasons the group grows in. The first group reproduces what the landscape
 planted before; add groups after it.
+
+Every spot, turn and size is drawn the same way in every season, and only then
+does the season hide a plant (a group outside its `seasons`, a leafy kind in
+winter) or swap its `looks`. So nothing moves when the season changes. Only soft
+kinds (`solid: 0`) may come and go: a group with `seasons` or a `leafy` kind holds
+nothing solid, and anything solid that should look different in one season, such
+as a snowy roof, uses `looks` instead of a second group.
 
 ### Tree pictures
 
