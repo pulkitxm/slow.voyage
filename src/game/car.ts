@@ -55,6 +55,7 @@ export class CarModel {
       envMapIntensity: 1.3,
       side: THREE.DoubleSide,
     })
+    glass.userData.glass = true
     reflectSkyline(glass, 1, glassFace.solid)
     const black = new THREE.MeshStandardMaterial({ color: '#222724', roughness: 0.7 })
     const upholstery = new THREE.MeshStandardMaterial({ color: '#463e34', roughness: 0.94 })

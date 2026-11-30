@@ -100,10 +100,29 @@ front-engine Aurelia GT with a twin-turbo six, the Strale Longtail with a
 flat-plane V8 and the winged Furia R with a V10. Each has its own generated body,
 gearing and synthesized engine.
 
-Every car slowly gathers dirt as it drives: a little on dry tarmac, more in
-rain and storms, much more off the road and fastest through water. Winter roads
-leave a pale salt film. Dirt settles low on the body and behind the wheels and
-dulls the clear coat, and it is kept per vehicle on the device.
+Every car gathers dirt the way a real one does. Dry tarmac leaves only a slow,
+light road film, while driving off the road builds dust many times faster, more
+so at speed and when the wheels slip. Dust takes the colour of the ground: pale
+sand in the desert, red earth in the canyon, dark soil in the forest and jungle,
+and lush grass gives up little of it. Rain and storms wet the body and rinse
+loose dust away, faster at speed, and the body dries again in the airflow and
+under clear skies. While the body is wet, from rain, puddles or wading, dirt
+sticks several times faster and cakes on as dark mud. Mud dries into a paler
+crust that slowly sheds at speed on dry tarmac, and rain softens and removes it
+more slowly than dust. Wading washes the body but leaves it wet, so the far bank
+makes mud quickly. Spinning the wheels off the road throws flecks and streaks of
+dirt low on the body behind them. Winter roads leave a pale salt film. Dirt sits
+where it does on a real car: on the sills and lower doors, around the wheel
+arches, in a fan behind each wheel and across the tail, while the bonnet and roof
+never take more than a faint film. Wet mud is dark and glossy, dried crust is
+pale, matte and cracked, and the glass gathers a light film that the wipers keep
+clear in two arcs on the windscreen. Dirt dulls the clear coat, it is kept per
+vehicle on the device, and only the garage wash removes all of it.
+
+Off the road the wheels raise a low plume of dust in the colour of the ground,
+denser when they spin, which thins around the car so the body stays readable.
+Wet ground throws muddy spray instead, lush grass raises very little, and dirty
+tyres trail a thin wisp for a second or two after they rejoin the tarmac.
 
 A roadside garage sits on a flat, unrailed spot of roughly every 3 km of road.
 Slow down beside one and press O, or the on-screen prompt, to roll into the

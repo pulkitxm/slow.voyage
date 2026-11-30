@@ -64,7 +64,8 @@ export const forest: Scene = {
   ],
   herds: { species: ['deer', 'deer', 'horse'] },
   landmarks: ['lookout', 'cabin', 'cairn', 'mast'],
-  dust: '#a08b6c',
-  grime: '#463a2b',
+  dust: '#8c7254',
+  grime: '#7a654d',
+  mud: '#2f251a',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

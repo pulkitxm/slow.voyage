@@ -1,73 +1,6 @@
 import * as THREE from 'three'
+import type { DirtState } from './dirt'
 import { landscapeProfiles } from './landscapes'
-import type { Settings, Vehicle } from './world'
-
-export const grimeRates = {
-  base: 0.0065,
-  wet: 2.6,
-  storm: 3.6,
-  loose: 9,
-  wading: 30,
-  snow: 2.2,
-  standing: 0,
-} as const
-
-export interface GrimeConditions {
-  metres: number
-  offroad: boolean
-  wading: boolean
-  weather: Settings['weather']
-  season: Settings['season']
-}
-
-export function grimeGain(conditions: GrimeConditions) {
-  if (conditions.metres <= 0) return 0
-  const km = conditions.metres / 1000
-  let rate = 1
-  if (conditions.weather === 'rain') rate *= grimeRates.wet
-  if (conditions.weather === 'storm') rate *= grimeRates.storm
-  if (conditions.season === 'winter') rate *= grimeRates.snow
-  if (conditions.offroad) rate *= grimeRates.loose
-  if (conditions.wading) rate *= grimeRates.wading
-  return grimeRates.base * rate * km * 10
-}
-
-export function accumulate(level: number, gain: number) {
-  if (gain <= 0) return level
-  const room = 1 - level
-  return Math.min(1, level + gain * (0.35 + 0.65 * room))
-}
-
-export function grimeTint(settings: Pick<Settings, 'landscape' | 'season'>) {
-  return settings.season === 'winter' ? '#b9b8b0' : landscapeProfiles[settings.landscape].grime
-}
-
-const storageKey = 'slow-voyage-grime'
-
-export function loadGrime(
-  storage: Pick<Storage, 'getItem'> | null,
-): Partial<Record<Vehicle, number>> {
-  try {
-    const stored = JSON.parse(storage?.getItem(storageKey) ?? 'null') as unknown
-    if (!stored || typeof stored !== 'object') return {}
-    const levels: Partial<Record<Vehicle, number>> = {}
-    for (const [key, value] of Object.entries(stored))
-      if (typeof value === 'number' && Number.isFinite(value))
-        levels[key as Vehicle] = Math.max(0, Math.min(1, value))
-    return levels
-  } catch {
-    return {}
-  }
-}
-
-export function keepGrime(
-  storage: Pick<Storage, 'setItem'> | null,
-  levels: Partial<Record<Vehicle, number>>,
-) {
-  try {
-    storage?.setItem(storageKey, JSON.stringify(levels))
-  } catch {}
-}
 
 export const coverLayout = { columns: 96, rows: 32, tall: 1.9, wide: 1.25 } as const
 
@@ -148,11 +81,65 @@ export class Coverage {
   }
 }
 
+export const grimeReach = { shortest: 0.3, tallest: 0.5, share: 0.42 } as const
+
+export const grimeSeat = {
+  ceiling: 0.16,
+  ragged: 0.5,
+  arch: 0.3,
+  fanLift: 1.45,
+  fanReach: 1.3,
+  tailLift: 1.15,
+  opaque: 0.9,
+  pane: 0.55,
+  soakDarken: 0.08,
+  chalk: 0.4,
+  earthy: 0.85,
+} as const
+
+function f(value: number) {
+  return value.toFixed(3)
+}
+
+function smooth(edge0: number, edge1: number, value: number) {
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
+export interface SeatPoint {
+  above: number
+  behind: number
+  rear: number
+  skyward: number
+}
+
+export function dirtSeat(point: SeatPoint, top: number) {
+  const low = (1 - smooth(-0.1 * top, top, point.above)) ** 2
+  const lift = top * grimeSeat.fanLift * Math.exp(-Math.max(point.behind, 0) / grimeSeat.fanReach)
+  const fan = smooth(-0.2, 0.25, point.behind) * (1 - smooth(lift * 0.5, lift, point.above))
+  const tail = (point.rear * (1 - smooth(top * 0.05, top * grimeSeat.tailLift, point.above))) ** 2
+  const seat = Math.max(low, fan * 0.95, tail * 0.8) * (1 - point.skyward)
+  return Math.max(seat, grimeSeat.ceiling)
+}
+
 export class GrimeUniforms {
-  level = { value: 0 }
+  layers = { value: new THREE.Vector4() }
   tint = { value: new THREE.Color(landscapeProfiles.highlands.grime) }
+  mudTint = { value: new THREE.Color(landscapeProfiles.highlands.mud) }
+  soak = { value: 0 }
+  show(state: DirtState) {
+    this.layers.value.set(state.dust, state.spatter, state.mud, state.crust)
+    this.soak.value = state.wet
+  }
   frame = { value: new THREE.Matrix4() }
   span = { value: new THREE.Vector4(-2.3, 2.3, 0.345, 1.3) }
+  rise = { value: new THREE.Vector2(0.2, 0.5) }
+  screen = { value: new THREE.Vector4() }
+  screenHalf = { value: 0 }
+  stand(sill: number, top: number) {
+    const band = (top - sill) * grimeReach.share
+    this.rise.value.set(sill, Math.min(grimeReach.tallest, Math.max(grimeReach.shortest, band)))
+  }
   wet = { value: 0 }
   paintNext = { value: new THREE.Color() }
   cover = new Coverage()
@@ -174,17 +161,16 @@ export class GrimeUniforms {
   }
 }
 
-const grimeCommon = `
-uniform float grimeLevel;
+const grimeShared = `
+uniform vec4 grimeLayers;
 uniform vec3 grimeTint;
+uniform vec3 grimeMudTint;
+uniform float grimeSoak;
 uniform vec4 grimeSpan;
-uniform float grimeWet;
-uniform vec3 grimePaintNext;
-uniform sampler2D grimeCoats;
-uniform float grimeSlide;
-uniform float grimeScrub;
+uniform vec2 grimeRise;
 varying vec3 vGrimeNormal;
 varying vec3 vGrimePosition;
+const mat3 grimeTurn = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
 float grimeHash(vec3 p) {
   p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
   p *= 17.0;
@@ -193,7 +179,7 @@ float grimeHash(vec3 p) {
 float grimeNoise(vec3 p) {
   vec3 cell = floor(p);
   vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return mix(
     mix(mix(grimeHash(cell), grimeHash(cell + vec3(1.0, 0.0, 0.0)), f.x),
         mix(grimeHash(cell + vec3(0.0, 1.0, 0.0)), grimeHash(cell + vec3(1.0, 1.0, 0.0)), f.x), f.y),
@@ -202,6 +188,34 @@ float grimeNoise(vec3 p) {
     f.z
   );
 }
+float grimeCloud(vec3 p) {
+  float sum = 0.5 * grimeNoise(p);
+  p = grimeTurn * p * 2.03 + 7.1;
+  sum += 0.3 * grimeNoise(p);
+  p = grimeTurn * p * 2.11 + 3.7;
+  return sum + 0.2 * grimeNoise(p);
+}
+float grimeDots(vec3 p, float share) {
+  vec3 cell = floor(p);
+  vec3 centre = (vec3(grimeHash(cell + 3.1), grimeHash(cell + 5.7), grimeHash(cell + 9.2)) - 0.5) * 0.4;
+  float size = 0.14 + 0.2 * grimeHash(cell + 1.9);
+  float round = 1.0 - smoothstep(size * 0.15, size, length(fract(p) - 0.5 - centre));
+  float chance = max(share, 0.0001);
+  return round * (1.0 - smoothstep(chance * 0.8, chance, grimeHash(cell + 11.3)));
+}
+`
+
+const grimeCommon = `${grimeShared}
+uniform float grimeWet;
+uniform vec3 grimePaintNext;
+uniform sampler2D grimeCoats;
+uniform float grimeSlide;
+uniform float grimeScrub;
+`
+
+const glassCommon = `${grimeShared}
+uniform vec4 grimeScreen;
+uniform float grimeScreenHalf;
 `
 
 const grimeVertex = `
@@ -210,88 +224,184 @@ varying vec3 vGrimePosition;
 varying vec3 vGrimeNormal;
 `
 
+const grimeVertexPlace = `
+vGrimePosition = (grimeFrame * modelMatrix * vec4(transformed, 1.0)).xyz;
+vGrimeNormal = mat3(grimeFrame) * mat3(modelMatrix) * objectNormal;`
+
 const grimeSurface = `
 float grimeAlong = clamp((vGrimePosition.z - grimeSpan.x) / max(0.001, grimeSpan.y - grimeSpan.x), 0.0, 1.0);
-float grimeBlotch = grimeNoise(vGrimePosition * 3.1) * 0.65 + grimeNoise(vGrimePosition * 9.0 + 4.0) * 0.35;
-float grimeFleck = grimeNoise(vGrimePosition * 41.0);
-float grimeLow = 1.0 - smoothstep(0.22, 0.95, vGrimePosition.y);
+vec3 grimeFacing = normalize(vGrimeNormal);
+float grimeBlotch = grimeCloud(vGrimePosition * 2.7);
+float grimeFleck = grimeNoise(grimeTurn * vGrimePosition * 23.0);
+float grimeAbove = vGrimePosition.y - grimeRise.x;
+float grimeTop = grimeRise.y;
+float grimeRag = (grimeCloud(vGrimePosition * vec3(2.3, 4.1, 1.7) + 1.7) - 0.5) * ${f(grimeSeat.ragged)} * grimeTop;
+float grimeHeight = grimeAbove + grimeRag;
+float grimeSkyward = smoothstep(0.45, 0.85, grimeFacing.y);
+float grimeLow = 1.0 - smoothstep(-0.1 * grimeTop, grimeTop, grimeHeight);
+grimeLow *= grimeLow;
 float grimeArc = 0.0;
+float grimeFan = 0.0;
 for (int axle = 0; axle < 2; axle++) {
   float grimeAxle = axle == 0 ? grimeSpan.w : -grimeSpan.w;
   vec2 grimeHub = vec2(vGrimePosition.z - grimeAxle, vGrimePosition.y - grimeSpan.z);
-  float grimeReach = length(grimeHub);
-  grimeArc = max(grimeArc, (1.0 - smoothstep(grimeSpan.z + 0.08, grimeSpan.z + 0.55, grimeReach)) * smoothstep(-0.3, 0.2, grimeHub.y + 0.25));
+  float grimeRing = length(grimeHub) + grimeRag * 0.5;
+  grimeArc = max(grimeArc, (1.0 - smoothstep(grimeSpan.z, grimeSpan.z + ${f(grimeSeat.arch)}, grimeRing)) * smoothstep(-0.3, 0.05, grimeHub.y));
+  float grimeBehind = grimeHub.x - grimeSpan.z * 0.4 + grimeRag * 0.8;
+  float grimeLift = grimeTop * ${f(grimeSeat.fanLift)} * exp(-max(grimeBehind, 0.0) / ${f(grimeSeat.fanReach)});
+  grimeFan = max(grimeFan, smoothstep(-0.2, 0.25, grimeBehind) * (1.0 - smoothstep(grimeLift * 0.5, grimeLift, grimeHeight)));
 }
-float grimeUp = smoothstep(0.75, 1.3, vGrimePosition.y);
-float grimeCover = grimeLevel * (0.18 + 1.25 * grimeLow + 0.9 * grimeArc + 0.12 * grimeUp);
-grimeCover += (grimeBlotch - 0.5) * 0.7 * grimeLevel + (grimeFleck - 0.5) * 0.25 * grimeLevel;
-float grimeMask = smoothstep(0.12, 0.8, grimeCover) * smoothstep(0.0, 0.08, grimeLevel);
-vec3 grimeFacing = normalize(vGrimeNormal);
+float grimeRear = max(smoothstep(grimeSpan.y - 0.6, grimeSpan.y - 0.1, vGrimePosition.z), smoothstep(0.3, 0.8, grimeFacing.z));
+float grimeTailRag = (grimeCloud(vGrimePosition * vec3(6.5, 3.5, 2.5) + 8.1) - 0.5) * 0.9 * grimeTop;
+float grimeTail = grimeRear * (1.0 - smoothstep(grimeTop * 0.05, grimeTop * ${f(grimeSeat.tailLift)}, grimeHeight + grimeTailRag));
+grimeTail *= grimeTail * (0.55 + 0.45 * smoothstep(0.3, 0.7, grimeCloud(vec3(vGrimePosition.x * 4.0, vGrimePosition.y * 1.5, 2.7))));
+float grimeOpen = 1.0 - grimeSkyward;
+float grimeSeat = max(max(grimeLow, grimeArc), max(grimeFan * 0.95, grimeTail * 0.8)) * grimeOpen;
+float grimeDrift = grimeCloud(vec3(vGrimePosition.x * 3.0, vGrimePosition.y * 17.0, vGrimePosition.z * 1.1) + 5.3);
+float grimeDust = min(1.0, grimeLayers.x * 1.7);
+float grimeVeil = smoothstep(0.04, 0.85, grimeDust * grimeSeat * (0.55 + 0.5 * grimeBlotch + 0.35 * grimeDrift)) * ${f(grimeSeat.opaque)} * (0.76 + 0.24 * smoothstep(0.3, 0.7, grimeCloud(vGrimePosition * 6.5 + 3.3)));
+float grimeHaze = ${f(grimeSeat.ceiling)} * min(1.0, grimeDust * 1.4) * (0.4 + 0.9 * grimeBlotch);
+float grimeFilmed = max(grimeVeil, grimeHaze);
+float grimeFlung = 0.0;
+if (grimeLayers.y > 0.002) {
+  float grimeThrown = min(1.0, grimeLayers.y * 1.2) * max(max(grimeFan, grimeArc * 0.9), max(grimeTail * 0.5, grimeLow * 0.4)) * grimeOpen;
+  vec3 grimeDrawn = vec3(vGrimePosition.x * 5.0, (grimeAbove - 0.12 * vGrimePosition.z) * 42.0, vGrimePosition.z * 3.2);
+  float grimeStreaks = 0.6 * smoothstep(0.56, 0.7, grimeCloud(grimeDrawn)) * smoothstep(0.15, 0.5, grimeThrown);
+  float grimeDrops = max(
+    grimeDots(vGrimePosition * vec3(18.0, 18.0, 8.0), min(0.4, grimeThrown * 0.7)) * 0.8,
+    grimeDots(vGrimePosition * vec3(40.0, 40.0, 17.0) + 5.0, min(0.5, grimeThrown * 0.85)) * 0.7
+  );
+  grimeFlung = max(grimeStreaks, grimeDrops) * smoothstep(0.02, 0.2, grimeThrown);
+}
+float grimeCake = grimeLayers.z + grimeLayers.w;
+float grimeCaked = 0.0;
+float grimeCrusted = 0.0;
+float grimeClump = 0.0;
+float grimeCrack = 0.0;
+float grimePlate = 0.5;
+if (grimeCake > 0.002) {
+  grimeCrusted = grimeLayers.w / grimeCake;
+  float grimeLump = grimeCloud(vGrimePosition * 4.3 + 2.0);
+  float grimeMudSeat = max(max(pow(grimeLow, 1.2), grimeArc * 0.8), max(grimeFan * 0.5, grimeTail * 0.6)) * grimeOpen;
+  grimeCaked = smoothstep(0.06, 0.4, min(1.0, grimeCake * 2.0) * grimeMudSeat * (0.75 + 0.5 * grimeLump));
+  float grimeSplash = grimeDots(vGrimePosition * vec3(20.0, 20.0, 9.0) + 2.0, min(0.35, grimeCake * grimeSeat * 0.7));
+  grimeCaked = max(grimeCaked, grimeSplash * grimeOpen * 0.6 * (1.0 - grimeCrusted));
+  grimeClump = smoothstep(0.5, 0.68, grimeCloud(vGrimePosition * 13.0 + 4.0)) * smoothstep(0.4, 0.9, grimeCaked);
+  grimePlate = grimeCloud(grimeTurn * vGrimePosition * 11.0);
+  float grimeVein = abs(grimeNoise(grimeTurn * vGrimePosition * 21.0) - 0.5) + 0.3 * abs(grimeNoise(vGrimePosition * 47.0 + 9.0) - 0.5);
+  grimeCrack = (1.0 - smoothstep(0.01, 0.07, grimeVein)) * grimeCrusted;
+  float grimeFlake = smoothstep(0.58, 0.74, grimeCloud(vGrimePosition * 7.0 + 11.0)) * grimeCrusted;
+  grimeCaked *= 1.0 - 0.7 * grimeFlake;
+  float grimePatch = 0.3 + 0.7 * smoothstep(0.34, 0.6, grimeCloud(vGrimePosition * vec3(4.5, 6.0, 3.5) + 6.0) + 0.25 * grimeMudSeat);
+  grimeCaked *= mix(1.0, grimePatch * (0.55 + 0.45 * smoothstep(0.0, 0.6, grimeMudSeat)), grimeCrusted);
+}
 float grimeTopward = max(grimeFacing.y, abs(grimeFacing.z) * 0.9);
-float grimeBand = grimeTopward > abs(grimeFacing.x) ? 2.0 : (vGrimePosition.x < 0.0 ? 0.0 : 1.0);
-float grimeAcross = grimeBand > 1.5 ? vGrimePosition.x / ${(coverLayout.wide * 2).toFixed(3)} + 0.5 : vGrimePosition.y / ${coverLayout.tall.toFixed(3)};
-float grimeRun = grimeBand > 1.5 ? 0.0 : grimeSlide * (0.35 + 0.65 * grimeNoise(vec3(vGrimePosition.z * 9.0, 3.0, vGrimePosition.x)));
-vec2 grimeAt = vec2(grimeAlong, (clamp(grimeAcross, 0.02, 0.98) + grimeBand) / 3.0);
+float grimeFace = grimeTopward > abs(grimeFacing.x) ? 2.0 : (vGrimePosition.x < 0.0 ? 0.0 : 1.0);
+float grimeAcross = grimeFace > 1.5 ? vGrimePosition.x / ${(coverLayout.wide * 2).toFixed(3)} + 0.5 : vGrimePosition.y / ${coverLayout.tall.toFixed(3)};
+float grimeRun = grimeFace > 1.5 ? 0.0 : grimeSlide * (0.35 + 0.65 * grimeNoise(vec3(vGrimePosition.z * 9.0, 3.0, vGrimePosition.x)));
+vec2 grimeAt = vec2(grimeAlong, (clamp(grimeAcross, 0.02, 0.98) + grimeFace) / 3.0);
 vec4 grimeCovered = texture2D(grimeCoats, grimeAt);
-float grimeFoamed = texture2D(grimeCoats, vec2(grimeAlong, (clamp(grimeAcross + grimeRun, 0.02, 0.98) + grimeBand) / 3.0)).g;
+float grimeFoamed = texture2D(grimeCoats, vec2(grimeAlong, (clamp(grimeAcross + grimeRun, 0.02, 0.98) + grimeFace) / 3.0)).g;
 float grimeEdge = (grimeBlotch - 0.5) * 0.3 + (grimeFleck - 0.5) * 0.12;
 float grimeRinsed = smoothstep(0.3, 0.55, grimeCovered.b + grimeEdge);
 float grimeDried = smoothstep(0.3, 0.6, grimeCovered.a + grimeEdge);
-grimeMask *= 1.0 - max(grimeRinsed, grimeDried);
+float grimeKept = 1.0 - max(grimeRinsed, grimeDried);
 float grimeBubbles = grimeNoise(vGrimePosition * 16.0) * 0.6 + grimeNoise(vGrimePosition * 47.0) * 0.4;
 float grimeLather = smoothstep(0.18, 0.4, max(grimeCovered.g, grimeFoamed * 0.9));
 grimeLather *= 1.0 - grimeRinsed;
 float grimeWiped = grimeScrub * smoothstep(0.2, 0.7, grimeCovered.r);
 float grimeStreak = grimeNoise(vec3(vGrimePosition.z * 3.0, vGrimePosition.y * 46.0 + vGrimePosition.x * 46.0, 7.0));
 grimeLather *= 1.0 - grimeWiped * (0.5 + 0.45 * smoothstep(0.3, 0.62, grimeStreak));
-grimeMask *= 1.0 - grimeWiped * 0.55 * smoothstep(0.25, 0.7, grimeStreak);
+grimeKept *= 1.0 - grimeWiped * 0.55 * smoothstep(0.25, 0.7, grimeStreak);
+grimeFilmed *= grimeKept;
+grimeFlung *= grimeKept;
+grimeCaked *= grimeKept;
+float grimeMask = max(grimeFilmed, max(grimeFlung * 0.9, grimeCaked));
+float grimeDull = max(grimeFilmed, max(grimeFlung * 0.9, grimeCaked * (0.55 + 0.45 * grimeCrusted)));
 float grimeThick = grimeLather;
 float grimeSprayed = (1.0 - grimeScrub) * smoothstep(0.08, 0.5, grimeCovered.r);
-float grimeDamp = grimeWet * (1.0 - grimeDried);
-float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * grimeDamp * grimeRinsed;
+float grimeHosed = grimeWet * (1.0 - grimeDried);
+float grimeDamp = max(grimeHosed, grimeSoak);
+float grimeBeads = smoothstep(0.74, 0.86, grimeNoise(vGrimePosition * 70.0)) * max(grimeHosed * grimeRinsed, 0.35 * grimeSoak * (1.0 - grimeMask));
 `
+
+const grimeColour = `
+diffuseColor.rgb = mix(diffuseColor.rgb, grimePaintNext, grimeSprayed);
+diffuseColor.rgb *= 1.0 - ${f(grimeSeat.soakDarken)} * grimeSoak;
+vec3 grimeDry = mix(vec3(dot(grimeTint, vec3(0.3, 0.55, 0.15))), grimeTint, ${f(grimeSeat.earthy)});
+vec3 grimeFilm = grimeDry * (0.9 + 0.16 * grimeBlotch + 0.08 * grimeDrift) * (0.95 + 0.1 * grimeFleck) * (1.0 - 0.3 * grimeSoak);
+vec3 grimeSpat = grimeDry * (0.8 + 0.15 * grimeFleck) * (1.0 - 0.3 * grimeSoak);
+vec3 grimeWetMud = mix(vec3(dot(grimeMudTint, vec3(0.3, 0.55, 0.15))), grimeMudTint, 0.6) * (0.8 + 0.16 * grimePlate) * (1.0 - 0.15 * grimeClump);
+vec3 grimeDryMud = mix(grimeDry, vec3(0.88, 0.85, 0.8), ${f(grimeSeat.chalk)}) * (1.02 + 0.08 * grimePlate) * (1.0 - 0.06 * grimeCrack);
+diffuseColor.rgb = mix(diffuseColor.rgb, grimeFilm, grimeFilmed);
+diffuseColor.rgb = mix(diffuseColor.rgb, grimeSpat, grimeFlung * 0.92);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(grimeWetMud, grimeDryMud, grimeCrusted), grimeCaked * 0.97);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.98, 1.0) * (0.9 + 0.1 * grimeBubbles), grimeThick);
+diffuseColor.rgb += vec3(0.1, 0.11, 0.12) * grimeBeads;`
+
+const grimeFinish = `
+float grimeGloss = grimeCaked * (1.0 - grimeCrusted) * (0.6 + 0.4 * grimeSoak);
+roughnessFactor = mix(roughnessFactor, 0.93, max(grimeFilmed, max(grimeFlung * 0.9, grimeCaked * grimeCrusted)));
+roughnessFactor = mix(roughnessFactor, 0.22 + 0.2 * grimeClump, grimeGloss);
+roughnessFactor = mix(roughnessFactor, 0.32, grimeLather);
+roughnessFactor = mix(roughnessFactor, mix(0.2, 0.1, grimeHosed), grimeDamp * (1.0 - grimeMask) * (1.0 - grimeLather));`
+
+const glassSurface = `
+vec3 grimeFacing = normalize(vGrimeNormal);
+float grimeBlotch = grimeCloud(vGrimePosition * 3.4);
+float grimeSoil = min(1.0, grimeLayers.x * 1.0 + (grimeLayers.z + grimeLayers.w) * 0.5 + grimeLayers.y * 0.15);
+float grimeRearward = smoothstep(0.2, 0.7, grimeFacing.z);
+float grimePane = min(${f(grimeSeat.pane)}, grimeSoil * 1.4 * (0.6 + 0.5 * grimeBlotch) * (0.75 + 0.5 * grimeRearward));
+if (grimeScreenHalf > 0.05) {
+  vec2 grimeLean = grimeScreen.zw - grimeScreen.xy;
+  float grimeTall = max(0.05, length(grimeLean));
+  float grimeUp = dot(vec2(vGrimePosition.y, vGrimePosition.z) - grimeScreen.xy, grimeLean) / grimeTall;
+  float grimeBlade = min(grimeTall * 0.8, grimeScreenHalf * 0.78);
+  float grimeSwept = 0.0;
+  for (int arm = 0; arm < 2; arm++) {
+    vec2 grimeArm = vec2(vGrimePosition.x - (arm == 0 ? -0.84 : -0.06) * grimeScreenHalf, grimeUp + 0.04);
+    float grimeOut = length(grimeArm);
+    float grimeSwing = atan(grimeArm.y, grimeArm.x);
+    grimeSwept = max(grimeSwept, smoothstep(0.08, 0.2, grimeOut / grimeBlade) * (1.0 - smoothstep(0.82, 1.08, grimeOut / grimeBlade)) * smoothstep(0.02, 0.3, grimeSwing) * (1.0 - smoothstep(1.6, 2.0, grimeSwing)));
+  }
+  float grimeAhead = smoothstep(0.15, 0.5, -grimeFacing.z) * (1.0 - step(0.0, vGrimePosition.z - grimeScreen.w - 0.3));
+  grimePane *= 1.0 - 0.85 * grimeSwept * grimeAhead;
+}
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(grimeTint, vec3(0.9), 0.5) * (0.95 + 0.15 * grimeBlotch), grimePane);
+diffuseColor.a = mix(diffuseColor.a, 1.0, grimePane * 0.85);`
+
+function bindShared(shader: THREE.WebGLProgramParametersWithUniforms, uniforms: GrimeUniforms) {
+  shader.uniforms.grimeLayers = uniforms.layers
+  shader.uniforms.grimeTint = uniforms.tint
+  shader.uniforms.grimeMudTint = uniforms.mudTint
+  shader.uniforms.grimeSoak = uniforms.soak
+  shader.uniforms.grimeFrame = uniforms.frame
+  shader.uniforms.grimeSpan = uniforms.span
+  shader.uniforms.grimeRise = uniforms.rise
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>${grimeVertex}`)
+    .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>${grimeVertexPlace}`)
+}
 
 export function applyGrime(material: THREE.MeshStandardMaterial, uniforms: GrimeUniforms) {
   const compile = material.onBeforeCompile
   const key = material.customProgramCacheKey()
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
-    shader.uniforms.grimeLevel = uniforms.level
-    shader.uniforms.grimeTint = uniforms.tint
-    shader.uniforms.grimeFrame = uniforms.frame
-    shader.uniforms.grimeSpan = uniforms.span
+    bindShared(shader, uniforms)
     shader.uniforms.grimeWet = uniforms.wet
     shader.uniforms.grimePaintNext = uniforms.paintNext
     shader.uniforms.grimeCoats = uniforms.coverMap
     shader.uniforms.grimeSlide = uniforms.slide
     shader.uniforms.grimeScrub = uniforms.scrub
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>${grimeVertex}`)
-      .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-vGrimePosition = (grimeFrame * modelMatrix * vec4(transformed, 1.0)).xyz;
-vGrimeNormal = mat3(grimeFrame) * mat3(modelMatrix) * objectNormal;`,
-      )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${grimeCommon}`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-${grimeSurface}
-diffuseColor.rgb = mix(diffuseColor.rgb, grimePaintNext, grimeSprayed);
-vec3 grimeMud = grimeTint * (0.72 + 0.5 * grimeBlotch) * (0.85 + 0.3 * grimeFleck);
-diffuseColor.rgb = mix(diffuseColor.rgb, grimeMud, grimeMask * 0.94);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.98, 1.0) * (0.9 + 0.1 * grimeBubbles), grimeThick);
-diffuseColor.rgb += vec3(0.1, 0.11, 0.12) * grimeBeads;`,
+${grimeSurface}${grimeColour}`,
       )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.97, grimeMask);
-roughnessFactor = mix(roughnessFactor, 0.32, grimeLather);
-roughnessFactor = mix(roughnessFactor, 0.1, grimeDamp * (1.0 - grimeMask) * (1.0 - grimeLather));`,
-      )
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>${grimeFinish}`)
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -301,14 +411,90 @@ totalEmissiveRadiance += vec3(0.2, 0.21, 0.22) * grimeThick;`,
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
-material.clearcoat *= 1.0 - max(grimeMask, grimeLather * 0.7);
+material.clearcoat *= 1.0 - max(grimeDull, grimeLather * 0.7);
 #endif`,
       )
       .replace(
         'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain;',
-        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeMask * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
+        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeDull * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
       )
   }
-  material.customProgramCacheKey = () => `${key}-grime-scrub`
+  material.customProgramCacheKey = () => `${key}-grime-seated`
   material.needsUpdate = true
+}
+
+const filmed = new WeakSet<THREE.Material>()
+
+export function applyGlassFilm(material: THREE.MeshStandardMaterial, uniforms: GrimeUniforms) {
+  if (filmed.has(material)) return
+  filmed.add(material)
+  const compile = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.onBeforeCompile = function (shader, renderer) {
+    compile.call(this, shader, renderer)
+    bindShared(shader, uniforms)
+    shader.uniforms.grimeScreen = uniforms.screen
+    shader.uniforms.grimeScreenHalf = uniforms.screenHalf
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>${glassCommon}`)
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+${glassSurface}`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.9, grimePane);`,
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+#ifdef USE_CLEARCOAT
+material.clearcoat *= 1.0 - grimePane;
+#endif`,
+      )
+      .replace(
+        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain;',
+        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - grimePane * 0.9);',
+      )
+  }
+  material.customProgramCacheKey = () => `${key}-grime-pane`
+  material.needsUpdate = true
+}
+
+export interface PaneVertex {
+  x: number
+  y: number
+  z: number
+  facing: number
+  leaning: number
+}
+
+export const windscreen = { facing: -0.25, leaning: -0.2 } as const
+
+export class ScreenSpan {
+  private low = Number.POSITIVE_INFINITY
+  private lowZ = 0
+  private high = Number.NEGATIVE_INFINITY
+  private highZ = 0
+  private half = 0
+  add(vertex: PaneVertex) {
+    if (vertex.z >= 0 || vertex.facing > windscreen.facing || vertex.leaning < windscreen.leaning)
+      return
+    if (vertex.y < this.low) {
+      this.low = vertex.y
+      this.lowZ = vertex.z
+    }
+    if (vertex.y > this.high) {
+      this.high = vertex.y
+      this.highZ = vertex.z
+    }
+    this.half = Math.max(this.half, Math.abs(vertex.x))
+  }
+  settle(uniforms: GrimeUniforms) {
+    const found = this.high > this.low
+    uniforms.screenHalf.value = found ? this.half : 0
+    if (found) uniforms.screen.value.set(this.low, this.lowZ, this.high, this.highZ)
+  }
 }

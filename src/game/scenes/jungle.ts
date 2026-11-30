@@ -65,7 +65,8 @@ export const jungle: Scene = {
   ],
   herds: { species: ['elephant', 'deer', 'elephant', 'goat'] },
   landmarks: ['lookout', 'cabin', 'cairn', 'tower'],
-  dust: '#977c5c',
-  grime: '#4b3a26',
+  dust: '#8f6a45',
+  grime: '#8a6342',
+  mud: '#3a2618',
   sound: { climate: 'lush', snowUnderfoot: true },
 }

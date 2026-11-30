@@ -29,7 +29,8 @@ export const highlands: Scene = {
   flora: [{ kinds: ['stump', 'shrub', 'wideShrub', 'bush', 'smallBush', 'smallBush'], count: 7 }],
   herds: { species: ['cow', 'sheep', 'horse', 'cow'] },
   landmarks: ['lighthouse', 'barn', 'turbine', 'cabin', 'mast'],
-  dust: '#bdb092',
-  grime: '#5b4a35',
+  dust: '#b0a07e',
+  grime: '#8f8068',
+  mud: '#3a2f21',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

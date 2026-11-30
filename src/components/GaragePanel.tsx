@@ -142,8 +142,8 @@ export function GaragePanel({ settings, status, grime, onJob, onLeave, onSkip }:
             <span style={{ width: `${Math.round(grime * 100)}%` }} />
           </div>
           <p>
-            {grimeLabel(grime)}. Dirt builds up as you drive, faster in the rain, off the tarmac and
-            through water.
+            {grimeLabel(grime)}. Dust gathers off the tarmac, turns to mud on a wet car, and rain
+            only rinses the loose part away.
           </p>
           <button
             type="button"

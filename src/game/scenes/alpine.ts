@@ -29,7 +29,8 @@ export const alpine: Scene = {
   flora: [{ kinds: ['stump', 'shrub', 'bush', 'smallBush', 'smallBush'], count: 6 }],
   herds: { species: ['goat', 'cow', 'deer'], ceiling: 150 },
   landmarks: ['cabin', 'cairn', 'mast', 'lookout'],
-  dust: '#b7b0a2',
-  grime: '#6a6256',
+  dust: '#aca69a',
+  grime: '#8d877b',
+  mud: '#433e36',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

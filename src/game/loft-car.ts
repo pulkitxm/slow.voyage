@@ -50,6 +50,7 @@ export class LoftCarModel {
       clearcoatRoughness: 0.04,
       envMapIntensity: 1.3,
     })
+    glass.userData.glass = true
     reflectSkyline(glass, 1, glassFace.solid)
     const black = new THREE.MeshStandardMaterial({ color: '#222724', roughness: 0.7 })
     const chrome = new THREE.MeshStandardMaterial({

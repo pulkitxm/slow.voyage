@@ -36,7 +36,8 @@ export const canyon: Scene = {
   flora: [{ kinds: ['quiver', 'quiver', 'stump', 'scrub', 'scrub', 'scrub'], count: 7 }],
   herds: { species: ['horse', 'goat'] },
   landmarks: ['tower', 'cairn', 'mast', 'cabin'],
-  dust: '#dc9f6e',
-  grime: '#9a5a3a',
+  dust: '#c97a50',
+  grime: '#c9a48e',
+  mud: '#6b4535',
   sound: { climate: 'hot', snowUnderfoot: false },
 }

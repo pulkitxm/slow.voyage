@@ -45,7 +45,8 @@ export const fjord: Scene = {
   flora: [{ kinds: ['stump', 'fernTall', 'fernSmall', 'shrub', 'bush', 'smallBush'], count: 9 }],
   herds: { species: ['sheep', 'deer', 'cow'] },
   landmarks: ['lighthouse', 'cabin', 'cairn', 'turbine'],
-  dust: '#b0aa90',
-  grime: '#5c5750',
+  dust: '#a09a86',
+  grime: '#857f70',
+  mud: '#3a3731',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }
