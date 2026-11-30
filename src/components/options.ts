@@ -121,6 +121,24 @@ export const roadModes = [
       'Only long, wide curves and half as many walkers on the verge. Made for cruising and looking around.',
   },
 ] as const
+export const roadWidths = [
+  {
+    id: 'narrow',
+    label: 'Narrow',
+    description: 'A tight country lane, three metres a side. Close to the verge and the rails.',
+  },
+  {
+    id: 'normal',
+    label: 'Normal',
+    description: 'Four metres a side, with room around a bus or a supercar in its lane.',
+  },
+  {
+    id: 'wide',
+    label: 'Wide',
+    description:
+      'A broad highway, eleven metres across, with a paved shoulder outside each edge line.',
+  },
+] as const
 export const steeringAssists = [
   {
     id: 'off',

@@ -123,6 +123,11 @@ describe('saved preferences', () => {
     expect(offerUltra(saved, true).quality).toBe('high')
     expect(offerUltra({ ...defaults, quality: 'low' }, false).quality).toBe('low')
   })
+  test('roadside rocks stay on unless a saved choice turns them off', () => {
+    expect(decodeSettings({}).rocks).toBe(true)
+    expect(decodeSettings({ rocks: false }).rocks).toBe(false)
+    expect(decodeSettings({ rocks: 'no' }).rocks).toBe(true)
+  })
   test('recovers safely from absent or malformed storage', () => {
     for (const input of [undefined, null, [], 'invalid', 12])
       expect(decodeSettings(input)).toEqual(defaults)

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { groundGeometry, groundRows } from './ground'
 import { groundLayout, groundOffsets } from './ground-grid'
 import { GroundSampler } from './ground-sample'
-import { roadLayout, roadPoint } from './road'
+import { roadLayout, roadPoint, roadways } from './road'
 import { defaults, fordDepth, fordShelf, World } from './world'
 
 const shoreBand = fordDepth + fordShelf + 2.5
@@ -75,7 +75,7 @@ for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
     for (const s of [-1200, 180, 450, 12000, 1000000]) {
       const road = world.road(s)
       for (const offset of [-1, 0, 1]) {
-        const point = roadPoint(road, s, offset * (roadLayout.halfWidth + roadLayout.verge))
+        const point = roadPoint(road, s, offset * (world.roadway.halfWidth + roadLayout.verge))
         expect(world.height(point.x, point.s)).toBeCloseTo(road.y - roadLayout.surfaceRecess, 6)
       }
     }
@@ -198,12 +198,17 @@ test('ground columns stay fine enough to drive across open country', () => {
     { reach: 410, spacing: 8 },
     { reach: 1500, spacing: 32 },
   ]
-  for (let index = 1; index < groundOffsets.length; index++) {
-    const inner = Math.abs(groundOffsets[index - 1] ?? 0)
-    const outer = Math.abs(groundOffsets[index] ?? 0)
-    const far = Math.max(inner, outer)
-    if (Math.min(inner, outer) < 24) continue
-    const limit = limits.find((entry) => far <= entry.reach)?.spacing ?? 32
-    expect(Math.abs(outer - inner)).toBeLessThanOrEqual(limit + 1e-9)
+  for (const roadway of Object.values(roadways)) {
+    const offsets = groundOffsets(roadway)
+    expect(Math.max(...offsets)).toBe(groundLayout.reach)
+    expect(offsets).toContain(roadway.halfWidth)
+    for (let index = 1; index < offsets.length; index++) {
+      const inner = Math.abs(offsets[index - 1] ?? 0)
+      const outer = Math.abs(offsets[index] ?? 0)
+      const far = Math.max(inner, outer)
+      if (Math.min(inner, outer) < 24) continue
+      const limit = limits.find((entry) => far <= entry.reach)?.spacing ?? 32
+      expect(Math.abs(outer - inner)).toBeLessThanOrEqual(limit + 1e-9)
+    }
   }
 })

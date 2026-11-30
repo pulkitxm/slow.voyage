@@ -171,6 +171,20 @@ vehicle, and then resist steeply.
   halves the walkers. Rails, delineators, landmarks, waterfalls, the minimap
   and autodrive all follow whichever road is chosen, and the
   world is rebuilt when the mode changes.
+- The road has three widths, also in the Journey settings: Narrow at 3 m a side,
+  Normal at 4 m (the default) and Wide at 5.5 m with its edge lines set in to
+  leave a paved shoulder. The pavement, markings, verge, rails and their
+  collision faces, the terrain bank, marker posts, chevrons, walkers, rocks,
+  plants, garages and the wear map all take their place from the chosen edge
+  (`roadways` in `src/game/road.ts`). A garage is laid out against the narrow
+  kerb and stands back by the extra width. Links do not carry the width.
+- The road height is a slow swell plus hills (`roadHills` in
+  `src/game/field.ts`). The hills are straight grades between alternating dips
+  and crests about 600 m apart, joined by 200 m parabolic curves, so the grade
+  is mostly 3 to 5 percent, bounded at 7 percent (8 in the Alps), and the
+  vertical acceleration over a crest at 250 km/h stays near 2.5 m/s². All of
+  the terrain rises and falls with the road. Garages look for the level ground
+  at a crest or a dip.
 - When autodrive is switched off and nobody is driving, it keeps the car in
   its lane while it coasts. Once the driver takes a pedal the wheel is held
   for half a second and eased back to centre over about a second more. Any
@@ -455,7 +469,8 @@ vehicle, and then resist steeply.
   road in the landscapes they belong to, close to their real size. They can be
   driven through, leafy ones turn in autumn and are left out in winter.
 - Generated boulders are scattered beside the road in every landscape, most
-  thickly in the canyon, alpine and fjord country. They are solid.
+  thickly in the canyon, alpine and fjord country. They are solid. The
+  Roadside rocks setting, on by default, removes them all when switched off.
 - Waterfalls pour over rock ledges set into steep hillsides that face the road.
   Monsoon Jungle is a seventh landscape of dense broadleaf canopy, leaning palms,
   and ferns.

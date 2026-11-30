@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { meadowNoise } from './ground'
-import { roadLayout } from './road'
+import type { Roadway } from './road'
 import { ConditionWindow, type RoadWear, roadConditionLayout } from './road-condition'
 
 export const asphaltLook = {
@@ -15,6 +15,8 @@ export const asphaltLook = {
   crumble: 0.34,
   crackCell: 0.3,
 }
+
+export const asphaltGrain = { painted: 1, photo: 5 / 6 }
 
 export const markingLook = {
   color: '#c6c4b8',
@@ -133,8 +135,10 @@ export class RoadSurface {
   window = new ConditionWindow()
   condition = roadConditionTexture(this.window.data)
   private uploaded = false
+  private roadway: Roadway
   uniforms = {
     roadConditionMap: { value: this.condition },
+    roadSpan: { value: new THREE.Vector2() },
     roadWetness: { value: 0 },
     roadWear: { value: new THREE.Vector3(1, 0, 1) },
     roadPuddleLevel: { value: 2 },
@@ -146,11 +150,12 @@ export class RoadSurface {
   material: THREE.MeshStandardMaterial
   marking: ReturnType<typeof roadMarkingMaterial>
   constructor(
-    asphalt: THREE.Texture,
-    photo: { albedo: THREE.Texture; normal: THREE.Texture } | null,
+    private asphalt: THREE.Texture,
+    private photo: { albedo: THREE.Texture; normal: THREE.Texture } | null,
     noise: THREE.IUniform,
     time: THREE.IUniform,
     software: boolean,
+    roadway: Roadway,
   ) {
     this.marking = roadMarkingMaterial(noise)
     this.condition.onUpdate = () => {
@@ -187,6 +192,7 @@ varying float roadLane;
 varying vec2 roadGrid;
 varying float roadLevel;
 uniform float roadWetness;
+uniform vec2 roadSpan;
 uniform sampler2D roadConditionMap;
 uniform vec3 roadWear;
 uniform float roadPuddleLevel;
@@ -210,21 +216,21 @@ float roadVariation = fieldVariationAt(roadPosition * 25.0);
 float roadSurfaceNoise = fieldVariationAt(roadPosition * 45.0);
 diffuseColor.rgb = diffuse * mix(vec3(${photo ? '0.25' : '0.245'}), sampledDiffuseColor.rgb, ${asphaltLook.contrast.toFixed(2)}) * ${asphaltLook.albedo.toFixed(2)};
 diffuseColor.rgb *= (0.92 + roadVariation * 0.16) * mix(1.0, 0.72 + roadSurfaceNoise * 0.26, roadWetness);
-float roadAcross = abs(roadGrid.x - 0.5) * ${(roadLayout.halfWidth * 2).toFixed(1)};
+float roadAcross = abs(roadGrid.x - 0.5) * roadSpan.x;
 float roadAlong = -roadPosition.y;
-vec2 roadFrame = vec2((roadGrid.x - 0.5) * ${(roadLayout.halfWidth * 2).toFixed(1)}, roadAlong);
+vec2 roadFrame = vec2((roadGrid.x - 0.5) * roadSpan.x, roadAlong);
 float roadAged = mix(0.3, 1.0, roadWear.z);
 float roadSectionAt = roadAlong / ${asphaltLook.sectionLength.toFixed(1)};
 float roadSectionTone = fract(sin(floor(roadSectionAt) * 91.7) * 43758.5453);
 diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.85, 0.87), vec3(1.1, 1.08, 1.03), roadSectionTone), roadAged);
 float roadJoint = roadLine((fract(roadSectionAt + 0.5) - 0.5) * ${asphaltLook.sectionLength.toFixed(1)}, 0.03) * roadAged;
 float roadPatchy = fieldVariationAt(roadPosition * 1.7 + vec2(5.0, 11.0));
-float roadTrackInner = (roadAcross - ${(roadLayout.halfWidth / 2 - asphaltLook.trackOffset).toFixed(2)}) / ${asphaltLook.trackWidth.toFixed(2)};
-float roadTrackOuter = (roadAcross - ${(roadLayout.halfWidth / 2 + asphaltLook.trackOffset).toFixed(2)}) / ${asphaltLook.trackWidth.toFixed(2)};
+float roadTrackInner = (roadAcross - roadSpan.y + ${asphaltLook.trackOffset.toFixed(2)}) / ${asphaltLook.trackWidth.toFixed(2)};
+float roadTrackOuter = (roadAcross - roadSpan.y - ${asphaltLook.trackOffset.toFixed(2)}) / ${asphaltLook.trackWidth.toFixed(2)};
 float roadTracks = exp(-roadTrackInner * roadTrackInner) + exp(-roadTrackOuter * roadTrackOuter);
 float roadPolish = roadTracks * (0.4 + roadPatchy * 0.9) * roadAged;
 diffuseColor.rgb *= 1.0 + roadPolish * ${asphaltLook.polish.toFixed(2)};
-float roadLaneMid = (roadAcross - ${(roadLayout.halfWidth / 2).toFixed(2)}) / ${asphaltLook.oilWidth.toFixed(2)};
+float roadLaneMid = (roadAcross - roadSpan.y) / ${asphaltLook.oilWidth.toFixed(2)};
 float roadOilBlot = fieldVariationAt(roadFrame * vec2(7.0, 1.6) + vec2(13.0, 57.0));
 float roadOilDrip = fieldGrainAt(roadFrame * vec2(9.0, 4.0));
 float roadOil = exp(-roadLaneMid * roadLaneMid) * (0.2 + smoothstep(0.38, 0.7, roadOilBlot) * 0.8 + smoothstep(0.7, 0.9, roadOilDrip) * 0.5) * roadAged;
@@ -270,7 +276,7 @@ float roadGrit = fieldVariationAt(roadPosition * 140.0 + vec2(9.0, 4.0));
 vec3 roadEye = normalize(cameraPosition - vec3(roadPosition.x, roadLevel, roadPosition.y));
 vec2 roadSink = -roadEye.xz / max(roadEye.y, 0.12) * 0.11;
 vec2 roadBelow = roadPosition + roadSink;
-float roadDeep = texture2D(roadConditionMap, roadGrid + vec2(roadSink.x / 6.0, -roadSink.y / ${roadConditionLayout.span.toFixed(1)})).b + (fieldVariationAt(roadBelow * 45.0) - 0.5) * 0.16 + (fieldVariationAt(roadBelow * 25.0) - 0.5) * 0.1;
+float roadDeep = texture2D(roadConditionMap, roadGrid + vec2(roadSink.x / roadSpan.x, -roadSink.y / ${roadConditionLayout.span.toFixed(1)})).b + (fieldVariationAt(roadBelow * 45.0) - 0.5) * 0.16 + (fieldVariationAt(roadBelow * 25.0) - 0.5) * 0.1;
 float roadFloor = roadPit * smoothstep(0.47, 0.53, roadDeep);
 float roadWall = roadPit - roadFloor;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.14, 0.13) * (0.45 + fieldVariationAt(roadBelow * 140.0) * 1.2), roadFloor * 0.95);
@@ -280,7 +286,7 @@ diffuseColor.rgb *= 1.0 + roadRim * (1.0 - roadPit) * (roadGrit - 0.3) * 0.7;
 float roadDirt = smoothstep(0.3, 0.9, roadState.g * (0.5 + roadVariation * 1.0)) * roadWear.x;
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(roadDirtColor, vec3(0.42, 0.4, 0.37), 0.35) * (0.6 + roadSurfaceNoise * 0.5) * mix(1.0, 0.5, roadWetness), roadDirt * 0.7);
 float roadCrumble = 0.0;
-float roadEdgeReach = (roadAcross - ${(roadLayout.halfWidth - asphaltLook.crumble).toFixed(2)}) / ${asphaltLook.crumble.toFixed(2)};
+float roadEdgeReach = (roadAcross - roadSpan.x * 0.5 + ${asphaltLook.crumble.toFixed(2)}) / ${asphaltLook.crumble.toFixed(2)};
 if (roadEdgeReach > -1.3) {
   float roadEdgeRag = fieldVariationAt(roadPosition * 6.0 + vec2(91.0, 37.0));
   float roadEdgeFine = fieldGrainAt(roadPosition * 3.3);
@@ -333,10 +339,22 @@ material.specularColor = mix(material.specularColor, vec3(0.11), roadPuddle);`,
       )
     }
     this.material.customProgramCacheKey = () =>
-      `asphalt-aged-tracks-oil-seals-block-cracks-crumbling-edge-${software ? 'plain' : 'full'}`
+      `asphalt-aged-tracks-oil-seals-block-cracks-crumbling-edge-spanned-${software ? 'plain' : 'full'}`
+    this.roadway = roadway
+    this.span(roadway)
   }
-  update(seed: number, s: number) {
-    const { fresh, dirty } = this.window.cover(seed, s)
+  private span(roadway: Roadway) {
+    const width = roadway.halfWidth * 2
+    this.roadway = roadway
+    this.uniforms.roadSpan.value.set(width, roadway.lane)
+    this.asphalt.repeat.x = width * asphaltGrain.painted
+    if (this.photo)
+      for (const texture of [this.photo.albedo, this.photo.normal])
+        texture.repeat.x = width * asphaltGrain.photo
+  }
+  update(seed: number, roadway: Roadway, s: number) {
+    if (roadway !== this.roadway) this.span(roadway)
+    const { fresh, dirty } = this.window.cover(seed, roadway, s)
     if (!dirty.length) return
     const texture = this.condition
     const row = roadConditionLayout.columns * 4

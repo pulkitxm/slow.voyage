@@ -91,6 +91,15 @@ function risen(spec: RoadsideKind | undefined, size: number) {
   return spec?.rise === undefined ? undefined : size * spec.rise
 }
 
+function widened(world: World, [nearest, farthest]: readonly [number, number]) {
+  const { widening } = world.roadway
+  return [nearest + widening, farthest + widening] as const
+}
+
+function present(world: World, spec: RoadsideKind | undefined): spec is RoadsideKind {
+  return spec !== undefined && (world.settings.rocks || !spec.rock)
+}
+
 function grows(group: FloraGroup, season: Season) {
   return !group.seasons || group.seasons.includes(season)
 }
@@ -112,10 +121,10 @@ export function planPlants(
   const kinds = landscapeProfiles[world.settings.landscape].kinds
   const options = group.kinds
   const wanted = group.count
-  const [nearest, farthest] = group.band ?? [
-    boulderLayout.plantNearest,
-    boulderLayout.plantFarthest,
-  ]
+  const [nearest, farthest] = widened(
+    world,
+    group.band ?? [boulderLayout.plantNearest, boulderLayout.plantFarthest],
+  )
   const bias = group.bias ?? boulderLayout.plantBias
   for (let attempt = 0; attempt < wanted * 3 && list.length < wanted; attempt++) {
     const s = start + rng() * length
@@ -130,7 +139,7 @@ export function planPlants(
     const point = roadPoint(world.road(s), s, side * reach)
     if (world.height(point.x, point.s) < shoreHeight + 0.3) continue
     const surface = world.surface(point.x, point.s)
-    if (surface.onRoad || bare || !spec) continue
+    if (surface.onRoad || bare || !present(world, spec)) continue
     if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
     list.push({
       kind,
@@ -175,7 +184,7 @@ export function planFarFlora(
     const far = group.far
     if (!far || level >= far.levels || !grows(group, season)) continue
     const share = far.share / thinning ** level
-    const clear = (group.band ?? [0, boulderLayout.plantFarthest])[1]
+    const clear = widened(world, group.band ?? [0, boulderLayout.plantFarthest])[1]
     const lastRow = Math.ceil((near + length) / cell)
     const lastColumn = Math.ceil((left + width) / cell)
     for (let row = Math.floor(near / cell); row < lastRow; row++)
@@ -187,7 +196,7 @@ export function planFarFlora(
         if (Math.abs(x - world.road(s).x) < clear) continue
         const kind = group.kinds[Math.floor(rng() * group.kinds.length)] ?? ''
         const spec = scene.kinds[kind]
-        if (!spec || (season === 'winter' && spec.leafy)) continue
+        if (!present(world, spec) || (season === 'winter' && spec.leafy)) continue
         const surface = world.surface(x, s)
         if (surface.height < shoreHeight + 0.3) continue
         if (!suits(group, surface.height, surface.slopeX, surface.slopeS)) continue
@@ -212,7 +221,8 @@ export function planBoulders(world: World, start: number, length: number, rng: (
   const { count: wanted, large, small } = scene.rocks
   const kinds = scene.kinds
   const list: Boulder[] = []
-  const { nearest, farthest } = boulderLayout
+  if (!world.settings.rocks) return list
+  const [nearest, farthest] = widened(world, [boulderLayout.nearest, boulderLayout.farthest])
   for (let attempt = 0; attempt < wanted * 3 && list.length < wanted; attempt++) {
     const s = start + rng() * length
     const side = rng() > 0.5 ? 1 : -1

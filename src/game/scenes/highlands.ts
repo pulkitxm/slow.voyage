@@ -5,7 +5,7 @@ export const highlands: Scene = {
   title: 'The Highlands',
   subtitle: 'Rolling hills. Open horizons.',
   swatch: 'linear-gradient(180deg, #bad3cf 0 43%, #9bad73 44% 70%, #687f58 71%)',
-  road: [24, 10, 3],
+  road: [24, 5, 13.5],
   relief: 1,
   terrace: 0,
   passSpacing: 0,

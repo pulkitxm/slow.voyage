@@ -14,7 +14,7 @@ export const fjord: Scene = {
   title: 'Northern Lakes',
   subtitle: 'Still water. Snowy tops.',
   swatch: 'linear-gradient(180deg, #c9d8dd 0 40%, #e4e9e6 41% 50%, #6f8fa3 51% 72%, #8c9160 73%)',
-  road: [9, 5, 1.6],
+  road: [17.5, 2, 12.5],
   relief: 1.25,
   terrace: 0,
   passSpacing: 0,

@@ -44,7 +44,8 @@ export function Help({ onClose }: { onClose: () => void }) {
         <p>
           Pick the road in Journey settings: Winding Roads with every bend, Endless Straight with no
           turns while the scenery keeps changing, or Calm Drive with long gentle curves and a
-          quieter verge.
+          quieter verge. The same tab makes the road narrow, normal or wide and clears the rocks
+          from beside it.
         </p>
         <p>
           Steering takes over steering assistance. Using the pedals takes over speed assistance.

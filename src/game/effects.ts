@@ -154,7 +154,7 @@ export class RoadEffects {
       if (!wheel.onRoad && !p.wading) {
         const verge =
           Math.abs(roadCoordinates(world, wheel.x, wheel.s).distance) <
-          roadLayout.halfWidth + roadLayout.shoulder + roadLayout.verge
+          world.roadway.halfWidth + roadLayout.shoulder + roadLayout.verge
         cover = this.snowy ? 1 : wheel.sand ? 1.15 : verge ? 0.95 : this.grassy ? 0.28 : 0.8
         this.tone.copy(verge ? this.verge : this.dust)
       }

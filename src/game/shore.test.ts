@@ -10,6 +10,7 @@ import {
   vergeReach,
   vergeStart,
 } from './ground'
+import { roadways } from './road'
 import { defaults } from './world'
 
 test('the meadow shader wears bare earth into the grass, darkens a wet shore band and draws a foam line', () => {
@@ -217,6 +218,7 @@ test('fields break into scrub, straw, terraces and scree, and rock stops tiling 
 test('ground normals are measured across the span of the mesh they shade', () => {
   const ripple = {
     settings: { ...defaults, landscape: 'desert' as const },
+    roadway: roadways[defaults.roadWidth],
     height: (x: number) => Math.sin(x * 9) * 0.05,
   }
   const road = { x: 0, y: 0, dx: 0, dy: 0, yaw: 0 }

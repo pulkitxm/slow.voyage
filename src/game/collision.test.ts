@@ -17,8 +17,10 @@ import { neutralInput } from './controls'
 import { railProfile } from './guard-rail'
 import { createVehicleModel } from './model'
 import { CarPhysics, type Input } from './physics'
-import { roadCoordinates, roadLayout } from './road'
+import { roadCoordinates, roadLayout, roadways } from './road'
 import { defaults, type Settings, type Vehicle, vehicles, World } from './world'
+
+const faces = railFaces(roadways[defaults.roadWidth])
 
 class OpenWorld extends World {
   constructor(
@@ -195,7 +197,7 @@ describe('guard rails', () => {
   test.each(vehicles)('%s body never passes through a rail it steers into at speed', (vehicle) => {
     for (const side of [-1, 1]) {
       const { car, worst } = railRun(vehicle, 0, -side * 0.35, 35)
-      expect(worst).toBeLessThan(railFaces.inner + 0.01)
+      expect(worst).toBeLessThan(faces.inner + 0.01)
       expect(car.impact).toBeGreaterThanOrEqual(0)
       expect(car.speed).toBeLessThan(35)
     }
@@ -205,7 +207,7 @@ describe('guard rails', () => {
     const settings = { ...defaults }
     const car = new CarPhysics(new OpenWorld(settings, true))
     car.reset(0)
-    car.x = 6
+    car.x = faces.outer + 2.48
     car.yaw = 0.5
     car.speed = 15
     car.suspension.reset(car)
@@ -217,7 +219,7 @@ describe('guard rails', () => {
         nearest = Math.min(nearest, x)
       }
     }
-    expect(nearest).toBeGreaterThan(railFaces.outer - 0.01)
+    expect(nearest).toBeGreaterThan(faces.outer - 0.01)
   })
 
   test('there is nothing to hit where the road has no rail', () => {
@@ -297,7 +299,7 @@ describe('guardrail terminals', () => {
   test('the sloping end piece beyond the last rail segment is solid', () => {
     const world = new EndingRailWorld({ ...defaults })
     const footprint = footprints.touring
-    const across = railFaces.inner - footprint.halfWidth + 0.05
+    const across = faces.inner - footprint.halfWidth + 0.05
     for (const reach of [0.3, 1, railTerminal - 0.1]) {
       const obstacles = railObstacles(
         world,
@@ -319,7 +321,7 @@ describe('guardrail terminals', () => {
     const settings: Settings = { ...defaults }
     const car = new CarPhysics(new EndingRailWorld(settings))
     car.reset(299)
-    car.x = railFaces.inner - footprints.touring.halfWidth - 0.3
+    car.x = faces.inner - footprints.touring.halfWidth - 0.3
     car.yaw = -0.2
     car.speed = 35.3
     car.suspension.reset(car)
@@ -332,14 +334,14 @@ describe('guardrail terminals', () => {
         if (s > 300 && s < 300 + railTerminal) farthest = Math.max(farthest, x)
       }
     }
-    expect(farthest).toBeLessThan(railFaces.inner + 0.01)
-    expect(car.x).toBeLessThan(railFaces.inner)
+    expect(farthest).toBeLessThan(faces.inner + 0.01)
+    expect(car.x).toBeLessThan(faces.inner)
   })
 })
 
 describe('obstacles have a height', () => {
   const footprint = footprints.touring
-  const beside = railFaces.inner - footprint.halfWidth + 0.1
+  const beside = faces.inner - footprint.halfWidth + 0.1
   const flying = (y: number) => ({ x: beside, s: 0, yaw: 0, y, pitch: 0, roll: 0 })
 
   test('a car on the ground meets the guard rail and a car above it passes over', () => {

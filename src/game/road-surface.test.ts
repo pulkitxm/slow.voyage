@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { roadLayout } from './road'
+import { roadLayout, roadways } from './road'
 import { asphaltLook, markingLook, markingWear, RoadSurface, roadWearLook } from './road-surface'
 
 function compiled(material: THREE.MeshStandardMaterial) {
@@ -21,6 +21,7 @@ function surface(software: boolean) {
     { value: null },
     { value: 0 },
     software,
+    roadways.normal,
   )
 }
 
@@ -41,8 +42,13 @@ test('asphalt is dark, aged in sections and carries wheel tracks, oil, seals and
     'float roadLine(float offset, float width)',
   ])
     expect(source).toContain(part)
-  expect(asphaltLook.trackOffset).toBeLessThan(roadLayout.halfWidth / 2)
-  expect(asphaltLook.crumble).toBeGreaterThan(roadLayout.edgeInset + roadLayout.edgeWidth)
+  for (const roadway of Object.values(roadways)) {
+    expect(asphaltLook.trackOffset).toBeLessThan(roadway.lane)
+    expect(roadway.lane + asphaltLook.trackOffset).toBeLessThan(
+      roadway.halfWidth - roadway.edgeInset,
+    )
+  }
+  expect(asphaltLook.crumble).toBeGreaterThan(roadways.normal.edgeInset + roadLayout.edgeWidth)
   expect(source).toContain('roughnessFactor = mix(roughnessFactor, 1.0, roadCrumble)')
   expect(road.material.customProgramCacheKey()).toContain('full')
   road.dispose()

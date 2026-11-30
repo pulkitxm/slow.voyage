@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { CarPhysics } from './physics'
-import { roadLayout } from './road'
+import { type Roadway, roadWidths, roadways } from './road'
 import {
   ConditionWindow,
   conditionRowLength,
@@ -12,18 +12,19 @@ import {
 import { defaults, World } from './world'
 
 const seed = defaults.seed
+const roadway = roadways[defaults.roadWidth]
 const samples = Array.from({ length: 4000 }, (_, index) => ({
   s: index * 0.61,
   distance: ((index * 37) % 100) / 100 - 0.5,
-})).map(({ s, distance }) => ({ s, distance: distance * roadLayout.halfWidth * 2 }))
+})).map(({ s, distance }) => ({ s, distance: distance * roadway.halfWidth * 2 }))
 
 function likeness(first: number, second: number, from = 0, shift = 0) {
   let water = 0
   let scarred = 0
   let matched = 0
   for (const { s, distance } of samples) {
-    const here = roadConditionAt(first, from + s, distance)
-    const there = roadConditionAt(second, from + s + shift, distance)
+    const here = roadConditionAt(first, roadway, from + s, distance)
+    const there = roadConditionAt(second, roadway, from + s + shift, distance)
     water += Math.abs(here.water - there.water) / samples.length
     if (here.damage > 0.2 || here.patch > 0.5 || there.damage > 0.2 || there.patch > 0.5) {
       scarred++
@@ -60,7 +61,7 @@ test('wear is as varied a long way down the road as at the start', () => {
     let spread = 0
     let holes = 0
     for (const { s, distance } of samples) {
-      const here = roadConditionAt(seed, from + s, distance)
+      const here = roadConditionAt(seed, roadway, from + s, distance)
       total += here.water / samples.length
       spread += Math.abs(here.water - 0.45) / samples.length
       if (here.damage > 0.5) holes++
@@ -72,10 +73,15 @@ test('wear is as varied a long way down the road as at the start', () => {
   }
 })
 
-function drawn(window: ConditionWindow, s: number, distance: number, channel: number) {
+function drawn(
+  window: ConditionWindow,
+  { halfWidth }: Roadway,
+  s: number,
+  distance: number,
+  channel: number,
+) {
   const { rows, columns } = roadConditionLayout
-  const across =
-    Math.max(0, Math.min(1, distance / (roadLayout.halfWidth * 2) + 0.5)) * columns - 0.5
+  const across = Math.max(0, Math.min(1, distance / (halfWidth * 2) + 0.5)) * columns - 0.5
   const along = s / conditionRowLength - 0.5
   const column = Math.max(0, Math.min(columns - 2, Math.floor(across)))
   const row = Math.floor(along)
@@ -92,32 +98,38 @@ function drawn(window: ConditionWindow, s: number, distance: number, channel: nu
   )
 }
 
-test('the window the road shader samples holds exactly the pavement the wheels feel', () => {
-  const window = new ConditionWindow()
-  const { rows, behind, span } = roadConditionLayout
-  const keys = ['water', 'dirt', 'damage', 'patch'] as const
-  let at = 180
-  const first = window.cover(seed, at)
-  expect(first.fresh).toBe(true)
-  expect(first.dirty.length).toBe(rows)
-  for (const move of [0, 0.3, 37.4, 512, -260, 1900, 0.01, 6e6, 44.4, -3, 5e7]) {
-    const before = window.first
-    at += move
-    const update = window.cover(seed, at)
-    const advanced = Math.abs(window.first - before)
-    expect(update.fresh).toBe(advanced >= rows)
-    expect(update.dirty.length).toBe(Math.min(rows, advanced))
-    expect(new Set(update.dirty).size).toBe(update.dirty.length)
-    for (let sample = 0; sample < 300; sample++) {
-      const s = at - behind + 1 + ((sample * 7.919) % (span - 2))
-      const distance = (((sample * 37) % 100) / 100 - 0.5) * roadLayout.halfWidth * 2
-      const felt = roadConditionAt(seed, s, distance)
-      for (const [channel, key] of keys.entries())
-        expect(drawn(window, s, distance, channel)).toBeCloseTo(felt[key], 10)
+test.each(roadWidths)(
+  'the window the road shader samples holds exactly the %s pavement the wheels feel',
+  (width) => {
+    const roadway = roadways[width]
+    const window = new ConditionWindow()
+    const { rows, behind, span } = roadConditionLayout
+    const keys = ['water', 'dirt', 'damage', 'patch'] as const
+    let at = 180
+    const first = window.cover(seed, roadway, at)
+    expect(first.fresh).toBe(true)
+    expect(first.dirty.length).toBe(rows)
+    for (const move of [0, 0.3, 37.4, 512, -260, 1900, 0.01, 6e6, 44.4, -3, 5e7]) {
+      const before = window.first
+      at += move
+      const update = window.cover(seed, roadway, at)
+      const advanced = Math.abs(window.first - before)
+      expect(update.fresh).toBe(advanced >= rows)
+      expect(update.dirty.length).toBe(Math.min(rows, advanced))
+      expect(new Set(update.dirty).size).toBe(update.dirty.length)
+      for (let sample = 0; sample < 300; sample++) {
+        const s = at - behind + 1 + ((sample * 7.919) % (span - 2))
+        const distance = (((sample * 37) % 100) / 100 - 0.5) * roadway.halfWidth * 2
+        const felt = roadConditionAt(seed, roadway, s, distance)
+        for (const [channel, key] of keys.entries())
+          expect(drawn(window, roadway, s, distance, channel)).toBeCloseTo(felt[key], 10)
+      }
     }
-  }
-  expect(window.cover(seed + 1, at).fresh).toBe(true)
-})
+    expect(window.cover(seed + 1, roadway, at).fresh).toBe(true)
+    const other = roadWidths.find((choice) => choice !== width) ?? width
+    expect(window.cover(seed + 1, roadways[other], at).fresh).toBe(true)
+  },
+)
 
 test('the window reaches past every stretch of road that is drawn', () => {
   const { behind, span } = roadConditionLayout
@@ -128,9 +140,9 @@ test('the window reaches past every stretch of road that is drawn', () => {
 test('only a broken road has potholes, and they stay shallow', () => {
   let deepest = 0
   for (const { s, distance } of samples) {
-    expect(potholeDepth('worn', seed, s, distance)).toBe(0)
-    expect(potholeDepth('fresh', seed, s, distance)).toBe(0)
-    deepest = Math.max(deepest, potholeDepth('broken', seed, s, distance))
+    expect(potholeDepth('worn', seed, roadway, s, distance)).toBe(0)
+    expect(potholeDepth('fresh', seed, roadway, s, distance)).toBe(0)
+    deepest = Math.max(deepest, potholeDepth('broken', seed, roadway, s, distance))
   }
   expect(deepest).toBeGreaterThan(0.03)
   expect(deepest).toBeLessThanOrEqual(roadConditionLayout.potholeDepth)
@@ -138,7 +150,8 @@ test('only a broken road has potholes, and they stay shallow', () => {
 
 test('puddles gather only in the wet and spread in a storm', () => {
   const covered = (weather: string) =>
-    samples.filter(({ s, distance }) => puddleDepth(weather, seed, s, distance) > 0.5).length
+    samples.filter(({ s, distance }) => puddleDepth(weather, seed, roadway, s, distance) > 0.5)
+      .length
   expect(covered('clear')).toBe(0)
   expect(covered('rain')).toBeGreaterThan(samples.length * 0.05)
   expect(covered('storm')).toBeGreaterThan(covered('rain'))

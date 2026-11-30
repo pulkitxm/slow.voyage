@@ -18,7 +18,7 @@ export const jungle: Scene = {
   title: 'Monsoon Jungle',
   subtitle: 'Thick canopy. Falling water.',
   swatch: 'linear-gradient(180deg, #bcd3c4 0 36%, #3f7a3a 37% 70%, #2c5a2c 71%)',
-  road: [30, 12, 4],
+  road: [30, 5, 13.5],
   relief: 1.35,
   terrace: 0,
   passSpacing: 0,

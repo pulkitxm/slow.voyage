@@ -892,10 +892,12 @@ export class RoadEngine {
     const roadChange =
       settings.landscape !== this.settings.landscape ||
       settings.seed !== this.settings.seed ||
-      settings.roadMode !== this.settings.roadMode
+      settings.roadMode !== this.settings.roadMode ||
+      settings.roadWidth !== this.settings.roadWidth
     const refresh =
       roadChange ||
       settings.season !== this.settings.season ||
+      settings.rocks !== this.settings.rocks ||
       settings.landscape !== this.settings.landscape ||
       budget.detail !== this.terrain.quality ||
       settings.seed !== this.settings.seed

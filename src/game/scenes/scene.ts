@@ -76,7 +76,7 @@ export interface Scene {
   title: string
   subtitle: string
   swatch: string
-  road: readonly [base: number, rise: number, crest: number]
+  road: readonly [base: number, swell: number, hills: number]
   relief: number
   terrace: number
   passSpacing: number

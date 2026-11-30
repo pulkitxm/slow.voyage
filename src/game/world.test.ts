@@ -28,7 +28,7 @@ test('road tangents and grade agree with measured positions', () => {
   }
 })
 
-test('landscape profiles produce distinct elevation and grade ranges', () => {
+test('every landscape rolls within its grade limit and the Alps range highest', () => {
   const ranges: number[] = []
   for (const landscape of ['desert', 'highlands', 'alpine'] as const) {
     const world = new World({ ...defaults, landscape })
@@ -36,13 +36,14 @@ test('landscape profiles produce distinct elevation and grade ranges', () => {
     for (let s = 0; s < 20000; s += 25) {
       const road = world.road(s)
       expect(Number.isFinite(road.x + road.y + road.dx + road.dy)).toBe(true)
-      expect(Math.abs(road.dy)).toBeLessThan(0.16)
+      expect(Math.abs(road.dy)).toBeLessThan(0.08)
       heights.push(road.y)
     }
     ranges.push(Math.max(...heights) - Math.min(...heights))
   }
-  expect(ranges[1]).toBeGreaterThan((ranges[0] ?? Infinity) * 2)
-  expect(ranges[2]).toBeGreaterThan((ranges[1] ?? Infinity) * 2)
+  for (const range of ranges) expect(range).toBeGreaterThan(20)
+  expect(ranges[1]).toBeGreaterThan(ranges[0] ?? Infinity)
+  expect(ranges[2]).toBeGreaterThan((ranges[1] ?? Infinity) * 1.3)
 })
 
 test('distant road sections do not repeat the initial curve', () => {

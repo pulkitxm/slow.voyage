@@ -55,8 +55,8 @@ export const landmarkFootprints: Record<LandmarkKind, number> = {
 let cached: { key: string; slots: Map<number, Landmark | null> } | null = null
 
 function slotLandmark(world: World, slot: number): Landmark | null {
-  const { landscape, seed, roadMode } = world.settings
-  const key = `${landscape}/${roadMode}/${seed}`
+  const { landscape, seed } = world.settings
+  const key = world.course
   if (cached?.key !== key) cached = { key, slots: new Map() }
   const known = cached.slots.get(slot)
   if (known !== undefined) return known

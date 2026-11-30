@@ -4,7 +4,7 @@ import { neutralInput } from './controls'
 import { smoothStep } from './field'
 import { landscapeIds, landscapeProfiles, passEasing, passLayout } from './landscapes'
 import { CarPhysics } from './physics'
-import { roadCoordinates, roadLayout, roadPoint } from './road'
+import { roadCoordinates, roadPoint } from './road'
 import { angleDifference, clamp, defaults, fordDepth, World } from './world'
 
 const cell = 12
@@ -133,7 +133,11 @@ function plan(world: World, side: number) {
       )
     let open = !railAt(world, s, side)
     let previous = road.y
-    for (let distance = roadLayout.halfWidth + 1; open && distance <= band * cell; distance += 2) {
+    for (
+      let distance = world.roadway.halfWidth + 1;
+      open && distance <= band * cell;
+      distance += 2
+    ) {
       const point = roadPoint(road, s, side * distance)
       const height = world.height(point.x, point.s)
       if (Math.abs(height - previous) / 2 > 0.4) open = false
@@ -240,7 +244,7 @@ test.each([
       )
       const distance = Math.abs(roadCoordinates(world, car.x, car.s).distance)
       farthest = Math.max(farthest, distance)
-      arrived = farthest > outing - 60 && distance < roadLayout.halfWidth
+      arrived = farthest > outing - 60 && distance < world.roadway.halfWidth
     }
     expect(arrived).toBe(true)
     expect(car.hits).toBe(0)

@@ -143,7 +143,7 @@ describe('high-speed assistance', () => {
             yawError: 0.05,
           })
           const margin = vehicle === 'motorcycle' ? roadLayout.shoulder + 0.25 : 0
-          expect(run.maxOffset).toBeLessThan(roadLayout.halfWidth + margin)
+          expect(run.maxOffset).toBeLessThan(run.car.world.roadway.halfWidth + margin)
           expect(run.impact).toBeLessThan(0.5)
           expect(Math.abs(run.car.yawRate)).toBeLessThan(0.5)
         }
@@ -181,7 +181,7 @@ describe('high-speed manual handling', () => {
   test.each(vehicles)(
     '%s tires never ask for far more grip than exists while parking keeps full lock',
     (vehicle) => {
-      const settings = { ...defaults, vehicle }
+      const settings: Settings = { ...defaults, vehicle, roadWidth: 'narrow' }
       const metrics = vehicleMetrics[vehicle]
       for (const speed of [3, 33]) {
         const car = new CarPhysics(new FlatWorld(settings))
@@ -234,7 +234,12 @@ describe('high-speed manual handling', () => {
   test.each(vehicles)(
     '%s held keyboard steering builds to cornering grip without sliding at speed',
     (vehicle) => {
-      const settings: Settings = { ...defaults, vehicle, steeringAssist: 'light' }
+      const settings: Settings = {
+        ...defaults,
+        vehicle,
+        steeringAssist: 'light',
+        roadWidth: 'narrow',
+      }
       const car = new CarPhysics(new FlatWorld(settings))
       let reached = Number.POSITIVE_INFINITY
       let hardest = 0

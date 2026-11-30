@@ -1,23 +1,29 @@
-import { type RoadSample, roadLayout } from './road'
+import { type RoadSample, type Roadway, roadLayout } from './road'
 
-export const groundLayout = { tileLength: 120, fullRows: 96, distantRows: 12, reach: 26 } as const
+export const groundLayout = {
+  tileLength: 120,
+  fullRows: 96,
+  distantRows: 12,
+  reach: 26,
+  column: 0.5,
+} as const
 
-const sideOffsets = [
-  roadLayout.halfWidth,
-  roadLayout.halfWidth + roadLayout.verge,
-  4,
-  4.5,
-  5,
-  ...Array.from({ length: 38 }, (_, index) => 5.5 + index * 0.5),
-  groundLayout.reach,
-]
-export const groundOffsets = Object.freeze([
-  ...sideOffsets.map((offset) => -offset).reverse(),
-  0,
-  ...sideOffsets,
-])
+const columns = new Map<number, readonly number[]>()
+
+export function groundOffsets({ halfWidth }: Roadway) {
+  const known = columns.get(halfWidth)
+  if (known) return known
+  const side = [halfWidth, halfWidth + roadLayout.verge]
+  for (let offset = halfWidth + 1; offset <= groundLayout.reach; offset += groundLayout.column)
+    side.push(offset)
+  if (side[side.length - 1] !== groundLayout.reach) side.push(groundLayout.reach)
+  const offsets = Object.freeze([...side.map((offset) => -offset).reverse(), 0, ...side])
+  columns.set(halfWidth, offsets)
+  return offsets
+}
 
 interface GroundField {
+  roadway: Roadway
   road(s: number): RoadSample
   height(x: number, s: number): number
 }
@@ -40,20 +46,21 @@ export function groundSurface(field: GroundField, x: number, s: number) {
   const road0 = field.road(start)
   const road1 = field.road(end)
   const v = (s - s0) / span
+  const offsets = groundOffsets(field.roadway)
   const columnX = (column: number) => {
-    const offset = groundOffsets[column] ?? 0
+    const offset = offsets[column] ?? 0
     return Math.fround(road0.x + offset) * (1 - v) + Math.fround(road1.x + offset) * v
   }
   let lower = 0
-  let upper = groundOffsets.length - 1
+  let upper = offsets.length - 1
   if (x < columnX(lower) || x > columnX(upper)) return null
   while (upper - lower > 1) {
     const middle = Math.floor((lower + upper) / 2)
     if (columnX(middle) > x) upper = middle
     else lower = middle
   }
-  const left = groundOffsets[lower] ?? 0
-  const right = groundOffsets[upper] ?? 0
+  const left = offsets[lower] ?? 0
+  const right = offsets[upper] ?? 0
   const x0L = Math.fround(road0.x + left)
   const x0R = Math.fround(road0.x + right)
   const x1L = Math.fround(road1.x + left)

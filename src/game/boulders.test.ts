@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { boulderLayout, planBoulders, planPlants, plantLook } from './boulders'
+import { boulderLayout, planBoulders, planFlora, planPlants, plantLook } from './boulders'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
 import type { RoadsideKind } from './scenes/scene'
@@ -103,7 +103,8 @@ test('most plants stand close to the road edge where they can be seen', () => {
   for (let tile = 0; tile < 60; tile++)
     for (const plant of planPlants(world, tile * 120, 120, random(tile * 389 + 11))) {
       total++
-      if (Math.abs(roadCoordinates(world, plant.x, plant.s).distance) < 16) near++
+      if (Math.abs(roadCoordinates(world, plant.x, plant.s).distance) < 16 + world.roadway.widening)
+        near++
     }
   expect(total).toBeGreaterThan(300)
   expect(near / total).toBeGreaterThan(0.6)
@@ -116,4 +117,30 @@ test('plants are toned below their painted brightness and darken toward the grou
   expect(plantLook.crown).toBeGreaterThan(0.2)
   expect(plantLook.cast).toBeGreaterThan(0.05)
   expect(plantLook.cast).toBeLessThan(0.3)
+})
+
+test('turning roadside rocks off leaves no rock to draw or hit while plants and stumps stay', () => {
+  expect(defaults.rocks).toBe(true)
+  const rocky = { kinds: ['stone', 'stump', 'boulder', 'slab'], count: 8 }
+  for (const landscape of landscapeIds) {
+    const stony = new World({ ...defaults, landscape })
+    const cleared = new World({ ...defaults, landscape, rocks: false })
+    const kinds = landscapeProfiles[landscape].kinds
+    let stumps = 0
+    let rocks = 0
+    for (let tile = 0; tile < 30; tile++) {
+      rocks += planBoulders(stony, tile * 120, 120, random(tile * 613 + 5)).length
+      expect(planBoulders(cleared, tile * 120, 120, random(tile * 613 + 5))).toEqual([])
+      const kept = planFlora(cleared, tile * 120, 120, tile)
+      expect(kept).toEqual(planFlora(stony, tile * 120, 120, tile))
+      for (const plant of kept) expect(kinds[plant.kind]?.rock).not.toBe(true)
+      const mixed = planPlants(cleared, tile * 120, 120, random(tile), rocky)
+      for (const plant of mixed) expect(plant.kind).toBe('stump')
+      stumps += mixed.length
+      for (const plant of planPlants(stony, tile * 120, 120, random(tile), rocky))
+        if (kinds[plant.kind]?.rock) rocks++
+    }
+    expect(rocks).toBeGreaterThan(60)
+    expect(stumps).toBeGreaterThan(30)
+  }
 })

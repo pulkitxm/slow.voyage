@@ -255,7 +255,7 @@ describe('antilock brakes', () => {
   )
 
   test.each(vehicles)('%s needs far more road on a wet road without antilock', (vehicle) => {
-    const settings: Settings = { ...defaults, vehicle, weather: 'rain' }
+    const settings: Settings = { ...defaults, vehicle, weather: 'rain', roadWidth: 'narrow' }
     const assisted = stop(settings)
     const locked = stop({ ...settings, antilock: false })
     expect(locked.distance).toBeGreaterThan(assisted.distance * 1.35)

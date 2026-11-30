@@ -239,6 +239,7 @@ export class Suspension {
           ? puddleDepth(
               weather,
               this.world.settings.seed,
+              this.world.roadway,
               contactS,
               roadCoordinates(this.world, contactX, contactS).distance,
             )

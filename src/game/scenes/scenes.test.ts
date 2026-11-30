@@ -4,7 +4,7 @@ import { boulderLayout, planBoulders, planFarFlora, planPlants } from '../boulde
 import { species } from '../creatures'
 import { landmarkFootprints } from '../landmarks'
 import { fieldTone, groundTones, landscapeIds, landscapeProfiles, seasonLook } from '../landscapes'
-import { roadCoordinates, roadLayout } from '../road'
+import { roadCoordinates, roadways } from '../road'
 import { defaults, random, shoreHeight, World } from '../world'
 import { type FloraGroup, type Scene, treeSlots } from './scene'
 
@@ -77,7 +77,7 @@ test.each(landscapeIds)('%s names only roadside kinds it defines', (landscape) =
       boulderLayout.plantNearest,
       boulderLayout.plantFarthest,
     ]
-    expect(nearest).toBeGreaterThan(roadLayout.halfWidth)
+    expect(nearest).toBeGreaterThan(roadways.narrow.halfWidth)
     expect(farthest).toBeGreaterThan(nearest)
   }
 })
@@ -139,8 +139,8 @@ test('a flora group keeps to its band, slope, altitude and seasons', () => {
       planted++
       const surface = world.surface(plant.x, plant.s)
       const offset = Math.abs(roadCoordinates(world, plant.x, plant.s).distance)
-      expect(offset).toBeGreaterThan(12)
-      expect(offset).toBeLessThan(31)
+      expect(offset).toBeGreaterThan(12 + world.roadway.widening)
+      expect(offset).toBeLessThan(31 + world.roadway.widening)
       expect(Math.hypot(surface.slopeX, surface.slopeS)).toBeLessThanOrEqual(0.25)
       expect(surface.height).toBeGreaterThanOrEqual(60)
       expect(surface.height).toBeLessThanOrEqual(140)
@@ -167,7 +167,7 @@ test('far flora stands beyond its roadside band, the same every time and thinner
   expect(near.length).toBeGreaterThan(150)
   for (const plant of near) {
     expect(Math.abs(plant.x - world.road(plant.s).x)).toBeGreaterThanOrEqual(
-      boulderLayout.plantFarthest,
+      boulderLayout.plantFarthest + world.roadway.widening,
     )
     expect(plant.ground).toBeGreaterThanOrEqual(shoreHeight + 0.3)
     expect(desert.kinds[plant.kind]).toBeDefined()

@@ -12,7 +12,7 @@ import {
   wander,
   wanderLayout,
 } from './life'
-import { guardrailAt, roadCoordinates, roadLayout, roadPoint } from './road'
+import { guardrailAt, roadCoordinates, roadPoint } from './road'
 import { chevronSpots, roadsideLayout } from './roadside'
 import { defaults, random, shoreHeight, World } from './world'
 
@@ -55,7 +55,7 @@ test('nobody walks or grazes on the carriageway or in the water', () => {
           const far = { x: world.road(0).x + 900, s: -900 }
           const spot = placeMember(world, plan, member, time, far)
           const offset = Math.abs(roadCoordinates(world, spot.x, spot.s).distance)
-          expect(offset).toBeGreaterThan(roadLayout.halfWidth + 0.9)
+          expect(offset).toBeGreaterThan(world.roadway.halfWidth + 0.9)
           expect(spot.y).toBeGreaterThan(shoreHeight)
           expect(Number.isFinite(spot.yaw + spot.step + spot.stride + spot.graze)).toBe(true)
         }
@@ -205,7 +205,7 @@ test('nobody on foot ever touches a guard rail, a sign, a marker post or a garag
               const spot = near ? placeMember(world, plan, member, time, quiet) : quiet
               walked++
               const { distance, s } = roadCoordinates(world, spot.x, spot.s)
-              expect(distance * plan.side).toBeGreaterThan(roadLayout.railOffset + 0.5)
+              expect(distance * plan.side).toBeGreaterThan(world.roadway.railOffset + 0.5)
               expect(s).toBeGreaterThan(from)
               expect(s).toBeLessThan(to)
               for (const reach of [-2.7, -1.3, 0, 1.3, 2.7])
@@ -242,7 +242,8 @@ test('a walker steps around every tree and rock in the way without ever overlapp
   const scenery: Trunk[] = []
   for (let index = 0; index < 60; index++) {
     const s = from + rng() * (to - from)
-    const point = roadPoint(world.road(s), s, plan.side * (4.2 + rng() * 3.4))
+    const reach = 4.2 + world.roadway.widening + rng() * 3.4
+    const point = roadPoint(world.road(s), s, plan.side * reach)
     scenery.push({ x: point.x, s: point.s, radius: 0.15 + rng() * 0.7 })
   }
   const far = { x: world.road(0).x + 900, s: -900 }

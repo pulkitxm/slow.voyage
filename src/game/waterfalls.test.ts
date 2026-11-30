@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { landscapeIds, landscapeProfiles } from './landscapes'
-import { roadCoordinates, roadLayout } from './road'
+import { roadCoordinates } from './road'
 import { stretchWaterfalls, waterfallClearing, waterfallLayout } from './waterfalls'
 import { defaults, shoreHeight, World } from './world'
 
@@ -17,7 +17,7 @@ test.each(landscapeIds)(
       expect(fall.foot.y).toBeGreaterThan(shoreHeight)
       for (const point of [fall.foot, ...fall.path])
         expect(Math.abs(roadCoordinates(world, point.x, point.s).distance)).toBeGreaterThan(
-          roadLayout.halfWidth + 8,
+          world.roadway.halfWidth + 8,
         )
       for (let index = 1; index < fall.path.length; index++)
         expect(fall.path[index]?.y ?? 0).toBeLessThanOrEqual((fall.path[index - 1]?.y ?? 0) + 0.05)

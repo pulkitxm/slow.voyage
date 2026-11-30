@@ -67,7 +67,7 @@ export function garageInReach(world: World, x: number, s: number, speed: number)
   if (!found) return null
   const spot = garageSpot(garageFrame(world, found.garage), x, s)
   if (spot.u < -garagePrompt.ahead || spot.u > garagePrompt.behind) return null
-  if (spot.v < -garageLayout.roadEdge - garagePrompt.verge) return null
+  if (spot.v < -garageLayout.roadEdge - garagePrompt.verge - 2 * world.roadway.widening) return null
   if (spot.v > garageLayout.front + garagePrompt.doorway) return null
   return found.garage
 }
@@ -437,6 +437,7 @@ export class Workshop {
     if (!garage) return false
     const physics = this.physics
     const group = this.car().group
+    this.session.roadway = this.world.roadway
     const entered = this.session.enter(
       garage,
       {

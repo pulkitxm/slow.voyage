@@ -3,6 +3,7 @@ import { engineCatalog, engineFamilies, swapEngines } from './engine-catalog'
 import { EngineVoice, engineSounds, ignition } from './engine-sound'
 import { CarPhysics, type Input } from './physics'
 import { engineProfiles, Gearbox, stickShift } from './powertrain'
+import { levelRoad } from './road-fixture'
 import { paramIndex, SoundSynth, soundChannels } from './sound-synth'
 import { defaults, engineIds, type Settings, World } from './world'
 
@@ -18,8 +19,9 @@ const rest: Input = {
 
 function parked(changes: Partial<Settings> = {}) {
   const settings: Settings = { ...defaults, roadMode: 'straight', ...changes }
-  const car = new CarPhysics(new World(settings))
-  car.reset(300)
+  const world = new World(settings)
+  const car = new CarPhysics(world)
+  car.reset(levelRoad(world, 300))
   car.update(1 / 60, rest, settings)
   return { car, settings }
 }

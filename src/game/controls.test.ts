@@ -11,7 +11,7 @@ import {
 } from './controls'
 import type { Input } from './physics'
 import { CarPhysics } from './physics'
-import { roadCoordinates, roadLayout } from './road'
+import { roadCoordinates } from './road'
 import { vehicleMetrics } from './vehicles'
 import { defaults, type Settings, World } from './world'
 
@@ -251,9 +251,9 @@ test('a driverless car leaving autodrive on a winding road coasts to a stop on t
   for (const start of [200, 3400, 6200, 7800, 8200, 9800]) {
     const gentle = run(start, true)
     const abrupt = run(start, false)
-    expect(gentle).toBeLessThan(roadLayout.halfWidth / 2)
+    expect(gentle).toBeLessThan(world.roadway.halfWidth / 2)
     expect(gentle).toBeLessThan(abrupt)
-    if (abrupt > roadLayout.halfWidth) rescued++
+    if (abrupt > world.roadway.halfWidth) rescued++
   }
   expect(rescued).toBeGreaterThanOrEqual(4)
 })

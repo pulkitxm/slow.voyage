@@ -4,7 +4,7 @@ import { castRay, type Mark, markGap, roomSolids, type Solid } from './garage-cl
 import { inspect } from './garage-judge'
 import { type BayCar, bayPlan, liftGeometry, liftRise } from './garage-plan'
 import { buildBayRig, stepDoor } from './garage-rig'
-import { exitLane, routeLayout } from './garage-route'
+import { exitLane } from './garage-route'
 import {
   type Audit,
   type GarageHooks,
@@ -14,6 +14,7 @@ import {
 } from './garage-session'
 import { type Garage, garageLayout } from './garages'
 import { type CoverKind, coverKinds } from './grime'
+import { roadways } from './road'
 import { random } from './world'
 
 const { bay, front } = garageLayout
@@ -408,7 +409,7 @@ describe('garage session', () => {
         expect(out.speed).toBeGreaterThan(4)
         expect(out.time).toBeLessThan(22)
         expect(stopped).toBeLessThan(1)
-        expect(far).toBeGreaterThan(routeLayout.exit.lane - 0.05)
+        expect(far).toBeGreaterThan(roadways.narrow.lane - 0.05)
         expect(rig.wanted).toBe(0)
         expect(session.crew.every((member) => member.root.parent === null)).toBe(true)
         session.dispose()
