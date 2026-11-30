@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, test } from 'bun:test'
 import {
   cleanDirt,
   type DirtConditions,
   type DirtState,
+  dirtLayers,
   dirtLevel,
   dirtRates,
   dirtTone,
@@ -335,5 +336,64 @@ describe('dirt', () => {
     store.set('slow-voyage-grime', '{broken')
     expect(loadDirt(storage)).toEqual({})
     expect(loadDirt(null)).toEqual({})
+  })
+})
+
+describe('the dirt model never holds an invalid number', () => {
+  const broken = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]
+
+  test('bad wheel, ground or speed readings leave every layer a number between 0 and 1', () => {
+    for (const bad of broken)
+      for (const field of [
+        'speed',
+        'slip',
+        'cover',
+        'puddle',
+        'offroad',
+        'tarmac',
+        'wading',
+      ] as const) {
+        const state = cleanDirt()
+        state.dust = 0.3
+        const conditions = {
+          speed: 20,
+          slip: 0.4,
+          cover: 0.9,
+          puddle: 0,
+          offroad: 1,
+          tarmac: 0,
+          wading: 0,
+          weather: 'clear' as const,
+          season: 'summer' as const,
+          [field]: bad,
+        }
+        for (let step = 0; step < 120; step++) stepDirt(state, conditions, 1 / 60)
+        for (const layer of dirtLayers) {
+          expect(Number.isFinite(state[layer])).toBe(true)
+          expect(state[layer]).toBeGreaterThanOrEqual(0)
+          expect(state[layer]).toBeLessThanOrEqual(1)
+        }
+      }
+  })
+
+  test('a layer that is already invalid is cleared on the next step and a bad step length changes nothing', () => {
+    const state = cleanDirt()
+    state.mud = Number.NaN
+    state.wet = Number.POSITIVE_INFINITY
+    const conditions = {
+      speed: 10,
+      slip: 0,
+      cover: 0.5,
+      puddle: 0,
+      offroad: 0,
+      tarmac: 1,
+      wading: 0,
+      weather: 'clear' as const,
+      season: 'summer' as const,
+    }
+    stepDirt(state, conditions, Number.NaN)
+    for (const layer of dirtLayers) expect(Number.isFinite(state[layer])).toBe(true)
+    stepDirt(state, conditions, 1 / 60)
+    for (const layer of dirtLayers) expect(Number.isFinite(state[layer])).toBe(true)
   })
 })
