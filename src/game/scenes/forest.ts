@@ -16,7 +16,7 @@ export const forest: Scene = {
   title: 'Old Forest',
   subtitle: 'Tall pines. Soft light.',
   swatch: 'linear-gradient(180deg, #c3d3cc 0 38%, #55724f 39% 70%, #3f5a40 71%)',
-  road: [34, 14, 4],
+  road: [34, 6, 13.5],
   relief: 1.15,
   terrace: 0,
   passSpacing: 0,

@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { roadLayout } from './road'
+import { type Roadway, roadLayout, roadways } from './road'
 import type { World } from './world'
 
 export const closureLayout = {
-  reach: roadLayout.halfWidth + roadLayout.shoulder + 9,
+  verge: 9,
   board: { width: 2.5, gap: 0.45, rail: 0.22, rails: [0.5, 0.86, 1.22], depth: 0.05 },
   shown: 236,
   blink: 1.1,
@@ -33,6 +33,15 @@ export const closureLayout = {
   },
   veil: { ahead: 45, behind: 60, near: 12, far: 60 },
 } as const
+
+export function closureReach({ halfWidth }: Roadway) {
+  return halfWidth + roadLayout.shoulder + closureLayout.verge
+}
+
+function boardCount(reach: number) {
+  const { board } = closureLayout
+  return Math.max(1, Math.round((reach * 2) / (board.width + board.gap)))
+}
 
 export const closureVeil = { value: new Float32Array(4) }
 
@@ -101,7 +110,7 @@ export function mistSheets(light = false): MistSheet[] {
 export function closureLine(world: World, wall: number, x: number) {
   const { pitch, half, water } = closureLayout.line
   const centre = world.road(wall).x
-  const clear = closureLayout.reach + pitch / 2
+  const clear = closureReach(world.roadway) + pitch / 2
   const posts: { slot: number; x: number; y: number }[] = []
   for (let slot = Math.ceil((x - half) / pitch); slot <= Math.floor((x + half) / pitch); slot++) {
     const at = slot * pitch
@@ -117,9 +126,9 @@ export function closureLine(world: World, wall: number, x: number) {
 }
 
 export function closureSpots(world: World, wall: number) {
-  const { reach, board } = closureLayout
+  const { board } = closureLayout
   const pitch = board.width + board.gap
-  const count = Math.max(1, Math.round((reach * 2) / pitch))
+  const count = boardCount(closureReach(world.roadway))
   const centre = world.road(wall).x
   return Array.from({ length: count }, (_, index) => {
     const x = centre + (index - (count - 1) / 2) * pitch
@@ -342,7 +351,9 @@ export class RoadClosure {
       emissiveIntensity: 0.04,
       roughness: 0.5,
     })
-    const count = closureSpots(world, 0).length
+    const count = Math.max(
+      ...Object.values(roadways).map((roadway) => boardCount(closureReach(roadway))),
+    )
     for (const [geometry, material] of [
       [this.parts.boards, this.boardMaterial],
       [this.parts.frame, this.frameMaterial],

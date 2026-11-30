@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { soundVehicles } from './engine-sound'
 import { CarPhysics, type Input } from './physics'
 import { engineProfiles } from './powertrain'
+import { roadways } from './road'
+import { levelRoad } from './road-fixture'
 import { SoundFrame } from './sound-frame'
 import { paramIndex, soundParams } from './sound-synth'
 import { freshAmbience } from './soundscape'
@@ -26,8 +28,9 @@ function drive(
   offset = 0,
 ) {
   const settings: Settings = { ...defaults, roadMode: 'straight', ...changes }
-  const car = new CarPhysics(new World(settings))
-  car.reset(300)
+  const world = new World(settings)
+  const car = new CarPhysics(world)
+  car.reset(levelRoad(world, 300))
   car.update(1 / 60, rest, settings)
   car.speed = speed
   car.x += offset
@@ -121,6 +124,7 @@ describe('sound frame', () => {
       () => ({ ...rest, throttle: 0.4 }),
       12,
       22,
+      roadways[defaults.roadWidth].lane,
     )
     expect(rough.read('bumps')).toBeGreaterThan(0)
     expect(rough.most('bumpStrength')).toBeGreaterThan(0)

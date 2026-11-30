@@ -1,5 +1,5 @@
 import type { BarrierContact } from './barrier'
-import { guardrailAt, roadCoordinates, roadLayout } from './road'
+import { guardrailAt, type Roadway, roadCoordinates, roadLayout } from './road'
 import { clamp, type Vehicle, type World } from './world'
 
 export interface Footprint {
@@ -36,9 +36,8 @@ export const footprints: Record<Vehicle, Footprint> = {
   supercar: { front: 2.23, rear: 2.2, halfWidth: 1.01 },
 }
 
-export const railFaces = {
-  inner: roadLayout.railOffset - 0.02,
-  outer: roadLayout.railOffset + 0.12,
+export function railFaces(roadway: Roadway) {
+  return { inner: roadway.railOffset - 0.02, outer: roadway.railOffset + 0.12 }
 }
 export const railTerminal = 1.4
 
@@ -113,9 +112,10 @@ function toWorld(pose: Pose, localX: number, localS: number) {
 export function railObstacles(world: World, pose: Pose, footprint: Footprint) {
   const center = roadCoordinates(world, pose.x, pose.s).distance
   const obstacles: Obstacle[] = []
+  const faces = railFaces(world.roadway)
   for (const side of [-1, 1]) {
-    const inside = center * side < railFaces.inner
-    const outside = center * side > railFaces.outer
+    const inside = center * side < faces.inner
+    const outside = center * side > faces.outer
     if (!inside && !outside) continue
     let deepest: Obstacle | null = null
     const contacts: BarrierContact[] = []
@@ -124,7 +124,7 @@ export function railObstacles(world: World, pose: Pose, footprint: Footprint) {
       const frame = roadCoordinates(world, position.x, position.s)
       const across = frame.distance * side
       const penetration = Math.min(
-        inside ? across - railFaces.inner : railFaces.outer - across,
+        inside ? across - faces.inner : faces.outer - across,
         clearance.railStep,
       )
       if (penetration < 0 || !railAt(world, frame.s, side)) continue

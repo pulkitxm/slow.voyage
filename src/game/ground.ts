@@ -4,7 +4,7 @@ import { sharpness } from './graphics'
 import { groundLayout, groundOffsets } from './ground-grid'
 import { landscapeProfiles, seasonLook } from './landscapes'
 import { openLayout } from './open-grid'
-import { type RoadSample, roadCoordinates, roadLayout } from './road'
+import { type RoadSample, roadCoordinates } from './road'
 import { loadGroundDetail, loadRockSurface } from './rock'
 import { woodlandCoverage } from './woodland'
 import { clamp, random, type Settings, shoreHeight, type World } from './world'
@@ -62,7 +62,7 @@ export class GroundWriter {
       .normalize()
     this.normals.push(normal.x, normal.y, normal.z)
     const frame = Math.abs(distance) < 20 ? roadCoordinates(world, x, s) : null
-    this.roadDistances.push(Math.abs(frame?.distance ?? distance) - roadLayout.halfWidth)
+    this.roadDistances.push(Math.abs(frame?.distance ?? distance) - world.roadway.halfWidth)
     this.bankHeights.push(elevation - (frame?.road.y ?? road.y))
     this.uv.push(x / 7, s / 7)
     const variation =
@@ -125,13 +125,14 @@ export function* groundRows(
 ): Generator<undefined, THREE.BufferGeometry, undefined> {
   const writer = new GroundWriter(world, base, light)
   const indices: number[] = []
-  const columns = groundOffsets.length
+  const offsets = groundOffsets(world.roadway)
+  const columns = offsets.length
   for (let row = 0; row <= rows; row++) {
     if (row && row % batch === 0) yield
     const s = start + (row * groundLayout.tileLength) / rows
     const road = world.road(s)
     for (let col = 0; col < columns; col++) {
-      const distance = groundOffsets[col] ?? 0
+      const distance = offsets[col] ?? 0
       writer.vertex(road.x + distance, s, road, distance)
       if (row < rows && col < columns - 1) {
         const n = row * columns + col

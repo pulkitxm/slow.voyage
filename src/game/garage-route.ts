@@ -12,6 +12,7 @@ import {
   traced,
 } from './garage-plan'
 import { garageLayout } from './garages'
+import { type Roadway, roadways } from './road'
 
 const { bay, front, half, door, roadEdge } = garageLayout
 
@@ -63,7 +64,6 @@ export const routeLayout = {
   },
   aims: [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((step) => Math.PI / 2 + (step * Math.PI) / 8),
   exit: {
-    lane: 1.5,
     merge: 14,
     runout: 12,
     bend: 0.22,
@@ -149,8 +149,8 @@ function facadeAt(u: number) {
   return Math.abs(u) <= half ? front - routeLayout.wall.face : front - routeLayout.wall.side
 }
 
-function cornerClear(spot: Spot, facade: number) {
-  if (spot.v < -roadEdge - routeLayout.field) return false
+function cornerClear(spot: Spot, facade: number, far: number) {
+  if (spot.v < -roadEdge - routeLayout.field - far) return false
   if (Math.abs(spot.u) > half + routeLayout.wall.side + 0.15) return true
   if (spot.v < facadeAt(spot.u) - facade) return true
   if (spot.u < door.from + routeLayout.jamb || spot.u > door.to - routeLayout.jamb) return false
@@ -198,16 +198,16 @@ function covers(car: BayCar, sample: DriveSample, spot: Spot, margin: number) {
   )
 }
 
-function poseClear(car: BayCar, pose: DrivePose, road = false) {
+function poseClear(car: BayCar, pose: DrivePose, far: number, road = false) {
   for (const corner of carCorners(car, pose.u, pose.v, pose.heading)) {
     if (!road && corner.v < roadEdge) return false
-    if (!cornerClear(corner, routeLayout.facade)) return false
+    if (!cornerClear(corner, routeLayout.facade, far)) return false
   }
   return true
 }
 
-export function crewClear(car: BayCar, legs: DriveLeg[]) {
-  return legs.every((leg) => checkLeg(car, leg, 0, Number.POSITIVE_INFINITY).clear)
+export function crewClear(car: BayCar, legs: DriveLeg[], far = 0) {
+  return legs.every((leg) => checkLeg(car, leg, 0, Number.POSITIVE_INFINITY, true, far).clear)
 }
 
 export function onRoad(car: BayCar, sample: DriveSample) {
@@ -228,6 +228,7 @@ export function checkLeg(
   facade: number = routeLayout.facade,
   most: number = routeLayout.bend,
   crew = true,
+  far = 0,
 ): LegCheck {
   const sample: DriveSample = { u: 0, v: 0, heading: 0, bend: 0 }
   const result = { clear: false, road: 0, curl: 0 }
@@ -250,7 +251,7 @@ export function checkLeg(
     for (const [ahead, aside] of outline(car)) {
       corner.u = sample.u + cos * ahead - sin * aside
       corner.v = sample.v + sin * ahead + cos * aside
-      if (!cornerClear(corner, facade)) return result
+      if (!cornerClear(corner, facade, far)) return result
       if (corner.v < roadEdge) road = true
     }
     const nose = sample.v + sin * car.front
@@ -405,7 +406,7 @@ export function dubins(from: DrivePose, to: DrivePose, radius: number): Dubins |
   return best
 }
 
-function candidates(start: DrivePose, car: BayCar, stop: number, moving: boolean) {
+function candidates(start: DrivePose, car: BayCar, stop: number, moving: boolean, far: number) {
   const end = { u: bay.u, v: stop }
   const staged = stagings(car, stop).map((spot) => ({ ...spot, heading: Math.PI / 2 }))
   const found: Candidate[] = []
@@ -472,7 +473,7 @@ function candidates(start: DrivePose, car: BayCar, stop: number, moving: boolean
         for (const aim of routeLayout.aims) {
           const cusp = { u, v, heading: aim }
           if (gap(cusp, start) < 0.6) continue
-          if (!poseClear(car, cusp, true)) continue
+          if (!poseClear(car, cusp, far, true)) continue
           for (const radius of routeLayout.radii) {
             const back = dubins(backwards, { u, v, heading: aim + Math.PI }, radius)
             if (!back) continue
@@ -501,12 +502,13 @@ function planCost(
   most: number,
   crew: boolean,
   checked: Map<DriveLeg, LegCheck>,
+  far: number,
 ) {
   let cost = 0
   for (const leg of plan) {
     let check = checked.get(leg)
     if (!check) {
-      check = checkLeg(car, leg, facade, most, crew)
+      check = checkLeg(car, leg, facade, most, crew, far)
       checked.set(leg, check)
     }
     if (!check.clear) return Number.POSITIVE_INFINITY
@@ -536,9 +538,10 @@ export function entryLegs(
   speed: number,
   car: BayCar,
   stop: number = bay.v,
+  far = 0,
 ): DriveLeg[] {
   const moving = speed > 0.5
-  const plans = candidates(start, car, stop, moving)
+  const plans = candidates(start, car, stop, moving, far)
   const room = startRoom(car, start)
   const rejected = new Set<Candidate>()
   const tiers = [
@@ -558,9 +561,9 @@ export function entryLegs(
         if (candidate.bound >= cheapest) break
         if (rejected.has(candidate)) continue
         const rough = candidate.build(routeLayout.rough)
-        if (planCost(car, rough, facade, most, crew, checked) >= cheapest) continue
+        if (planCost(car, rough, facade, most, crew, checked, far) >= cheapest) continue
         const plan = candidate.build(routeLayout.coarse)
-        const cost = planCost(car, plan, facade, most, crew, checked)
+        const cost = planCost(car, plan, facade, most, crew, checked, far)
         if (cost < cheapest) {
           cheapest = cost
           best = candidate
@@ -568,7 +571,7 @@ export function entryLegs(
       }
       if (!best) break
       const clear = (legs: DriveLeg[]) =>
-        legs.every((leg) => checkLeg(car, leg, facade, most, crew).clear)
+        legs.every((leg) => checkLeg(car, leg, facade, most, crew, far).clear)
       const smooth = best.build(routePace.step, true)
       if (clear(smooth)) return smooth
       const fine = best.build(routePace.step)
@@ -578,7 +581,7 @@ export function entryLegs(
   }
   if (moving) {
     const { halt, leg } = braked(start, speed)
-    return [leg, ...entryLegs(halt, 0, car, stop)]
+    return [leg, ...entryLegs(halt, 0, car, stop, far)]
   }
   return [
     traced(
@@ -614,7 +617,7 @@ export function arc(
   return points
 }
 
-export function exitLegs(car: BayCar, centre: number, direction: 1 | -1, lane: number) {
+export function exitLegs(car: BayCar, centre: number, direction: 1 | -1, lane: number, far = 0) {
   const start = { u: bay.u, v: centre }
   const along = direction > 0 ? 0 : Math.PI
   let best: DriveLeg[] | null = null
@@ -632,9 +635,9 @@ export function exitLegs(car: BayCar, centre: number, direction: 1 | -1, lane: n
             u: swung.u - Math.cos(heading) * run,
             v: swung.v - Math.sin(heading) * run,
           }
-          if (!poseClear(car, { ...cusp, heading })) continue
+          if (!poseClear(car, { ...cusp, heading }, far)) continue
           const back = traced(joined(line(start, clear), swing, line(swung, cusp)), true)
-          const check = checkLeg(car, back, routeLayout.facade, routeLayout.bend)
+          const check = checkLeg(car, back, routeLayout.facade, routeLayout.bend, true, far)
           if (!check.clear) continue
           for (const share of routeLayout.shares) {
             const merge = { u: cusp.u + direction * routeLayout.exit.merge, v: lane }
@@ -647,7 +650,14 @@ export function exitLegs(car: BayCar, centre: number, direction: 1 | -1, lane: n
               false,
               true,
             )
-            const onward = checkLeg(car, ahead, routeLayout.facade, routeLayout.exit.bend)
+            const onward = checkLeg(
+              car,
+              ahead,
+              routeLayout.facade,
+              routeLayout.exit.bend,
+              true,
+              far,
+            )
             if (!onward.clear) continue
             const cost =
               back.length * routeLayout.backing +
@@ -784,8 +794,9 @@ export function planEntry(
   car: BayCar,
   stop: number,
   opened: number,
+  far = 0,
 ): Route {
-  const legs = entryLegs(start, speed, car, stop)
+  const legs = entryLegs(start, speed, car, stop, far)
   const timings = legs.map((leg, index) => timeLeg(leg, index === 0 ? speed : 0))
   const last = legs.length - 1
   const lastLeg = legs[last] as DriveLeg
@@ -804,12 +815,18 @@ export function planEntry(
   return { legs, timings, door: Math.max(0, arrive - opening - 0.1) }
 }
 
-export function planExit(car: BayCar, centre: number, direction: 1 | -1, lane: number): Route {
-  const legs = exitLegs(car, centre, direction, lane)
+export function planExit(
+  car: BayCar,
+  centre: number,
+  direction: 1 | -1,
+  lane: number,
+  far = 0,
+): Route {
+  const legs = exitLegs(car, centre, direction, lane, far)
   const timings = legs.map((leg) => timeLeg(leg, 0, leg.rolling ? routePace.away : 0))
   return { legs, timings, door: 0 }
 }
 
-export function exitLane(side: 1 | -1, direction: 1 | -1) {
-  return side * direction * routeLayout.exit.lane
+export function exitLane(side: 1 | -1, direction: 1 | -1, roadway: Roadway = roadways.narrow) {
+  return side * direction * roadway.lane - roadway.widening
 }

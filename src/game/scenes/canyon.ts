@@ -5,7 +5,7 @@ export const canyon: Scene = {
   title: 'Red Canyon',
   subtitle: 'Mesas and long shadows.',
   swatch: 'linear-gradient(180deg, #e3c6a8 0 43%, #c9774b 44% 70%, #a55a39 71%)',
-  road: [46, 16, 4],
+  road: [46, 6, 13.5],
   relief: 1.7,
   terrace: 26,
   passSpacing: 6000,

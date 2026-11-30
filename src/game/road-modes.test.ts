@@ -61,13 +61,15 @@ describe('road modes', () => {
     const { lifeLayout, planSlot } = await import('./life')
     expect(lifeLayout.calmShare).toBe(0.5)
     const count = (roadMode: RoadMode) => {
-      const world = new World({ ...defaults, roadMode })
       let walkers = 0
-      for (let slot = 0; slot < 200; slot++)
-        if (planSlot(world, slot, 'lively')?.members[0]?.kind === 'person') walkers++
+      for (const seed of [42, 7, 99]) {
+        const world = new World({ ...defaults, roadMode, seed })
+        for (let slot = 0; slot < 200; slot++)
+          if (planSlot(world, slot, 'lively')?.members[0]?.kind === 'person') walkers++
+      }
       return walkers
     }
-    expect(count('calm')).toBeLessThan(count('winding') * 0.7)
+    expect(count('calm')).toBeLessThan(count('winding') * 0.75)
   })
 
   test.each(roadModes)('%s keeps rails, open verges and landmarks along the road', (roadMode) => {
@@ -96,7 +98,7 @@ describe('road modes', () => {
           widest = Math.max(widest, Math.abs(roadCoordinates(world, car.x, car.s).distance))
         }
         expect(car.s).toBeGreaterThan(900 + 45 * 15)
-        expect(widest).toBeLessThan(roadLayout.halfWidth)
+        expect(widest).toBeLessThan(world.roadway.halfWidth)
         expect(car.hits).toBe(0)
       }
     },

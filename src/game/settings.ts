@@ -2,6 +2,7 @@ import { decodeBindings } from './controller-bindings'
 import { cruiseLimits } from './cruise'
 import { engineCars } from './engine-catalog'
 import { landscapeIds } from './landscapes'
+import { roadWidths } from './road'
 import { roadWears } from './road-condition'
 import { exhausts, rimFinishes, wheelStyles } from './styling'
 import { supercarModels } from './supercars'
@@ -35,6 +36,7 @@ export function decodeSettings(stored: unknown): Settings {
     for (const key of [
       'landscape',
       'roadMode',
+      'roadWidth',
       'season',
       'daylight',
       'weather',
@@ -59,6 +61,7 @@ export function decodeSettings(stored: unknown): Settings {
       const options: Record<typeof key, readonly string[]> = {
         landscape: landscapeIds,
         roadMode: roadModes,
+        roadWidth: roadWidths,
         season: ['summer', 'autumn', 'winter'],
         daylight: ['dawn', 'day', 'sunset', 'dusk', 'night', 'cycle'],
         weather: ['clear', 'overcast', 'rain', 'storm', 'fog'],
@@ -97,6 +100,7 @@ export function decodeSettings(stored: unknown): Settings {
       'controllerEnabled',
       'mouseEnabled',
       'blood',
+      'rocks',
       'tachometer',
     ] as const)
       if (typeof values[key] === 'boolean') result[key] = values[key]

@@ -1,16 +1,43 @@
 export const roadLayout = {
-  halfWidth: 3,
   shoulder: 0.4,
   verge: 0.8,
   surfaceRecess: 0.02,
-  railOffset: 3.4,
+  railGap: 0.4,
   railHeight: 0.78,
   railSegmentLength: 5,
-  edgeInset: 0.14,
   edgeWidth: 0.06,
   centerWidth: 0.12,
   dashLength: 3,
   dashPeriod: 6,
+}
+
+export const roadWidths = ['narrow', 'normal', 'wide'] as const
+export type RoadWidth = (typeof roadWidths)[number]
+
+export interface Roadway {
+  halfWidth: number
+  edgeInset: number
+  lane: number
+  railOffset: number
+  widening: number
+}
+
+const slimmest = 3
+
+function roadway(halfWidth: number, edgeInset: number, lane: number): Roadway {
+  return {
+    halfWidth,
+    edgeInset,
+    lane,
+    railOffset: halfWidth + roadLayout.railGap,
+    widening: halfWidth - slimmest,
+  }
+}
+
+export const roadways: Record<RoadWidth, Roadway> = {
+  narrow: roadway(slimmest, 0.14, 1.5),
+  normal: roadway(4, 0.14, 2),
+  wide: roadway(5.5, 1.3, 2.1),
 }
 
 export function guardrailAt(

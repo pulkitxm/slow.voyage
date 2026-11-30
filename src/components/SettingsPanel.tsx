@@ -49,6 +49,7 @@ import {
   qualities,
   roadModes,
   roadWear,
+  roadWidths,
   seasons,
   steeringAssists,
   vehicles,
@@ -167,6 +168,35 @@ export function SettingsPanel({
                 ))}
               </div>
               <p>{roadModes.find((item) => item.id === settings.roadMode)?.description}</p>
+            </section>
+            <section className="setting-section">
+              <h3>Road width</h3>
+              <div className="segmented">
+                {roadWidths.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={settings.roadWidth === item.id ? 'selected' : ''}
+                    aria-pressed={settings.roadWidth === item.id}
+                    onClick={() => update('roadWidth', item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p>{roadWidths.find((item) => item.id === settings.roadWidth)?.description}</p>
+              <label className="check-option">
+                <input
+                  type="checkbox"
+                  checked={settings.rocks}
+                  onChange={(event) => update('rocks', event.target.checked)}
+                />
+                Roadside rocks
+              </label>
+              <p>
+                Stones and boulders lie beside the road and stop a car that hits them. Turn them off
+                for open ground to drive across.
+              </p>
             </section>
             <section className="setting-section">
               <h3>A change of season</h3>

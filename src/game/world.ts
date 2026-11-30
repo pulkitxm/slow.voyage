@@ -1,11 +1,11 @@
 import type { ControllerBindings, ControllerMode } from './controller-bindings'
 import type { EngineId } from './engine-catalog'
-import { roadCurve, smoothStep, terrainField } from './field'
+import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from './field'
 import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
 import { type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
 import { openSurface } from './open-grid'
-import { roadCoordinates, roadLayout } from './road'
+import { type RoadWidth, roadCoordinates, roadLayout, roadways } from './road'
 import { potholeDepth, type RoadWear } from './road-condition'
 import type { Exhaust, RimFinish, WheelStyle } from './styling'
 import type { SupercarModel } from './supercars'
@@ -46,12 +46,14 @@ export type SteeringSource = 'digital' | 'analog' | 'mouse' | 'automatic'
 export interface Settings {
   landscape: Landscape
   roadMode: RoadMode
+  roadWidth: RoadWidth
   season: Season
   daylight: Daylight
   weather: Weather
   roadWear: RoadWear
   life: LifeLevel
   blood: boolean
+  rocks: boolean
   vehicle: Vehicle
   supercarModel: SupercarModel
   wheelStyle: WheelStyle
@@ -88,12 +90,14 @@ export interface Settings {
 export const defaults: Settings = {
   landscape: 'highlands',
   roadMode: 'winding',
+  roadWidth: 'normal',
   season: 'summer',
   daylight: 'day',
   weather: 'clear',
   roadWear: 'worn',
   life: 'lively',
   blood: true,
+  rocks: true,
   vehicle: 'touring',
   supercarModel: 'classic',
   wheelStyle: 'factory',
@@ -158,6 +162,13 @@ export function random(seed: number) {
 }
 export class World {
   constructor(public settings: Settings) {}
+  get roadway() {
+    return roadways[this.settings.roadWidth]
+  }
+  get course() {
+    const { landscape, roadMode, roadWidth, seed } = this.settings
+    return `${landscape}/${roadMode}/${roadWidth}/${seed}`
+  }
   road(s: number) {
     const seed = this.settings.seed
     const broad = roadCurve(s, 1200, seed),
@@ -169,11 +180,11 @@ export class World {
       broad.derivative * shape.broad +
       middle.derivative * shape.middle +
       bend.derivative * shape.bend
-    const rise = roadCurve(s, 1350, seed + 499),
-      crest = roadCurve(s + 129, 420, seed + 951)
-    const [base, riseScale, crestScale] = landscapeProfiles[this.settings.landscape].road
-    const y = base + rise.value * riseScale + crest.value * crestScale
-    const dy = rise.derivative * riseScale + crest.derivative * crestScale
+    const swell = roadCurve(s, swellLayout.span, seed + 499),
+      hills = roadHills(s + 129, seed + 951)
+    const [base, swellScale, hillScale] = landscapeProfiles[this.settings.landscape].road
+    const y = base + swell.value * swellScale + hills.value * hillScale
+    const dy = swell.derivative * swellScale + hills.derivative * hillScale
     return { x, y, dx, dy, yaw: Math.atan2(-dx, 1) }
   }
   height(position: number, s: number) {
@@ -186,13 +197,14 @@ export class World {
     const center = this.road(s)
     const x = position
     const offset = x - center.x
-    const corridor = 1 - smoothStep(clamp((Math.abs(offset) - 8) / 12, 0, 1))
+    const { halfWidth, widening } = this.roadway
+    const corridor = 1 - smoothStep(clamp((Math.abs(offset) - 8 - widening) / 12, 0, 1))
     const frame = corridor ? roadCoordinates(this, x, s) : null
     const road = frame?.road ?? center
     const level = center.y + (road.y - center.y) * corridor
     const d = offset + ((frame?.distance ?? offset) - offset) * corridor
     const distance = Math.abs(d)
-    if (distance <= roadLayout.halfWidth + roadLayout.verge) return level - roadLayout.surfaceRecess
+    if (distance <= halfWidth + roadLayout.verge) return level - roadLayout.surfaceRecess
     const profile = landscapeProfiles[this.settings.landscape]
     const hills =
       terrainField(x, s, this.settings.seed) - terrainField(center.x, s, this.settings.seed)
@@ -204,14 +216,13 @@ export class World {
           ? clamp(0.3 + Math.abs(coastDirection) * 1.4, 0, 1)
           : 0
     const basin = 1 - smoothStep(clamp((distance - coastBasin.start) / coastBasin.fade, 0, 1))
-    const coast =
-      Math.min(110, Math.max(0, distance - roadLayout.halfWidth) * 0.26) * coastFactor * basin
+    const coast = Math.min(110, Math.max(0, distance - halfWidth) * 0.26) * coastFactor * basin
     const easing = passEasing(s, profile.passSpacing, this.settings.seed, smoothStep)
     const shaped = terraced(hills * profile.relief * easing, profile.terrace, smoothStep) - coast
     const relief = profile.landform?.(shaped, x, s, d, this.settings.seed) ?? shaped
     const cut = smoothStep(clamp((relief - 0.6) / 3, 0, 1))
     const blend = smoothStep(
-      clamp((distance - roadLayout.halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),
+      clamp((distance - halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),
     )
     const natural = shelved(level - roadLayout.surfaceRecess + blend * relief)
     return padded ? levelled(this, x, s, distance, natural) : natural
@@ -219,28 +230,30 @@ export class World {
 
   guardrail(s: number, side: number) {
     const road = this.road(s)
-    const drop = road.y - this.height(road.x + side * 12, s)
+    const drop = road.y - this.height(road.x + side * (12 + this.roadway.widening), s)
     const turn = angleDifference(this.road(s + 10).yaw, this.road(s - 10).yaw)
     return drop > 1.5 || (drop > 0.4 && turn * side > 0.02)
   }
 
   sandy(height: number, distance: number) {
     return (
-      Math.abs(distance) > roadLayout.halfWidth + roadLayout.shoulder &&
+      Math.abs(distance) > this.roadway.halfWidth + roadLayout.shoulder &&
       (landscapeProfiles[this.settings.landscape].sand || height < shoreHeight)
     )
   }
 
   surface(x: number, s: number) {
     const { road, distance, s: along } = roadCoordinates(this, x, s)
-    const onRoad = Math.abs(distance) <= roadLayout.halfWidth
+    const onRoad = Math.abs(distance) <= this.roadway.halfWidth
     const grade = road.dy / (1 + road.dx * road.dx)
     if (!onRoad) {
       const ground = groundSurface(this, x, s) ?? openSurface(this, x, s)
       return { ...ground, onRoad, sand: this.sandy(ground.height, distance) }
     }
     return {
-      height: road.y - potholeDepth(this.settings.roadWear, this.settings.seed, along, distance),
+      height:
+        road.y -
+        potholeDepth(this.settings.roadWear, this.settings.seed, this.roadway, along, distance),
       onRoad,
       sand: false,
       slopeX: grade * road.dx,

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { meadowNoise } from './ground'
-import { guardrailAt, type RoadSample, roadLayout, roadPoint } from './road'
+import { guardrailAt, type RoadSample, type Roadway, roadLayout, roadPoint } from './road'
 
 export const railProfile: readonly (readonly [height: number, offset: number])[] = [
   [0.43, 0.085],
@@ -30,6 +30,7 @@ export const railLook = {
 }
 
 interface RailWorld {
+  roadway: Roadway
   road(s: number): RoadSample
   guardrail(s: number, side: number): boolean
 }
@@ -73,7 +74,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
   const span = roadLayout.railSegmentLength
   const { post, terminal } = railLook
   for (const side of [-1, 1]) {
-    const offset = side * roadLayout.railOffset
+    const offset = side * world.roadway.railOffset
     for (let s = start; s < start + length; s += span) {
       if (!guardrailAt(world, s, side)) continue
       const near = world.road(s)

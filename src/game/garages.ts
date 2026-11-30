@@ -1,6 +1,6 @@
 import { smoothStep } from './field'
 import { landscapeIds } from './landscapes'
-import { guardrailAt, roadLayout, roadPoint } from './road'
+import { guardrailAt, roadLayout, roadPoint, roadways } from './road'
 import { waterfallClearing, waterfallsNear } from './waterfalls'
 import { angleDifference, clamp, random, shoreHeight, type World } from './world'
 
@@ -17,7 +17,8 @@ export interface Garage {
 export const garageLayout = {
   stretch: 3000,
   remembered: 256,
-  roadEdge: roadLayout.halfWidth + roadLayout.shoulder,
+  attempts: 160,
+  roadEdge: roadways.narrow.halfWidth + roadLayout.shoulder,
   front: 11.5,
   back: 20,
   half: 9,
@@ -29,13 +30,13 @@ export const garageLayout = {
   pullIn: 9,
   rise: 1,
   dip: 1.8,
-  grade: 0.45,
+  grade: 0.55,
   slab: 0.06,
   sunk: 0.04,
 } as const
 
 export const padLayout = {
-  edge: roadLayout.halfWidth + roadLayout.verge,
+  edge: roadways.narrow.halfWidth + roadLayout.verge,
   ramp: 4.4,
   side: 11,
   sideFade: 8,
@@ -65,7 +66,12 @@ export function levelled(world: World, x: number, s: number, distance: number, n
   const dx = x - garage.x
   const cos = Math.cos(garage.yaw)
   const sin = Math.sin(garage.yaw)
-  const weight = padWeight(cos * ds - sin * dx, garage.side * (cos * dx + sin * ds), distance)
+  const { widening } = world.roadway
+  const weight = padWeight(
+    cos * ds - sin * dx,
+    garage.side * (cos * dx + sin * ds) - widening,
+    distance - widening,
+  )
   return weight > 0 ? natural + (garage.pad - natural) * weight : natural
 }
 
@@ -77,9 +83,14 @@ export interface GarageFrame {
   side: 1 | -1
 }
 
+function kerbFrame(world: World, s: number, side: 1 | -1, y: number): GarageFrame {
+  const road = world.road(s)
+  const kerb = roadPoint(road, s, side * world.roadway.widening)
+  return { x: kerb.x, s: kerb.s, y, yaw: road.yaw, side }
+}
+
 export function garageFrame(world: World, garage: Garage): GarageFrame {
-  const road = world.road(garage.s)
-  return { x: road.x, s: garage.s, y: garage.floor, yaw: road.yaw, side: garage.side }
+  return kerbFrame(world, garage.s, garage.side, garage.floor)
 }
 
 export function garagePoint(frame: GarageFrame, u: number, v: number) {
@@ -99,15 +110,23 @@ export function garageSpot(frame: GarageFrame, x: number, s: number) {
   return { u: cos * ds - sin * dx, v: frame.side * (cos * dx + sin * ds) }
 }
 
+const siteSpan = [-14, -9, -4.5, 0, 4.5, 9, 14] as const
+
+function siteGrade(world: World, s: number) {
+  const road = world.road(s)
+  let grade = 0
+  for (const u of siteSpan)
+    grade = Math.max(grade, Math.abs(world.road(s + u * Math.cos(road.yaw)).y - road.y))
+  return grade
+}
+
 function siteHeights(world: World, s: number, side: 1 | -1) {
   const road = world.road(s)
-  const frame = { x: road.x, s, y: road.y, yaw: road.yaw, side }
+  const frame = kerbFrame(world, s, side, road.y)
   const pad = world.road(s + garageLayout.bay.u * Math.cos(road.yaw)).y - roadLayout.surfaceRecess
   let highest = Number.NEGATIVE_INFINITY
   let lowest = Number.POSITIVE_INFINITY
-  let grade = 0
-  for (const u of [-14, -9, -4.5, 0, 4.5, 9, 14]) {
-    grade = Math.max(grade, Math.abs(world.road(s + u * Math.cos(road.yaw)).y - road.y))
+  for (const u of siteSpan) {
     for (const v of [4, 7, 11, 14, 17, 20.5]) {
       const point = garagePoint(frame, u, v)
       const height = world.natural(point.x, point.s)
@@ -115,25 +134,15 @@ function siteHeights(world: World, s: number, side: 1 | -1) {
       lowest = Math.min(lowest, height)
     }
   }
-  return { pad, highest, lowest, grade }
+  return { pad, highest, lowest }
 }
 
-let cached: {
-  landscape: string
-  roadMode: string
-  seed: number
-  stretches: Map<number, Garage | null>
-} | null = null
+let cached: { key: string; stretches: Map<number, Garage | null> } | null = null
 
 export function stretchGarage(world: World, stretch: number): Garage | null {
-  const { landscape, seed, roadMode } = world.settings
-  if (
-    !cached ||
-    cached.seed !== seed ||
-    cached.landscape !== landscape ||
-    cached.roadMode !== roadMode
-  )
-    cached = { landscape, roadMode, seed, stretches: new Map() }
+  const { landscape, seed } = world.settings
+  const key = world.course
+  if (cached?.key !== key) cached = { key, stretches: new Map() }
   const stretches = cached.stretches
   const known = stretches.get(stretch)
   if (known !== undefined) return known
@@ -144,11 +153,13 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
     seed * 6151 + Math.imul(stretch, 92821) + landscapeIds.indexOf(landscape) * 17 + 3,
   )
   let best: { garage: Garage; score: number } | null = null
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < garageLayout.attempts; attempt++) {
     const s = (stretch + 0.2 + rng() * 0.6) * length
     const side: 1 | -1 = rng() > 0.5 ? 1 : -1
     const turn = Math.abs(angleDifference(world.road(s + 25).yaw, world.road(s - 25).yaw))
     if (turn > 0.16) continue
+    const grade = siteGrade(world, s)
+    if (grade > garageLayout.grade) continue
     let railed = false
     for (let along = -30; along <= 30; along += 5)
       if (guardrailAt(world, s + along, side)) railed = true
@@ -158,10 +169,9 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
     const rise = heights.highest - heights.pad
     const dip = heights.pad - heights.lowest
     if (rise > garageLayout.rise || dip > garageLayout.dip) continue
-    if (heights.grade > garageLayout.grade) continue
-    const centre = roadPoint(world.road(s), s, side * 15)
+    const centre = roadPoint(world.road(s), s, side * (15 + world.roadway.widening))
     if (waterfallClearing(waterfallsNear(world, s), centre.x, centre.s)) continue
-    const score = turn * 20 + Math.max(0, rise) + Math.max(0, dip) * 0.5 + heights.grade
+    const score = turn * 20 + Math.max(0, rise) + Math.max(0, dip) * 0.5 + grade
     if (!best || score < best.score) {
       const road = world.road(s)
       best = {
@@ -213,7 +223,7 @@ export function nearestGarage(world: World, x: number, s: number) {
 export function garageClearing(world: World, x: number, s: number) {
   for (const garage of garagesNear(world, s, garageLayout.clearing)) {
     if (Math.abs(garage.s - s) > garageLayout.clearing) continue
-    const across = (x - world.road(s).x) * garage.side
+    const across = (x - world.road(s).x) * garage.side - world.roadway.widening
     if (across > garageLayout.roadEdge - 0.4 && across < garageLayout.back + 4) return true
   }
   return false

@@ -81,7 +81,8 @@ export function delineators(world: World, start: number, length: number) {
   const posts: THREE.BufferGeometry[] = []
   const reflectors: THREE.BufferGeometry[] = []
   const spots: { x: number; y: number; s: number }[] = []
-  const { postSpacing, postOffset, postHeight } = roadsideLayout
+  const { postSpacing, postHeight } = roadsideLayout
+  const postOffset = roadsideLayout.postOffset + world.roadway.widening
   const first = Math.ceil(start / postSpacing) * postSpacing
   for (let s = first; s < start + length; s += postSpacing) {
     const road = world.road(s)
@@ -112,7 +113,8 @@ export function delineators(world: World, start: number, length: number) {
 
 export function chevronSpots(world: World, start: number, length: number) {
   const spots: { x: number; s: number; yaw: number; side: number; ground: number }[] = []
-  const { chevronSpacing, chevronCurve, chevronOffset } = roadsideLayout
+  const { chevronSpacing, chevronCurve } = roadsideLayout
+  const chevronOffset = roadsideLayout.chevronOffset + world.roadway.widening
   const first = Math.ceil(start / chevronSpacing) * chevronSpacing
   for (let s = first; s < start + length; s += chevronSpacing) {
     const curve = roadCurvature(world, s)

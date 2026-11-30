@@ -5,7 +5,7 @@ export const desert: Scene = {
   title: 'Desert Highway',
   subtitle: 'Quiet sands. Endless skies.',
   swatch: 'linear-gradient(180deg, #d7c5ae 0 43%, #d0b27f 44% 70%, #b59668 71%)',
-  road: [18, 4, 1],
+  road: [20, 3, 12.5],
   relief: 0.45,
   terrace: 0,
   passSpacing: 0,

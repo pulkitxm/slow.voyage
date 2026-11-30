@@ -355,6 +355,7 @@ export class Terrain {
       this.grassMaterial.fieldUniforms.fieldNoiseMap,
       this.windTime,
       software,
+      world.roadway,
     )
     this.roadMaterial = this.roadSurface.material
     this.edgeMaterial = this.roadSurface.marking.material
@@ -470,17 +471,12 @@ export class Terrain {
     group.userData.groundRows = rows
     const groundSurface = new GroundSampler(ground.geometry, start, rows, this.openAt)
     yield
-    const road = roadStrip(
-      this.world,
-      start,
-      groundLayout.tileLength,
-      -roadLayout.halfWidth,
-      roadLayout.halfWidth,
-    )
+    const { halfWidth, edgeInset, widening } = this.world.roadway
+    const road = roadStrip(this.world, start, groundLayout.tileLength, -halfWidth, halfWidth)
     this.addMesh(group, road, this.roadMaterial)
     const markings: THREE.BufferGeometry[] = []
     for (const side of [-1, 1]) {
-      const edge = side * (roadLayout.halfWidth - roadLayout.edgeInset)
+      const edge = side * (halfWidth - edgeInset)
       markings.push(
         roadStrip(
           this.world,
@@ -646,7 +642,9 @@ export class Terrain {
           const s = start + rng() * groundLayout.tileLength
           const side = rng() > 0.5 ? 1 : -1
           const reach =
-            palmLayout.nearest + rng() ** 1.4 * (palmLayout.farthest - palmLayout.nearest)
+            widening +
+            palmLayout.nearest +
+            rng() ** 1.4 * (palmLayout.farthest - palmLayout.nearest)
           const size = palm ? 0.8 + rng() * 0.5 : 0.7 + rng() * 0.7
           const yaw = rng() * Math.PI * 2
           const point = roadPoint(this.world.road(s), s, side * (palm ? reach : reach * 0.6))
@@ -711,7 +709,7 @@ export class Terrain {
         const d = clustered
           ? cluster.d + (rng() - 0.5) * 35
           : (rng() > 0.5 ? 1 : -1) * (8 + rng() ** 1.6 * 350)
-        if (Math.abs(d) < (shrub ? 7 : 12)) continue
+        if (Math.abs(d) < (shrub ? 7 : 12) + widening) continue
         const x = this.world.road(s).x + d
         if (garageClearing(this.world, x, s)) continue
         const elevation = roadsidePlantHeight(this.world, x, s)
@@ -786,12 +784,12 @@ export class Terrain {
       const s = start + rng() * groundLayout.tileLength,
         d =
           (rng() > 0.5 ? 1 : -1) *
-          (roadLayout.halfWidth + roadLayout.shoulder + 0.15 + vergeStart(s) + rng() ** 2.2 * 23)
+          (halfWidth + roadLayout.shoulder + 0.15 + vergeStart(s) + rng() ** 2.2 * (23 - widening))
       const road = this.world.road(s)
       const x = road.x + d
       if (garageClearing(this.world, x, s)) continue
       const roadsideDistance = Math.abs(roadCoordinates(this.world, x, s).distance)
-      if (roadsideDistance < roadLayout.halfWidth + roadLayout.shoulder) continue
+      if (roadsideDistance < halfWidth + roadLayout.shoulder) continue
       const elevation = groundSurface.sample(x, s)
       if (elevation < 0.3 || groundSurface.normal.y < 0.65) continue
       if (elevation - road.y > 0.15 && Math.abs(d) < 18.5) {
@@ -800,11 +798,11 @@ export class Terrain {
       }
       matrix.position.set(x, elevation, -s)
       matrix.rotation.set(0, rng() * 6.28, 0)
-      const roadsideScale = (roadsideDistance - roadLayout.halfWidth - 0.05) / this.bladeFootprint
+      const roadsideScale = (roadsideDistance - halfWidth - 0.05) / this.bladeFootprint
       matrix.scale.set(
         Math.min(0.8 + rng() * 0.8, roadsideScale),
         (0.55 + rng() * 0.65) *
-          vergeHeight(roadsideDistance - roadLayout.halfWidth - roadLayout.shoulder) *
+          vergeHeight(roadsideDistance - halfWidth - roadLayout.shoulder) *
           slopeHeight(groundSurface.normal.y),
         Math.min(0.8 + rng() * 0.8, roadsideScale),
       )
@@ -829,7 +827,7 @@ export class Terrain {
   }
   update(s: number, time: number, cameraS: number, x = this.world.road(s).x) {
     this.windTime.value = time
-    this.roadSurface.update(this.world.settings.seed, s)
+    this.roadSurface.update(this.world.settings.seed, this.world.roadway, s)
     const light = this.quality === 'low'
     const ahead = this.software ? lightReach.softwareAhead : light ? lightReach.ahead : 14
     const floor = retireLine(this.wallAt())

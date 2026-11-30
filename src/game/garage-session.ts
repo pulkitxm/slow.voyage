@@ -76,6 +76,7 @@ import {
 import { GarageSpray, sprayTexture } from './garage-spray'
 import { type Garage, garageLayout } from './garages'
 import type { CoverKind } from './grime'
+import { type Roadway, roadways } from './road'
 import type { Exhaust, RimFinish, WheelStyle } from './styling'
 import { chase, clamp, damp } from './world'
 
@@ -393,6 +394,7 @@ export class GarageSession {
   private rig: BayRig | null = null
   private texture = sprayTexture()
   private side: 1 | -1 = 1
+  roadway: Roadway = roadways.narrow
   private direction: 1 | -1 = 1
   private startSpot: Spot = { u: 0, v: 0 }
   private bayPose: Pose = { x: 0, y: 0, z: 0, yaw: 0 }
@@ -565,6 +567,9 @@ export class GarageSession {
     if (this.site) this.point.transformDirection(this.site.matrixWorld)
     return Math.atan2(-this.point.x, -this.point.z)
   }
+  private get far() {
+    return this.roadway.widening * 2
+  }
   enter(garage: Garage, from: Pose, speed = 0, eye?: THREE.Vector3, look?: THREE.Vector3) {
     const site = this.sites.site(garage)
     if (!site) return false
@@ -588,7 +593,7 @@ export class GarageSession {
     const nose = begin.v + Math.max(0, Math.sin(heading)) * this.car.front + this.car.halfWidth
     if (nose > front - routeLayout.doorLead) setDoor(site.rig, 1)
     const opened = site.rig.open > 0.01 ? site.rig.open : 0
-    const entry = planEntry(begin, Math.max(0, speed), this.car, this.centre, opened)
+    const entry = planEntry(begin, Math.max(0, speed), this.car, this.centre, opened, this.far)
     this.legs = entry.legs
     this.timings = entry.timings
     this.doorAt = opened > 0 ? 0 : entry.door
@@ -650,7 +655,7 @@ export class GarageSession {
       this.parkStand(index)
     }
     this.homeCrew(true)
-    this.waiting = !crewClear(this.car, this.legs)
+    this.waiting = !crewClear(this.car, this.legs, this.far)
     if (this.waiting)
       for (const [index, member] of this.crew.entries()) {
         const deep = this.deepSpot(index)
@@ -921,7 +926,8 @@ export class GarageSession {
       this.car,
       this.centre,
       this.direction,
-      exitLane(this.side, this.direction),
+      exitLane(this.side, this.direction, this.roadway),
+      this.far,
     )
     this.exit = exit.legs
     this.exitTimings = exit.timings

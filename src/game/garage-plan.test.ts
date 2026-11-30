@@ -46,6 +46,7 @@ import {
   timedAt,
 } from './garage-route'
 import { garageLayout } from './garages'
+import { roadways } from './road'
 import { vehicleMetrics } from './vehicles'
 import { random } from './world'
 
@@ -475,7 +476,7 @@ describe('garage drive in and out', () => {
       for (const side of [1, -1] as const)
         for (const direction of [1, -1] as const) {
           const lane = exitLane(side, direction)
-          expect(Math.abs(lane)).toBe(routeLayout.exit.lane)
+          expect(Math.abs(lane)).toBe(roadways.narrow.lane)
           expect(Math.sign(lane)).toBe(side * direction)
           const route = planExit(car, bayCentre(car), direction, lane)
           const out = route.legs

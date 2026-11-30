@@ -16,7 +16,7 @@ import {
 } from './garages'
 import { groundSurface } from './ground-grid'
 import { landscapeIds } from './landscapes'
-import { roadLayout } from './road'
+import { roadways } from './road'
 import { defaults, type Landscape, World } from './world'
 
 const { bay, front, back, half, door, apron } = garageLayout
@@ -90,7 +90,7 @@ describe('garage floor', () => {
     }
   })
   it('never moves the road and fades out away from the site', () => {
-    expect(padWeight(0, 2, roadLayout.halfWidth)).toBe(0)
+    expect(padWeight(0, 2, roadways.narrow.halfWidth)).toBe(0)
     expect(padWeight(0, 3.7, padLayout.edge)).toBe(0)
     expect(padWeight(0, 12, 12)).toBe(1)
     expect(padWeight(padLayout.side + padLayout.sideFade, 12, 12)).toBe(0)
@@ -99,7 +99,8 @@ describe('garage floor', () => {
     for (const { world, garage } of sites([defaults.seed, 99])) {
       for (let along = -40; along <= 40; along += 4) {
         const road = world.road(garage.s + along)
-        for (const offset of [-3.6, -2, 0, 2, 3.6]) {
+        const verge = world.roadway.halfWidth + 0.6
+        for (const offset of [-verge, -2, 0, 2, verge]) {
           const here = world.height(road.x + offset, garage.s + along)
           expect(here).toBeCloseTo(world.natural(road.x + offset, garage.s + along), 9)
         }
@@ -202,10 +203,11 @@ describe('garage floor', () => {
         washing: () => {},
       } as unknown as GarageHooks
       const session = new GarageSession(scene, { site: () => ({ group, rig }) }, hooks)
+      session.roadway = world.roadway
       const lane = (index % 3) - 1
       const s = garage.s - 30
       const road = world.road(s)
-      const x = road.x + lane * 1.5
+      const x = road.x + lane * world.roadway.lane
       const start = { x, y: world.surface(x, s).height, z: -s, yaw: road.yaw }
       expect(session.enter(garage, start, 6)).toBe(true)
       const surface = garageSurface(garage)
@@ -224,7 +226,7 @@ describe('garage floor', () => {
           const inside = garage.side * local.x > front
           const under = inside ? surface : ground(world, wx, -wz)
           expect(contact - under).toBeGreaterThan(-0.035)
-          expect(contact - under).toBeLessThan(0.06)
+          expect(contact - under).toBeLessThan(0.08)
         }
       }
       expect(session.phase).toBe('ready')

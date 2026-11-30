@@ -112,7 +112,8 @@ export function walkPosts(world: World, base: number, side: number): Trunk[] {
   const posts: Trunk[] = []
   for (const spot of chevronSpots(world, from - 20, to - from + 40))
     if (spot.side === side) posts.push({ x: spot.x, s: spot.s, radius: lifeLayout.sign })
-  const { postSpacing, postOffset } = roadsideLayout
+  const { postSpacing } = roadsideLayout
+  const postOffset = roadsideLayout.postOffset + world.roadway.widening
   for (let s = Math.ceil((from - 5) / postSpacing) * postSpacing; s < to + 5; s += postSpacing) {
     const point = roadPoint(world.road(s), s, side * postOffset)
     posts.push({ x: point.x, s: point.s, radius: 0.07 })
@@ -228,13 +229,14 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
   const walkers =
     lifeLayout.walkers[level] * (world.settings.roadMode === 'calm' ? lifeLayout.calmShare : 1)
   const grazing = lifeLayout.herds[level] * (season === 'winter' ? 0.5 : 1)
+  const verge = lifeLayout.verge + world.roadway.widening
   if (roll < walkers) {
     for (const side of [firstSide, -firstSide]) {
       let flat = true
       for (let step = 0; step <= 6 && flat; step++) {
         const s = base + 6 + (step * (lifeLayout.slot - 12)) / 6
         const road = world.road(s)
-        for (const reach of [lifeLayout.verge, lifeLayout.verge + 2.2]) {
+        for (const reach of [verge, verge + 2.2]) {
           const point = roadPoint(road, s, side * reach)
           const ground = world.height(point.x, point.s)
           if (Math.abs(ground - road.y) > 0.55 || ground < shoreHeight + 0.4) flat = false
@@ -252,7 +254,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
         members.push({
           kind: 'person',
           along: Math.floor(index / 3) * 1.15 + (index % 3) * (0.2 + rng() * 0.4),
-          across: lifeLayout.verge + (index % 3) * 0.72,
+          across: verge + (index % 3) * 0.72,
           pace,
           phase,
           heading,
@@ -274,7 +276,7 @@ export function planSlot(world: World, slot: number, level: LifeLevel): Plan | n
     const { species: pool, ceiling } = landscapeProfiles[landscape].herds
     const kind = pool[Math.floor(rng() * pool.length)] ?? 'cow'
     for (const side of [firstSide, -firstSide]) {
-      const across = 17 + rng() * 16
+      const across = 17 + world.roadway.widening + rng() * 16
       const centre = base + lifeLayout.slot / 2
       const road = world.road(centre)
       const home = roadPoint(road, centre, side * across)
@@ -729,7 +731,7 @@ export class Life {
     calm: boolean,
     horn = false,
   ) {
-    const key = `${settings.landscape}/${settings.roadMode}/${settings.seed}/${settings.season}/${settings.life}`
+    const key = `${this.world.course}/${settings.season}/${settings.life}`
     if (key !== this.key) {
       this.key = key
       this.plans.clear()

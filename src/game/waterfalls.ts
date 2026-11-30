@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { landscapeIds, landscapeProfiles } from './landscapes'
-import { roadCoordinates, roadLayout, roadPoint } from './road'
+import { roadCoordinates, roadPoint } from './road'
 import { random, shoreHeight, type World } from './world'
 
 export const waterfallLayout = {
@@ -60,7 +60,7 @@ function trace(world: World, x: number, s: number) {
     const slope = slopeAt(world, headX, headS)
     const grade = Math.hypot(slope.x, slope.s)
     const offset = Math.abs(roadCoordinates(world, headX, headS).distance)
-    if (y < shoreHeight + 0.2 || offset < roadLayout.halfWidth + 10) break
+    if (y < shoreHeight + 0.2 || offset < world.roadway.halfWidth + 10) break
     path.push({ x: headX, y, s: headS, steep: grade })
     gentle = grade < 0.16 ? gentle + 1 : 0
     if (gentle > 3 || grade < 0.02) break
@@ -79,8 +79,8 @@ export function waterfallsNear(world: World, s: number, reach = 400): Waterfall[
 }
 
 export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
-  const { landscape, seed, roadMode } = world.settings
-  const key = `${landscape}/${roadMode}/${seed}`
+  const { landscape, seed } = world.settings
+  const key = world.course
   if (cached?.key !== key) cached = { key, stretches: new Map() }
   const known = cached.stretches.get(stretch)
   if (known) return known

@@ -18,6 +18,7 @@ export const minimapLayout = {
   roadStep: 24,
   guideDistance: 12,
   wallDash: 5,
+  roadLine: 0.66,
 } as const
 
 export interface MapPose {
@@ -246,11 +247,12 @@ export class Minimap {
       else context.lineTo(px, py)
     }
     context.lineJoin = context.lineCap = 'round'
+    const ribbon = minimapLayout.roadLine * this.world.roadway.halfWidth
     context.strokeStyle = '#1d2822b8'
-    context.lineWidth = 4.4
+    context.lineWidth = ribbon + 2.4
     context.stroke()
     context.strokeStyle = '#fbf8ec'
-    context.lineWidth = 2
+    context.lineWidth = ribbon
     context.stroke()
     for (const landmark of landmarksBetween(
       this.world,

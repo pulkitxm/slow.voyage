@@ -19,34 +19,36 @@ test('road-normal positions round trip through bends, grades and distant coordin
     const world = new World({ ...defaults, landscape })
     for (const s of [-1200, 0, 180, 450, 16280, 1000000]) {
       const road = world.road(s)
-      for (const distance of [-4, -3, -2.99, 0, 2.99, 3, 4]) {
+      const edge = world.roadway.halfWidth
+      for (const distance of [-edge - 1, -edge, -edge + 0.01, 0, edge - 0.01, edge, edge + 1]) {
         const point = roadPoint(road, s, distance)
         const frame = roadCoordinates(world, point.x, point.s)
         expect(frame.s).toBeCloseTo(s, 5)
         expect(frame.distance).toBeCloseTo(distance, 6)
         const surface = world.surface(point.x, point.s)
-        if (Math.abs(distance) < 3) {
+        if (Math.abs(distance) < edge) {
           expect(surface.onRoad).toBe(true)
           expect(surface.height).toBeCloseTo(road.y, 6)
         }
-        if (Math.abs(distance) > 3) expect(surface.onRoad).toBe(false)
+        if (Math.abs(distance) > edge) expect(surface.onRoad).toBe(false)
       }
     }
   }
 })
 
-test('pavement stays six meters wide along the road normal and clears the terrain', () => {
+test('pavement keeps its chosen width along the road normal and clears the terrain', () => {
   for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
     const world = new World({ ...defaults, landscape })
     for (const start of [-1200, 0, 360, 16200]) {
-      const mesh = roadStrip(world, start, 120, -roadLayout.halfWidth, roadLayout.halfWidth)
+      const { halfWidth } = world.roadway
+      const mesh = roadStrip(world, start, 120, -halfWidth, halfWidth)
       const position = mesh.getAttribute('position')
       for (let index = 0; index < position.count; index += 2) {
         const x = position.getX(index + 1) - position.getX(index)
         const s = -position.getZ(index + 1) + position.getZ(index)
         const along = start + (index / 2) * 5
         const road = world.road(along)
-        expect(Math.abs(Math.hypot(x, s) - 6)).toBeLessThan(0.003)
+        expect(Math.abs(Math.hypot(x, s) - halfWidth * 2)).toBeLessThan(0.003)
         expect(Math.abs(x * road.dx + s)).toBeLessThan(0.003)
         for (const edge of [index, index + 1]) {
           const ground = world.height(position.getX(edge), -position.getZ(edge))

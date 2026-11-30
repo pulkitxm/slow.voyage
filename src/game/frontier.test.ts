@@ -15,9 +15,11 @@ import {
 import { groundLayout } from './ground-grid'
 import { crownReach, sceneryLayout } from './open-scenery'
 import { CarPhysics, type Input } from './physics'
+import { roadWidths } from './road'
 import {
   closureLayout,
   closureLine,
+  closureReach,
   closureSpots,
   closureVeil,
   mistSheets,
@@ -225,22 +227,23 @@ describe('life and garages at the wall', () => {
 })
 
 describe('closure boards', () => {
-  test('the row spans the road and both verges on the wall line', () => {
-    const world = new World(defaults)
-    for (const wall of [-70, 1234.5, 80000]) {
-      const spots = closureSpots(world, wall)
-      const centre = world.road(wall).x
-      const pitch = closureLayout.board.width + closureLayout.board.gap
-      expect(spots.length).toBeGreaterThanOrEqual(8)
-      expect(Math.min(...spots.map((spot) => spot.x))).toBeLessThan(
-        centre - closureLayout.reach + pitch,
-      )
-      expect(Math.max(...spots.map((spot) => spot.x))).toBeGreaterThan(
-        centre + closureLayout.reach - pitch,
-      )
-      for (const spot of spots) expect(Number.isFinite(spot.y)).toBe(true)
-    }
-  })
+  test.each(roadWidths)(
+    'the row spans the %s road and both verges on the wall line',
+    (roadWidth) => {
+      const world = new World({ ...defaults, roadWidth })
+      const reach = closureReach(world.roadway)
+      expect(reach).toBeGreaterThan(world.roadway.railOffset + 8)
+      for (const wall of [-70, 1234.5, 80000]) {
+        const spots = closureSpots(world, wall)
+        const centre = world.road(wall).x
+        const pitch = closureLayout.board.width + closureLayout.board.gap
+        expect(spots.length).toBeGreaterThanOrEqual(8)
+        expect(Math.min(...spots.map((spot) => spot.x))).toBeLessThan(centre - reach + pitch)
+        expect(Math.max(...spots.map((spot) => spot.x))).toBeGreaterThan(centre + reach - pitch)
+        for (const spot of spots) expect(Number.isFinite(spot.y)).toBe(true)
+      }
+    },
+  )
 })
 
 describe('streaming window', () => {
@@ -402,7 +405,7 @@ describe('mist and the line across the country', () => {
         for (const post of posts) {
           expect(post.x / pitch).toBeCloseTo(Math.round(post.x / pitch), 9)
           expect(Math.abs(post.x - centre - aside)).toBeLessThanOrEqual(half)
-          expect(Math.abs(post.x - centre)).toBeGreaterThan(closureLayout.reach)
+          expect(Math.abs(post.x - centre)).toBeGreaterThan(closureReach(world.roadway))
           expect(post.y).toBe(world.surface(post.x, wall).height)
           expect(post.y).toBeGreaterThan(water)
         }

@@ -9,7 +9,7 @@ import {
   stretchGarage,
 } from './garages'
 import { landscapeIds } from './landscapes'
-import { guardrailAt, roadLayout } from './road'
+import { guardrailAt } from './road'
 import { defaults, shoreHeight, World } from './world'
 
 describe('roadside garages', () => {
@@ -58,6 +58,6 @@ describe('roadside garages', () => {
     const found = nearestGarage(world, world.road(garage.s - 20).x, garage.s - 20)
     expect(found?.garage.id).toBe(garage.id)
     expect(found?.along).toBeCloseTo(20, 5)
-    expect(roadLayout.halfWidth).toBeLessThan(garageLayout.front)
+    expect(world.roadway.halfWidth - world.roadway.widening).toBeLessThan(garageLayout.front)
   })
 })

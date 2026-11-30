@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { DrivingCamera } from './camera'
 import { CarModel } from './car'
 import { arrivalPose, createVehicleModel, vehicleArrival } from './model'
+import { levelRoad } from './road-fixture'
 import { Suspension } from './suspension'
 import { vehicleMetrics } from './vehicles'
 import { defaults, vehicles, World } from './world'
@@ -494,8 +495,9 @@ test('coach wheel openings clear full suspension travel and Ackermann steering',
 
 test.each(vehicles)('%s bonnet view shows a vehicle anchor below the road sightline', (vehicle) => {
   const world = new World({ ...defaults, vehicle })
-  const road = world.road(0)
-  const subject = { x: road.x, y: road.y, s: 0, yaw: road.yaw, speed: 0 }
+  const s = levelRoad(world, 0)
+  const road = world.road(s)
+  const subject = { x: road.x, y: road.y, s, yaw: road.yaw, speed: 0 }
   const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
   new DrivingCamera(camera).update(subject, world, 'bonnet', 1 / 60)
   camera.updateMatrixWorld()

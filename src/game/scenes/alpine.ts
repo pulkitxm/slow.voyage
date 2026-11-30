@@ -5,7 +5,7 @@ export const alpine: Scene = {
   title: 'Alpine Pass',
   subtitle: 'A little closer to the clouds.',
   swatch: 'linear-gradient(180deg, #b9ced1 0 40%, #dee3db 41% 53%, #80947e 54% 70%, #6d806e 71%)',
-  road: [100, 28, 8],
+  road: [100, 14, 14],
   relief: 2.4,
   terrace: 0,
   passSpacing: 6000,

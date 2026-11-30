@@ -78,6 +78,23 @@ hills, lakes and forests keep changing around it. Calm Drive keeps only long,
 wide curves and halves the walkers on the verge. Links to a spot carry the road
 mode.
 
+The road can be Narrow, Normal or Wide. Narrow is a country lane three metres a
+side. Normal, the default, is four metres a side, so a bus or a supercar has
+room around it in its lane. Wide is a highway eleven metres across with a paved
+shoulder outside each edge line. Rails, verges, marker posts, garages, walkers
+and road wear all move with the edge, and the world is rebuilt when the width
+changes. A link to a spot does not carry the width: the road runs through the
+same places at any width.
+
+Roadside rocks are on by default. Turning them off in the same place removes
+every stone and boulder beside the road, so nothing solid lies in the grass but
+trees, stumps and signs. Shrubs and plants stay.
+
+Every road rolls. In all seven landscapes and all three road shapes it climbs
+and descends in turn at about 3 to 5 percent, never more than 7 percent, or 8
+in the Alps, with each climb or descent about 400 to 800 m long and the crests
+and dips rounded over 200 m so a fast car stays planted.
+
 The car list's easy picks include four supercars: the mid-engine Corsa V12, the
 front-engine Aurelia GT with a twin-turbo six, the Strale Longtail with a
 flat-plane V8 and the winged Furia R with a V10. Each has its own generated body,
