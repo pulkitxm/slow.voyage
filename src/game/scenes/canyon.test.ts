@@ -3,7 +3,15 @@ import { resolve } from 'node:path'
 import { boulderLayout, planBoulders, planFlora } from '../boulders'
 import { roadCoordinates } from '../road'
 import { defaults, random, type Season, World } from '../world'
-import { canyon, canyonLand, canyonMonuments, ledge, rimCountry, stepped } from './canyon'
+import {
+  canyon,
+  canyonLand,
+  canyonMonuments,
+  canyonRoadLevel,
+  ledge,
+  rimCountry,
+  stepped,
+} from './canyon'
 
 interface Glb {
   nodes: { name?: string; translation?: number[]; scale?: number[]; mesh?: number }[]
@@ -262,5 +270,17 @@ test('each season has its own ground and keeps the red rock', () => {
     const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(rock.slice(at, at + 2), 16))
     expect(red).toBeGreaterThan((green ?? 0) * 1.5)
     expect(green).toBeGreaterThan(blue ?? 0)
+  }
+})
+
+test('the canyon draws its distant ground finer so its cliffs keep clean edges', () => {
+  expect(canyon.groundDetail).toBe(2)
+})
+
+test('the canyon knows the height of its road, so its lakes meet a cliff at the waterline', () => {
+  for (const seed of [1, 42, 977]) {
+    const world = new World({ ...defaults, landscape: 'canyon', seed })
+    for (let s = 0; s < 20000; s += 137)
+      expect(canyonRoadLevel(s, seed)).toBeCloseTo(world.road(s).y, 6)
   }
 })

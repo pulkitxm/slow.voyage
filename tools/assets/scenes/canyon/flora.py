@@ -313,7 +313,7 @@ def sandstone_material(beds, standing=0.0):
     dusted = graph.math("MULTIPLY", graph.ramp(separate.outputs["Z"], [(0.6, 0.0), (0.92, 1.0)]), 0.4)
     tone = graph.mix(dusted, tone, (0.44, 0.27, 0.15))
     if standing:
-        tone = graph.mix(1.0, tone, (1.3, 0.8, 0.56), "MULTIPLY")
+        tone = graph.mix(1.0, tone, (0.98, 0.86, 0.8), "MULTIPLY")
         rise = graph.node("ShaderNodeSeparateXYZ")
         graph.link(position, rise.inputs[0])
         foot = graph.ramp(rise.outputs["Z"], [(0.0, 1.0), (0.3 * standing, 0.38), (0.55 * standing, 0.0)])
@@ -407,7 +407,7 @@ def build_hoodoo(stem):
         points = np.vstack([points, part])
         faces += [tuple(index + offset for index in face) for face in part_faces]
     points[:, 2] -= points[:, 2].min()
-    return carve("hoodoo", stem, points, faces, 640, 7.0, float(points[:, 2].max()))
+    return carve("hoodoo", stem, points, faces, 780, 7.0, float(points[:, 2].max()))
 
 
 def build_arch(stem):

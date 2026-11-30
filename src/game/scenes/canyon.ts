@@ -14,7 +14,7 @@ import rabbitbrushUrl from '../../assets/scenes/canyon/rabbitbrush.glb?url'
 import blockUrl from '../../assets/scenes/canyon/sandstone-block.glb?url'
 import slabstoneUrl from '../../assets/scenes/canyon/sandstone-slab.glb?url'
 import yuccaUrl from '../../assets/scenes/canyon/yucca.glb?url'
-import { latticeValue, roadCurve, smoothStep } from '../field'
+import { latticeValue, roadCurve, roadHills, smoothStep, swellLayout } from '../field'
 import type { FieldTones, FloraGroup, RoadsideKind, Scene } from './scene'
 
 const share = (value: number) => smoothStep(Math.min(1, Math.max(0, value)))
@@ -116,13 +116,13 @@ export const canyonMonuments = {
   }),
   spires: monuments(260, 1.07, 307, {
     chance: [0.34, 0.1],
-    reach: [15, 44],
-    slim: [1, 3],
-    girth: 12,
+    reach: [22, 48],
+    slim: [1, 2.2],
+    girth: 20,
     height: [46, 104],
-    apron: [0.16, 0.3],
-    skirt: 46,
-    wall: 5,
+    apron: [0.1, 0.18],
+    skirt: 34,
+    wall: 7,
     ledge: 0,
     crown: 0.5,
   }),
@@ -195,7 +195,7 @@ class Survey {
 
 const surveys = Object.values(canyonMonuments).map((kind) => new Survey(kind))
 
-function standing(known: Survey, x: number, s: number, seed: number, ground: number, room: number) {
+function standing(known: Survey, x: number, s: number, seed: number, ground: number, fade: number) {
   const { kind } = known
   const { cell, cos, sin } = kind
   const along = x * cos + s * sin
@@ -225,10 +225,8 @@ function standing(known: Survey, x: number, s: number, seed: number, ground: num
       0.13 * Math.sin(angle * 3 + first) +
       0.09 * Math.sin(angle * 5 + first * 1.7) +
       0.05 * Math.sin(angle * 8 + first * 2.9)
-    const inside = Math.min(
-      (outline - radius) * metres + 1.2 * Math.sin(angle * monument.flutes + first * 4.3),
-      room - skirt,
-    )
+    const inside =
+      (outline - radius) * metres + 1.2 * Math.sin(angle * monument.flutes + first * 4.3)
     if (inside <= -skirt) continue
     let raised: number
     if (inside <= 0) raised = apron * ((inside + skirt) / skirt) ** 1.6
@@ -238,9 +236,20 @@ function standing(known: Survey, x: number, s: number, seed: number, ground: num
       raised = apron + (1 - apron) * (0.58 * lower + 0.42 * upper)
       raised += 0.24 * share((inside - monument.crest) / (kind.wall * 2.5))
     }
-    best = Math.max(best, ground + lift * raised)
+    best = Math.max(best, ground + lift * raised * fade)
   }
   return best
+}
+
+const canyonRoad = [46, 6, 13.5] as const
+
+export function canyonRoadLevel(s: number, seed: number) {
+  const [base, swell, hills] = canyonRoad
+  return (
+    base +
+    roadCurve(s, swellLayout.span, seed + 499).value * swell +
+    roadHills(s + 129, seed + 951).value * hills
+  )
 }
 
 export function canyonLand(relief: number, x: number, s: number, distance: number, seed: number) {
@@ -257,16 +266,16 @@ export function canyonLand(relief: number, x: number, s: number, distance: numbe
     Math.min(relief, 0) * (0.3 + 1.15 * rim) * (0.25 + 0.5 * rim + (0.75 - 0.5 * rim) * open)
   const floor = 20 + 190 * rim * rim
   const depth = -floor * (1 - Math.exp(sunk / floor))
-  const ground =
-    swell +
-    (walls - swell) * walled +
-    stepped(depth, 30, 0.75, 0.8 * share(rim * 1.6)) +
-    hummocks(x, s, away, seed)
+  const hold = 0.92 * share(rim * 1.6) * share(-depth / 12)
+  const waterline = hold > 0 ? canyonRoadLevel(s, seed) + 20 : 0
+  const drowned = stepped(depth + waterline, 30, 0.55, hold) - waterline
+  const ground = swell + (walls - swell) * walled + drowned + hummocks(x, s, away, seed)
   const clear = 235 - 140 * rim + 40 * roadCurve(s, 900, seed + 77).value
   const room = away - clear + 16 * Math.sin(s * 0.047 + 2 * Math.sin(x * 0.031))
-  if (room <= 18) return ground
+  if (room <= 0) return ground
+  const fade = share(room / 90)
   let height = ground
-  for (const known of surveys) height = Math.max(height, standing(known, x, s, seed, ground, room))
+  for (const known of surveys) height = Math.max(height, standing(known, x, s, seed, ground, fade))
   return height
 }
 
@@ -361,7 +370,7 @@ export const canyon: Scene = {
   title: 'Red Canyon',
   subtitle: 'Mesas and long shadows.',
   swatch: 'linear-gradient(180deg, #e3c6a8 0 43%, #c9774b 44% 70%, #a55a39 71%)',
-  road: [46, 6, 13.5],
+  road: canyonRoad,
   relief: 1.3,
   terrace: 0,
   passSpacing: 6000,
@@ -429,6 +438,7 @@ export const canyon: Scene = {
     ambient: 0.96,
   },
   landform: canyonLand,
+  groundDetail: 2,
   herds: { species: ['horse', 'sheep', 'horse', 'goat'] },
   landmarks: ['cairn', 'cabin', 'tower'],
   dust: '#c97a50',
