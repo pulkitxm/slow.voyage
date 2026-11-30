@@ -22,7 +22,9 @@ export const effectsLayout = {
   hazeShare: 0.45,
   hazeReach: 0.3,
   wispFloor: 0.12,
-  wispOpacity: 0.85,
+  wispOpacity: 0.75,
+  wispCarry: 0.15,
+  wispSunlit: 0.3,
   dustCarry: 0.55,
   dustOpacity: 0.65,
   dustSunlit: 0.18,
@@ -144,6 +146,7 @@ export class RoadEffects {
   private verge = new THREE.Color()
   private smoke = new THREE.Color('#d7dbdd')
   private sunlit = new THREE.Color('#fff4e2')
+  private wispTone = new THREE.Color()
   private mist = new THREE.Color('#dfe7ec')
   private mire = new THREE.Color()
   private drop = new THREE.Color('#c4d0d8')
@@ -174,6 +177,7 @@ export class RoadEffects {
     const tone = dirtTone(settings)
     this.grass = landscape.grass
     this.dust.set(tone.plume).lerp(this.sunlit, effectsLayout.dustSunlit)
+    this.wispTone.copy(this.dust).lerp(this.sunlit, effectsLayout.wispSunlit)
     this.mire.set(tone.mud).lerp(this.mist, 0.45)
     this.verge.set(fieldTone(settings, 'gravel', '#b3ab9c', '#e8ecee'))
     this.verge.lerp(this.dust, 0.5)
@@ -250,7 +254,7 @@ export class RoadEffects {
       const share = plume.kind === 'dust' && leading ? effectsLayout.frontDust : 1
       carry += plumeRates[plume.kind] * plume.strength * share * scale
       while (carry >= 1) {
-        carry -= plume.kind === 'dust' ? 0.4 + Math.random() * 1.2 : 1
+        carry -= plume.kind === 'dust' && plume.reach < 1 ? 0.6 + Math.random() * 1.4 : 1
         const r1 = Math.random() - 0.5
         const r2 = Math.random() - 0.5
         const r3 = Math.random()
@@ -283,14 +287,18 @@ export class RoadEffects {
             x + r1 * 0.4 - moveX * lag,
             y + (wisp ? effectsLayout.wispFloor : 0.2),
             z + r2 * 0.4 - moveZ * lag,
-            moveX * effectsLayout.dustCarry + r1 * 1.6 + rightX * fan - forwardX * fling,
+            wisp
+              ? moveX * effectsLayout.wispCarry + r1 * 0.3
+              : moveX * effectsLayout.dustCarry + r1 * 1.6 + rightX * fan - forwardX * fling,
             (0.6 + r3 * 2.2 * lift) * reach + plume.roost * (0.6 + r3 * 1.6),
-            moveZ * effectsLayout.dustCarry + r2 * 1.6 + rightZ * fan - forwardZ * fling,
+            wisp
+              ? moveZ * effectsLayout.wispCarry + r2 * 0.3
+              : moveZ * effectsLayout.dustCarry + r2 * 1.6 + rightZ * fan - forwardZ * fling,
             (2.4 + r3 * 2.4) * reach,
             (0.5 + lift * 0.25) * (0.35 + 0.65 * reach) * (wisp ? 0.45 + r3 * 1.1 : 1 + r1 * 0.5),
             (1.8 + lift * 0.8) * (0.35 + 0.65 * reach) * (wisp ? 0.6 : 1),
             wisp ? effectsLayout.wispFloor : 0.2,
-            this.tone,
+            wisp ? this.wispTone : this.tone,
             Math.min(
               effectsLayout.dustOpacity,
               (0.26 + plume.strength * 0.36 + plume.roost * 0.1) *

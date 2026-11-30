@@ -34,7 +34,7 @@ varying vec3 puffLamp;
 varying vec3 puffSun;
 varying vec3 puffView;
 varying vec3 puffWorld;
-varying float puffFloor;
+varying vec2 puffRest;
 varying float puffSmear;
 void main() {
   float age = time - start.w;
@@ -83,8 +83,8 @@ void main() {
   puffSmear = 0.0;
   vec2 aim = vec2(0.0, 1.0);
   float pace = 0.0;
-  float wisp = kind > 0.5 && kind < 1.5 ? 1.0 - smoothstep(0.14, 0.18, shape.w) : 0.0;
-  if ((kind > 1.5 && kind < 3.5) || wisp > 0.0) {
+  bool wisp = kind > 0.5 && kind < 1.5 && shape.w < 0.16;
+  if (kind > 1.5 && kind < 3.5) {
     vec3 sight = normalize(centre.xyz);
     vec3 swept = (viewMatrix * vec4(velocity - drift, 0.0)).xyz;
     swept -= sight * dot(swept, sight);
@@ -117,10 +117,6 @@ void main() {
       float c = cos(turn);
       float s = sin(turn);
       offset = mat2(c, s, -s, c) * corner * radius;
-      if (wisp > 0.0) {
-        float trail = min(pace * 0.05 + radius, radius * 3.0) * wisp;
-        offset = aim * (corner.y * (radius + trail)) + vec2(aim.y, -aim.x) * (corner.x * radius * 0.45);
-      }
     }
   }
   vec4 mvPosition = centre;
@@ -129,8 +125,17 @@ void main() {
   vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
   puffWorld = place + right * offset.x + up * offset.y;
-  float height = puffWorld.y - ground;
-  puffFloor = streak ? 1.0 : smoothstep(-0.05, radius * 0.4, height);
+  puffRest = vec2(ground, max(0.7, radius));
+  if (wisp) {
+    vec2 run = motion.xz / max(length(motion.xz), 0.0001);
+    vec3 along = vec3(run.x, 0.0, run.y);
+    vec3 across = vec3(-run.y, 0.0, run.x);
+    puffWorld = vec3(place.x, ground + 0.1, place.z) + along * (corner.y * radius * 3.0) + across * (corner.x * radius * 0.8);
+    centre = modelViewMatrix * vec4(puffWorld, 1.0);
+    gl_Position = projectionMatrix * centre;
+    puffRest = vec2(ground - 10.0, 0.12);
+    puffSmear = 0.0;
+  }
   float bloom = kind < 1.5
     ? smoothstep(0.0, kind < 0.5 ? 0.05 : 0.03, spent) * pow(1.0 - spent, kind < 0.5 ? 1.5 : 1.9)
     : kind < 2.5
@@ -172,7 +177,7 @@ varying vec3 puffLamp;
 varying vec3 puffSun;
 varying vec3 puffView;
 varying vec3 puffWorld;
-varying float puffFloor;
+varying vec2 puffRest;
 varying float puffSmear;
 void main() {
   vec2 corner = puffShape.xy;
@@ -203,8 +208,8 @@ void main() {
     float dense = kind > 1.5
       ? (1.0 - spread) * (1.0 - spread) * mix(0.5 + billow, 0.35 + grain * grain * 1.9, puffSmear)
       : smoothstep(0.12 + 0.25 * puffSmear * step(0.5, kind), 0.85, body);
-    alpha = puffTone.a * dense * puffFloor;
-    if (kind < 1.5) {
+    alpha = puffTone.a * dense * smoothstep(0.15 + 0.3 * fract(puffShape.w * 7.31), puffRest.y * (0.9 + 0.6 * fract(puffShape.w * 3.17)), puffWorld.y - puffRest.x);
+    if (kind < 1.5 && puffWorld.y - puffRest.x < 5.0) {
       vec3 fromCar = puffWorld - carOrigin;
       float beside = length(fromCar - carAxis * clamp(dot(fromCar, carAxis), -carSize.x, carSize.x));
       alpha *= smoothstep(carSize.y * 0.75, carSize.y * 0.75 + 0.6, beside);
