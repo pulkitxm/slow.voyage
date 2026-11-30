@@ -8,14 +8,14 @@ import { clamp, type Settings, shoreHeight, type World } from './world'
 export const minimapLayout = {
   size: 188,
   radius: 82,
-  range: 1600,
-  carDrop: 0.22,
-  cells: 96,
-  cell: 48,
-  refresh: 300,
-  rowsPerStep: 6,
-  roadSpan: 2600,
-  roadStep: 24,
+  range: 320,
+  carDrop: 0.42,
+  cells: 140,
+  cell: 10,
+  refresh: 150,
+  rowsPerStep: 8,
+  roadSpan: 700,
+  roadStep: 6,
   guideDistance: 12,
   wallDash: 5,
 } as const
@@ -90,6 +90,11 @@ export function roadGuide(world: World, pose: MapPose) {
 
 export function wallLine(pose: MapPose, wall: number, zoom: number) {
   return (pose.s - wall) * zoom
+}
+
+export const mapReach = {
+  ahead: minimapLayout.range * (1 + minimapLayout.carDrop),
+  behind: minimapLayout.range * (1 - minimapLayout.carDrop),
 }
 
 interface Raster {
@@ -220,6 +225,12 @@ export class Minimap {
     context.fillRect(0, 0, size, size)
     context.translate(center, carY)
     context.rotate(pose.yaw)
+    const closed = wallLine(pose, this.wall, zoom)
+    if (closed < size * 2) {
+      context.beginPath()
+      context.rect(-size * 2, -size * 2, size * 4, size * 2 + closed)
+      context.clip()
+    }
     if (this.raster) {
       const span = cells * cell
       context.imageSmoothingEnabled = true
@@ -237,7 +248,7 @@ export class Minimap {
       context.fillRect(-size, -size, size * 2, size * 2)
     }
     const guide = roadGuide(this.world, pose)
-    const first = Math.floor((guide.s - roadSpan) / roadStep) * roadStep
+    const first = Math.floor(Math.max(guide.s - roadSpan, this.wall) / roadStep) * roadStep
     context.beginPath()
     for (let s = first; s <= guide.s + roadSpan; s += roadStep) {
       const px = (this.world.road(s).x - pose.x) * zoom
@@ -274,10 +285,7 @@ export class Minimap {
       }
       context.restore()
     }
-    const closed = wallLine(pose, this.wall, zoom)
     if (closed < size * 2) {
-      context.fillStyle = 'rgba(226, 232, 228, 0.62)'
-      context.fillRect(-size * 2, closed, size * 4, size * 2)
       context.lineCap = 'butt'
       context.beginPath()
       context.moveTo(-size * 2, closed)
