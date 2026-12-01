@@ -242,6 +242,8 @@ function meadowNoiseTexture() {
   return texture
 }
 export const sheerLook = {
+  span: 2.5,
+  reach: 6,
   soft: 0.42,
   rag: 0.36,
   ragScale: 0.9,
