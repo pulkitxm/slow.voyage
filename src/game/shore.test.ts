@@ -121,12 +121,15 @@ test('rock, bank, gravel and shore lookups run only where they can show', () => 
     expect(source.indexOf(lookup)).toBe(at)
   }
   inside('if (cutFace > 0.0) {', 'bankPatch = fieldVariationAt')
-  inside('if (rockBlend > 0.0) {', 'rockMapAt(fieldRockColorMap, rockUvX)')
+  inside('if (rockBlend > 0.0) {', 'rockMapAt(fieldRockColorMap, rockUvX, rockRateX)')
   inside(
     `if (rockBlend > 0.0 && sheerFar < ${sheerLook.bare.toFixed(3)}) {\n  vec3 rockNormalX`,
-    'rockMapAt(fieldRockMap, rockUvX)',
+    'rockMapAt(fieldRockMap, rockUvX, rockRateX)',
   )
-  inside(`if (sheerFar < ${sheerLook.bare.toFixed(3)}) {`, 'rockMapAt(fieldRockColorMap, rockUvX)')
+  inside(
+    `if (sheerFar < ${sheerLook.bare.toFixed(3)}) {`,
+    'rockMapAt(fieldRockColorMap, rockUvX, rockRateX)',
+  )
   inside('if (fieldHeight < 1.4) {', 'float foamWidth')
   const gate = /if \(fieldRoadDistance < ([\d.]+)\) \{/.exec(source)
   expect(Number(gate?.[1])).toBeGreaterThanOrEqual(0.85 + 0.175 + verge.rag / 2)
@@ -174,7 +177,7 @@ test('the gravel shoulder ends where the roadside grass begins and is stony rath
   material.onBeforeCompile(shader, {} as THREE.WebGLRenderer)
   const source = shader.fragmentShader
   expect(source).toContain(
-    `float gravelWidth = ${verge.width.toFixed(2)} + ${verge.wander.toFixed(2)} * (0.5 + 0.5 * sin(gravelAlong * 0.9 + sin(gravelAlong * 0.23) * 2.0))`,
+    `float gravelWidth = ${verge.width.toFixed(2)} + ${verge.wander.toFixed(2)} * (0.5 + 0.5 * sin(gravelAlong * 0.9 + originPhase(-0.9) + sin(gravelAlong * 0.23 + originPhase(-0.23)) * 2.0))`,
   )
   expect(source).toContain('float gravelPebble = stoneAt(')
   expect(source).toContain('float gravelApron')

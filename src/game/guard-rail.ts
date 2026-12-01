@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { meadowNoise } from './ground'
+import { originSteps } from './origin'
 import { guardrailAt, type RoadSample, type Roadway, roadLayout, roadPoint } from './road'
 
 export const railProfile: readonly (readonly [height: number, offset: number])[] = [
@@ -124,6 +125,7 @@ export function guardRailMaterial(noise: THREE.IUniform) {
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.fieldNoiseMap = noise
+    shader.uniforms.originSteps = originSteps
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
       '#include <common>\nvarying vec3 railPosition;',
@@ -142,11 +144,11 @@ ${meadowNoise}`,
       '#include <color_fragment>',
       `#include <color_fragment>
 float railAlong = railPosition.x * 0.6 + railPosition.z;
-float railSpangle = fieldGrainAt(vec2(railAlong * 19.0, railPosition.y * 23.0));
-float railCloud = fieldVariationAt(vec2(railAlong, railPosition.y * 2.0) * 21.0 + vec2(5.0, 31.0));
-float railStreak = fieldGrainAt(vec2(railAlong * 27.0, railPosition.y * 2.3));
+float railSpangle = fieldGrainAt(vec2(railAlong * 19.0, railPosition.y * 23.0), vec2(19.0, 0.0));
+float railCloud = fieldVariationAt(vec2(railAlong, railPosition.y * 2.0) * 21.0 + vec2(5.0, 31.0), vec2(21.0, 0.0));
+float railStreak = fieldGrainAt(vec2(railAlong * 27.0, railPosition.y * 2.3), vec2(27.0, 0.0));
 float railGrime = smoothstep(0.5, 0.95, railStreak * 0.6 + railCloud * 0.5) * 0.55;
-float railRust = smoothstep(0.74, 0.82, fieldVariationAt(vec2(railAlong, railPosition.y * 4.0) * 3.3 + vec2(71.0, 3.0))) * smoothstep(0.45, 0.8, railSpangle);
+float railRust = smoothstep(0.74, 0.82, fieldVariationAt(vec2(railAlong, railPosition.y * 4.0) * 3.3 + vec2(71.0, 3.0), vec2(3.3, 0.0))) * smoothstep(0.45, 0.8, railSpangle);
 diffuseColor.rgb *= 0.84 + railSpangle * 0.12 + railCloud * 0.14;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.19, 0.16), railGrime);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.14, 0.07), railRust * 0.8);`,

@@ -41,7 +41,7 @@ export function shadePlant(material: THREE.MeshStandardMaterial, base: number, r
         `#include <begin_vertex>
 plantLift = clamp((position.y - plantSpan.x) / plantSpan.y, 0.0, 1.0);
 #ifdef USE_INSTANCING
-plantCast = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+plantCast = fract(sin(dot(instanceMatrix[0].xz, vec2(12.9898, 78.233)) * 61.7) * 43758.5453);
 #else
 plantCast = 0.5;
 #endif`,

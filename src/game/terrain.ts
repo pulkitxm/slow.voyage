@@ -37,6 +37,7 @@ import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
 import { OpenGround } from './open-ground'
 import { easySceneryLayout, lightSceneryLayout, OpenScenery, sceneryLayout } from './open-scenery'
+import { originSteps } from './origin'
 import { fernGeometry, palmGeometry, palmLayout, palmMaterial } from './palms'
 import { carFrame, type Driver } from './reactions'
 import { roadCoordinates, roadLayout, roadPoint } from './road'
@@ -312,8 +313,9 @@ export class Terrain {
       shader.uniforms.fieldDryness = this.grassMaterial.fieldUniforms.fieldDryness
       shader.uniforms.fieldMeadowShade = this.grassMaterial.fieldUniforms.fieldMeadowShade
       shader.uniforms.fieldNoiseMap = this.grassMaterial.fieldUniforms.fieldNoiseMap
+      shader.uniforms.originSteps = originSteps
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${grassVertexHead}\n${meadowNoise}`)
+        .replace('#include <common>', `#include <common>\n${meadowNoise}\n${grassVertexHead}`)
         .replace(
           '#include <defaultnormal_vertex>',
           `#include <defaultnormal_vertex>\n${grassVertexNormal}`,

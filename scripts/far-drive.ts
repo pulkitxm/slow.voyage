@@ -234,6 +234,9 @@ async function drive(km: number) {
   const { browser, page } = await openCapture(1280, 720, 1)
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text().slice(0, 400))
+  })
   try {
     await page.addInitScript((quality) => {
       localStorage.setItem(

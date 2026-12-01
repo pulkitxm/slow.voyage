@@ -50,11 +50,13 @@ varying float grassHeight;
 float grassCell(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
-float grassPatch(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 f = fract(p);
+float grassPatch(vec2 p, vec2 perMetre) {
+  vec2 carry = originCarry(perMetre);
+  vec2 shifted = p + carry;
+  vec2 cell = floor(shifted) + vec2(originWhole(perMetre.x, carry.x), originWhole(perMetre.y, carry.y));
+  vec2 f = fract(shifted);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(grassCell(cell), grassCell(cell + vec2(1.0, 0.0)), f.x), mix(grassCell(cell + vec2(0.0, 1.0)), grassCell(cell + vec2(1.0, 1.0)), f.x), f.y);
+  return mix(mix(grassCell(mod(cell, 1024.0)), grassCell(mod(cell + vec2(1.0, 0.0), 1024.0)), f.x), mix(grassCell(mod(cell + vec2(0.0, 1.0), 1024.0)), grassCell(mod(cell + vec2(1.0, 1.0), 1024.0)), f.x), f.y);
 }`
 
 export const grassVertexNormal = `mat3 grassInstance = mat3(instanceMatrix);
@@ -64,12 +66,12 @@ fieldGrassNormal = normalMatrix * grassNormal * vec3(0.0, 1.0, 0.0);`
 
 export function grassVertexBody(full: number, end: number) {
   return `vec3 root = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-fieldGrassField = vec3(fieldVariationAt(root.xz), fieldMeadowAt(root.xz), fieldVariationAt(root.xz * 0.13 + vec2(17.3, 61.9)));
-fieldGrassVariation = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
-grassLush = clamp(grassPatch(root.xz * 0.29) * 0.6 + grassPatch(root.xz * 0.073 + vec2(13.7, 4.1)) * 0.6 - 0.1, 0.0, 1.0);
+fieldGrassField = vec3(fieldVariationAt(root.xz, vec2(0.0, 1.0)), fieldMeadowAt(root.xz, vec2(0.0, 1.0)), fieldVariationAt(root.xz * 0.13 + vec2(17.3, 61.9), vec2(0.0, 0.13)));
+fieldGrassVariation = fract(sin(dot(instanceMatrix[0].xz, vec2(12.9898, 78.233)) * 61.7) * 43758.5453);
+grassLush = clamp(grassPatch(root.xz * 0.29, vec2(0.0, 0.29)) * 0.6 + grassPatch(root.xz * 0.073 + vec2(13.7, 4.1), vec2(0.0, 0.073)) * 0.6 - 0.1, 0.0, 1.0);
 grassHeight = position.y * 2.0;
 transformed.y *= mix(${grassLook.rise.low.toFixed(2)}, ${grassLook.rise.high.toFixed(2)}, grassLush) * mix(0.82, 1.18, fract(fieldGrassVariation * 5.37));
-float wind = sin(root.x * 0.3 + root.z * 0.15 + windTime * 1.8);
+float wind = sin(root.x * 0.3 + root.z * 0.15 + originPhase(0.15) + windTime * 1.8);
 transformed.xz += vec2(wind, wind * 0.6) * position.y * position.y * 0.18;
 float grassDistance = length((viewMatrix * vec4(root, 1.0)).xyz);
 transformed *= 1.0 - smoothstep(${full.toFixed(1)}, ${end.toFixed(1)}, grassDistance);`
