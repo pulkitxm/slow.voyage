@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { type AtmosphereProfile, sunDirection } from './atmosphere'
-import { type Landscape, landscapeProfiles } from './landscapes'
-import { fordDepth, fordShelf } from './world'
+import { iced, type Landscape, landscapeProfiles } from './landscapes'
+import { fordDepth, fordShelf, type Settings } from './world'
 
 export const waterOptics = { waveLift: 0.22, sheen: 0.72, low: 0.02, high: 0.45 }
 export const shoreMap = { size: 256, cell: 3, deepest: 8, land: 2 }
@@ -14,6 +14,8 @@ export const waterBody = {
   calmDepth: 1.5,
   edge: 0.45,
 } as const
+
+export const openWinter = { saturation: 0.4, lightness: 0.8, bed: '#4e585d' } as const
 
 export function bedDepth(height: number) {
   if (height >= 0) return -Math.min(height, shoreMap.land)
@@ -109,6 +111,7 @@ export function waterSheen(facing: number) {
 export class Water {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   shore: ShoreDepth | null
+  private hue = { h: 0, s: 0, l: 0 }
   constructor(scene: THREE.Scene, height?: (x: number, s: number) => number) {
     this.shore = height ? new ShoreDepth(height) : null
     const material = new THREE.ShaderMaterial({
@@ -246,25 +249,34 @@ void main() {
     }
     if (this.mesh.material.uniforms.time) this.mesh.material.uniforms.time.value = time
   }
-  setAppearance(winter: boolean, profile: AtmosphereProfile, landscape: Landscape = 'highlands') {
+  setAppearance(settings: Pick<Settings, 'landscape' | 'season'>, profile: AtmosphereProfile) {
+    const { landscape } = settings
+    const winter = settings.season === 'winter'
+    const frozen = iced(settings)
     const light =
       Math.min(
         1,
         Math.max(0.08, (profile.sunlight / 2.5) * 0.55 + (profile.ambient / 2.6) * 0.45),
       ) ** 1.4
+    const thawed = winter && !frozen
     this.mesh.material.uniforms.bedColor?.value
-      .copy(bedTone(landscape, winter))
+      .copy(thawed ? new THREE.Color(openWinter.bed) : bedTone(landscape, winter))
       .multiplyScalar(light)
     this.mesh.material.uniforms.sunDirection?.value.copy(sunDirection(profile.sunHeight))
     this.mesh.material.uniforms.sunColor?.value.set(profile.sun)
     if (this.mesh.material.uniforms.glitter)
       this.mesh.material.uniforms.glitter.value = profile.sunGlow * 1.5
-    this.mesh.material.uniforms.deepColor?.value.set(winter ? profile.frozenWater : profile.water)
+    const deep: THREE.Color | undefined = this.mesh.material.uniforms.deepColor?.value
+    deep?.set(frozen ? profile.frozenWater : profile.water)
+    if (deep && thawed) {
+      deep.getHSL(this.hue)
+      deep.setHSL(this.hue.h, this.hue.s * openWinter.saturation, this.hue.l * openWinter.lightness)
+    }
     this.mesh.material.uniforms.skyColor?.value.set(profile.waterSky)
     this.mesh.material.uniforms.horizonColor?.value.set(profile.horizon)
     this.mesh.material.uniforms.zenithColor?.value.set(profile.sky)
     if (this.mesh.material.uniforms.frozen)
-      this.mesh.material.uniforms.frozen.value = winter ? 1 : 0
+      this.mesh.material.uniforms.frozen.value = frozen ? 1 : 0
   }
   dispose() {
     this.shore?.dispose()

@@ -273,6 +273,12 @@ function mixProfiles(from: AtmosphereProfile, to: AtmosphereProfile, amount: num
   return mixed
 }
 
+const lowSun: readonly DayPhase[] = ['dawn', 'sunset', 'dusk']
+
+export function phaseAir(air: Air | undefined, phase: DayPhase) {
+  return air?.low && lowSun.includes(phase) ? { ...air, ...air.low } : air
+}
+
 export function atmosphereProfile(
   settings: Pick<Settings, 'daylight' | 'weather' | 'season'> &
     Partial<Pick<Settings, 'landscape'>>,
@@ -280,9 +286,18 @@ export function atmosphereProfile(
 ): AtmosphereProfile {
   const air = settings.landscape ? landscapeProfiles[settings.landscape].air : undefined
   if (settings.daylight !== 'cycle')
-    return aired(phaseProfile(settings.daylight, settings.weather, settings.season), air)
+    return aired(
+      phaseProfile(settings.daylight, settings.weather, settings.season),
+      phaseAir(air, settings.daylight),
+    )
   const stage = cycleStage(clock)
   const from = phaseProfile(stage.from, settings.weather, settings.season)
+  if (air?.low) {
+    const lit = aired(from, phaseAir(air, stage.from))
+    if (!stage.blend) return lit
+    const next = phaseProfile(stage.to, settings.weather, settings.season)
+    return mixProfiles(lit, aired(next, phaseAir(air, stage.to)), stage.blend)
+  }
   return aired(
     stage.blend
       ? mixProfiles(from, phaseProfile(stage.to, settings.weather, settings.season), stage.blend)

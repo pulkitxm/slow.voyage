@@ -1,7 +1,7 @@
 import { cycleStage, type DayPhase } from './atmosphere'
 import { Noise } from './dsp'
 import { smoothStep } from './field'
-import { landscapeProfiles } from './landscapes'
+import { iced, landscapeProfiles } from './landscapes'
 import { waterfallsNear } from './waterfalls'
 import { woodlandCoverage } from './woodland'
 import { clamp, type Settings, shoreHeight, type World } from './world'
@@ -155,7 +155,7 @@ export function ambienceLevels(
   out.breeze = breezes[settings.weather] * (1 - 0.5 * around.enclosure)
   out.leaves = around.forest * (0.25 + breezes[settings.weather]) * (winter ? 0.4 : 1)
   const sea = profile.coast !== 'none'
-  const frozen = winter ? 0.3 : 1
+  const frozen = iced(settings) ? 0.3 : 1
   out.water = sea ? around.water * 0.35 * frozen : around.water * frozen
   out.surf = sea ? around.water * frozen : 0
   out.falls = around.falls * frozen

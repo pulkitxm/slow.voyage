@@ -1,50 +1,393 @@
-import type { Scene } from './scene'
+import birchUrl from '../../assets/scenes/fjord/birch.webp'
+import bareBirchUrl from '../../assets/scenes/fjord/birch-bare.webp'
+import scrubUrl from '../../assets/scenes/fjord/birch-scrub.webp'
+import bareScrubUrl from '../../assets/scenes/fjord/birch-scrub-bare.webp'
+import slimBirchUrl from '../../assets/scenes/fjord/birch-slim.webp'
+import bareSlimBirchUrl from '../../assets/scenes/fjord/birch-slim-bare.webp'
+import rowanUrl from '../../assets/scenes/fjord/rowan.webp'
+import bareRowanUrl from '../../assets/scenes/fjord/rowan-bare.webp'
+import settlementUrl from '../../assets/scenes/fjord/settlement.glb?url'
+import tundraUrl from '../../assets/scenes/fjord/tundra.glb?url'
+import willowUrl from '../../assets/scenes/fjord/willow.webp'
+import bareWillowUrl from '../../assets/scenes/fjord/willow-bare.webp'
+import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from '../field'
+import type { FieldTones, Landform, RoadsideKind, Scene } from './scene'
 import {
   bush,
   fernSmall,
   fernTall,
   scatteredRocks,
   shrub,
+  slab,
   smallBush,
   stockRocks,
   stump,
 } from './stock'
 
+type Span = RoadsideKind['size']
+
+const plant = (part: string, size: Span): RoadsideKind => ({
+  url: tundraUrl,
+  part,
+  size,
+  solid: 0,
+  glow: 1.6,
+})
+
+const building = (part: string, size: Span, solid: number): RoadsideKind => ({
+  url: settlementUrl,
+  part,
+  size,
+  solid,
+  glow: 1.5,
+})
+
+const bedrock: RoadsideKind = { ...slab, size: [3.5, 8] }
+
+const kinds = {
+  ...stockRocks,
+  stump,
+  fernTall,
+  fernSmall,
+  shrub,
+  bush,
+  smallBush,
+  bedrock,
+  juniper: plant('juniper', [0.9, 1.9]),
+  heather: { ...plant('heather_summer', [1.2, 2.6]), glow: 1.5, looks: { autumn: 'fadedHeather' } },
+  fadedHeather: { ...plant('heather_autumn', [1.2, 2.6]), glow: 1.5 },
+  dwarfBirch: { ...plant('birch_summer', [1.1, 2.2]), looks: { autumn: 'turnedBirch' } },
+  turnedBirch: plant('birch_autumn', [1.1, 2.2]),
+  cottongrass: plant('cottongrass', [0.7, 1.1]),
+  rorbu: { ...building('rorbu', [7, 8.6], 0.36), looks: { winter: 'snowyRorbu' } },
+  sjohus: { ...building('sjohus', [7.8, 9.4], 0.38), looks: { winter: 'snowySjohus' } },
+  naust: { ...building('naust', [8, 10], 0.34), looks: { winter: 'snowyNaust' } },
+  snowyRorbu: building('rorbu_snow', [7, 8.6], 0.36),
+  snowySjohus: building('sjohus_snow', [7.8, 9.4], 0.38),
+  snowyNaust: building('naust_snow', [8, 10], 0.34),
+  hjell: building('hjell', [11, 15], 0.25),
+}
+
+const shoreline = { band: [14, 110], bias: 1, slope: 0.18, altitude: [1.4, 4.5] } as const
+
+const strand = { band: [440, 480], slope: 0.25, altitude: [1.4, 14] } as const
+
+const share = (value: number) => smoothStep(Math.min(1, Math.max(0, value)))
+
+const road = [17.5, 2, 12.5] as const
+
+export const fjordDatum = 9
+
+const roadLevel = (s: number, seed: number) =>
+  road[0] +
+  roadCurve(s, swellLayout.span, seed + 499).value * road[1] +
+  roadHills(s + 129, seed + 951).value * road[2]
+
+export const fjordShore = {
+  from: 120,
+  full: 400,
+  foot: 12,
+  keep: 520,
+  out: 760,
+  sink: 30,
+  ease: 22,
+  height: 150,
+  swell: 110,
+  least: 60,
+  crown: 1.2,
+  crag: 70,
+  ridge: 0.7,
+  point: 12,
+} as const
+
+export const fjordBluffs = {
+  length: 420,
+  gate: 0.35,
+  soft: 0.25,
+  near: 46,
+  spread: 30,
+  ragged: 6,
+  knuckle: 9,
+  ledge: 7,
+  shelf: 0.75,
+  low: 13,
+  high: 24,
+  steep: 1.7,
+  upper: 0.32,
+  run: 34,
+} as const
+
+export const fjordRange = {
+  line: 800,
+  wander: 200,
+  width: 150,
+  crest: 300,
+  gap: -0.3,
+  soft: 0.2,
+  ribs: 46,
+  flutes: 17,
+  apron: 0.36,
+  skirt: 0.2,
+  wooded: 0.6,
+  toe: 8,
+  bench: 40,
+  tread: 0.55,
+  ledges: 0.4,
+  shelf: 90,
+  landing: 18,
+  strand: -3.6,
+  lift: 2,
+  round: 30,
+} as const
+
+const bench = (value: number, step: number, tread: number, strength: number) => {
+  const level = value / step
+  const floor = Math.floor(level)
+  const stepped = (floor + share((level - floor - tread) / (1 - tread))) * step
+  return value + strength * (stepped - value)
+}
+
+interface Along {
+  s: number
+  seed: number
+  bluff: number
+  edge: number
+  cliff: number
+  datum: number
+  standing: number
+  line: number
+  tall: number
+  strand: number
+  wooded: number
+  ledged: number
+}
+
+const remembered: (Along | null)[] = [null, null]
+
+const alongRoad = (s: number, side: number, seed: number): Along => {
+  const known = remembered[side]
+  if (known && known.s === s && known.seed === seed) return known
+  const cliffs = fjordBluffs
+  const range = fjordRange
+  const bluffStanding = share(
+    (roadCurve(s + 61, cliffs.length, seed + 9001 + side * 41).value - cliffs.gate) / cliffs.soft,
+  )
+  const along: Along = {
+    s,
+    seed,
+    bluff: bluffStanding,
+    edge:
+      cliffs.near +
+      cliffs.spread * (0.5 + 0.5 * roadCurve(s + 5, 300, seed + 9109 + side * 7).value) +
+      cliffs.ragged * roadCurve(s, 48, seed + 9157 + side * 5).value,
+    cliff:
+      bluffStanding *
+      (cliffs.low +
+        (cliffs.high - cliffs.low) *
+          (0.5 + 0.5 * roadCurve(s + 19, 230, seed + 9203 + side).value)),
+    datum: fjordDatum - roadLevel(s, seed),
+    standing: share(
+      (roadCurve(s + 300, 800, seed + 3301 + side * 577).value - range.gap) / range.soft,
+    ),
+    line:
+      range.line +
+      range.wander * roadCurve(s, 1700, seed + 2203 + side * 911).value +
+      range.ribs * roadCurve(s + 13, 170, seed + 5501 + side * 71).value +
+      range.flutes * roadCurve(s + 7, 64, seed + 5903 + side * 37).value,
+    tall: 0.75 + 0.45 * roadCurve(s + 90, 620, seed + 4409 + side * 353).value,
+    strand: share((roadCurve(s + 170, 520, seed + 7741 + side * 19).value + 0.25) / 0.3),
+    wooded:
+      range.wooded +
+      (1 - range.wooded) * (0.5 + 0.5 * roadCurve(s + 41, 380, seed + 6607 + side * 29).value),
+    ledged: range.ledges * share(0.5 + 0.8 * roadCurve(s + 23, 260, seed + 8123 + side * 13).value),
+  }
+  remembered[side] = along
+  return along
+}
+
+const bluff = (relief: number, x: number, s: number, away: number, along: Along, seed: number) => {
+  const cliffs = fjordBluffs
+  const standing = along.bluff
+  if (standing <= 0) return relief
+  const edge =
+    along.edge + cliffs.knuckle * (terrainField(x * 4.7 + 610, s * 4.7 - 830, seed + 9311) / 60)
+  const height = along.cliff
+  const face = height / cliffs.steep
+  const climb = away - edge
+  if (climb <= 0) return relief
+  const lift = bench(height * share(climb / face), cliffs.ledge, 0.45, cliffs.shelf)
+  return relief + lift + standing * cliffs.upper * Math.min(cliffs.run, Math.max(0, climb - face))
+}
+
+const walls: Landform = (ground, x, s, distance, seed) => {
+  const away = Math.abs(distance)
+  const along = alongRoad(s, distance < 0 ? 0 : 1, seed)
+  const relief = bluff(ground, x, s, away, along, seed)
+  const shore = fjordShore
+  const reach = share((away - shore.from) / (shore.full - shore.from))
+  if (reach <= 0) return relief
+  const kept = 1 - share((away - shore.keep) / (shore.out - shore.keep))
+  const rise = Math.max(0, relief - shore.foot) * kept
+  const rough = terrainField(x * 2.3 + 900, s * 2.3 - 500, seed + 97)
+  const jagged = Math.max(0, 1 - (Math.hypot(rough, shore.point) - shore.point) / 60)
+  const datum = along.datum
+  let near = datum - shore.sink
+  if (rise > 0) {
+    const massif = terrainField(x * 0.6 + 4100, s * 0.6 - 2300, seed + 311)
+    const top =
+      Math.max(shore.least, shore.height * (1 + massif / shore.swell)) *
+      (0.7 + 0.6 * jagged * jagged)
+    const lifted = 1 - Math.exp(-rise / shore.ease)
+    const crest = terrainField(x * 3.4 - 1700, s * 3.4 + 2900, seed + 131)
+    const ridge = Math.max(0, 1 - Math.abs(crest) / shore.crag)
+    near +=
+      (shore.sink + top) * lifted +
+      rise * shore.crown +
+      top * shore.ridge * lifted * lifted * (ridge * ridge - 0.35)
+  }
+  const range = fjordRange
+  const standing = along.standing
+  if (standing <= 0) return relief + reach * (near - relief)
+  const line = along.line + rough * 0.5
+  const tall = range.crest * standing * along.tall * (0.8 + 0.4 * jagged) * (1 + rough / 1400)
+  if (tall <= 0) return relief + reach * (near - relief)
+  const inside = range.width * (0.7 + tall / 500) * 0.8
+  const span = away < line ? inside : inside * 1.44
+  const up = Math.max(0, 1 - (Math.hypot(away - line, range.round) - range.round) / span)
+  const foot = line - inside
+  const landing =
+    along.strand *
+    share((away - foot + range.shelf * (0.6 + 0.4 * jagged)) / range.landing) *
+    (1 - share((away - foot - 30) / 20))
+  const flat = datum + range.strand + range.lift * share(0.5 + rough / 400)
+  const shelved = (height: number) => (height < flat ? height + landing * (flat - height) : height)
+  if (up <= 0) return relief + reach * (shelved(near) - relief)
+  const apron = range.apron * along.wooded
+  const skirt = range.skirt * along.wooded
+  const face =
+    away > line
+      ? up ** 0.8
+      : up < apron
+        ? (skirt * up) / apron
+        : skirt + (1 - skirt) * ((up - apron) / (1 - apron)) ** 0.8
+  const height = (range.toe + tall) * face
+  const step = range.bench * (0.6 + 0.3 * jagged + 0.5 * share(0.5 + rough / 90))
+  const climbed = bench(height, step, range.tread, along.ledged)
+  const far = datum - range.toe + climbed
+  return relief + reach * (shelved(Math.max(near, far)) - relief)
+}
+
+const field: FieldTones = {
+  dry: '#7a844e',
+  dryness: 0.42,
+  shade: [0.7, 0.82, 0.64],
+  rock: '#6d6a64',
+  soil: '#4f4a3c',
+  gravel: '#96999b',
+}
+
 export const fjord: Scene = {
   title: 'Northern Lakes',
-  subtitle: 'Still water. Snowy tops.',
-  swatch: 'linear-gradient(180deg, #c9d8dd 0 40%, #e4e9e6 41% 50%, #6f8fa3 51% 72%, #8c9160 73%)',
-  road: [17.5, 2, 12.5],
+  subtitle: 'Sheer walls. Still water.',
+  swatch:
+    'linear-gradient(180deg, #c3d3de 0 26%, #eef2f3 27% 34%, #6f757c 35% 58%, #3f5a3a 59% 66%, #2c4658 67%)',
+  road,
   relief: 1.25,
   terrace: 0,
   passSpacing: 0,
   coast: 'both',
   sand: false,
-  shore: true,
-  snowLine: 62,
-  treeLine: 54,
-  woodland: { threshold: 0.2, evergreen: 0.9, start: 40 },
-  roadside: { trees: 12, shrubs: 120, conifers: 0.85, narrow: 0.1 },
-  grass: 7000,
-  ground: { base: '#8a8f58', light: '#b4b077' },
-  field: {
-    dry: '#b5a467',
-    dryness: 0.55,
-    shade: [0.74, 0.78, 0.62],
-    rock: '#7f8186',
-    soil: '#77705a',
-    gravel: '#a3a6a4',
+  shore: false,
+  ice: false,
+  snowLine: 90,
+  treeLine: 110,
+  woodland: { threshold: 0.02, evergreen: 0.42, start: 40 },
+  roadside: { trees: 13, shrubs: 120, conifers: 0.32, narrow: 0.3 },
+  grass: 5600,
+  ground: { base: '#4d6a3b', light: '#7c8f52' },
+  field,
+  seasons: {
+    autumn: {
+      ground: { base: '#596450', light: '#858a66' },
+      field: {
+        dry: '#a08d5a',
+        dryness: 0.4,
+        shade: [0.8, 0.8, 0.66],
+        rock: '#566070',
+        soil: '#4a4638',
+        gravel: '#96979a',
+      },
+    },
+    winter: {
+      ground: { base: '#dde5ec', light: '#f3f6f9' },
+      field: {
+        dry: '#d3dbde',
+        dryness: 0.08,
+        shade: [0.86, 0.91, 0.95],
+        rock: '#5a6068',
+        soil: '#5a6066',
+        gravel: '#bcc5c8',
+      },
+    },
   },
-  reflection: '#59663f',
-  foliage: '#f2e6a0',
-  map: { low: [132, 140, 92], high: [186, 186, 138] },
-  falls: 6,
+  air: {
+    fog: 0.36,
+    haze: '#d3dde6',
+    sky: '#e2ecff',
+    sun: '#fff7ec',
+    sunlight: 1.12,
+    ambient: 0.94,
+    low: { fog: 0.6, haze: '#fff0e8', sky: '#f8f4ff', sun: '#fbe6d8', sunlight: 1.02 },
+  },
+  landform: walls,
+  groundDetail: 1.125,
+  sheer: 52,
+  reflection: '#3f5340',
+  foliage: '#c6eeae',
+  map: { low: [96, 122, 74], high: [146, 150, 142] },
+  falls: 12,
   palms: 0,
-  kinds: { ...stockRocks, stump, fernTall, fernSmall, shrub, bush, smallBush },
-  rocks: scatteredRocks(8),
-  flora: [{ kinds: ['stump', 'fernTall', 'fernSmall', 'shrub', 'bush', 'smallBush'], count: 9 }],
-  herds: { species: ['sheep', 'deer', 'cow'] },
-  landmarks: ['lighthouse', 'cabin', 'cairn', 'turbine'],
+  kinds,
+  rocks: scatteredRocks(9),
+  flora: [
+    { kinds: ['stump', 'fernTall', 'fernSmall', 'shrub', 'bush', 'smallBush'], count: 5 },
+    { kinds: ['juniper', 'juniper', 'juniper', 'stump'], count: 4 },
+    { kinds: ['bedrock'], count: 4, band: [15, 70], bias: 1.4, slope: 0.5 },
+    { kinds: ['heather'], count: 14, bias: 1.8, seasons: ['summer', 'autumn'] },
+    {
+      kinds: ['dwarfBirch'],
+      count: 5,
+      band: [8, 44],
+      altitude: [5, 220],
+      seasons: ['summer', 'autumn'],
+    },
+    {
+      kinds: ['cottongrass'],
+      count: 5,
+      band: [6, 30],
+      slope: 0.2,
+      altitude: [1.5, 14],
+      seasons: ['summer'],
+    },
+    { ...shoreline, kinds: ['rorbu', 'rorbu', 'naust'], count: 2, far: { share: 0.6, levels: 2 } },
+    { ...shoreline, kinds: ['sjohus'], count: 0.5 },
+    { ...shoreline, kinds: ['hjell'], count: 0.7, band: [14, 80] },
+    {
+      ...strand,
+      kinds: ['rorbu', 'rorbu', 'sjohus', 'naust'],
+      count: 0.2,
+      far: { share: 1.5, levels: 2 },
+    },
+  ],
+  trees: {
+    broadleaf: { leafed: birchUrl, bare: bareBirchUrl },
+    spreading: { leafed: rowanUrl, bare: bareRowanUrl },
+    slender: { leafed: slimBirchUrl, bare: bareSlimBirchUrl },
+    bush: { leafed: willowUrl, bare: bareWillowUrl },
+    leafyBush: { leafed: scrubUrl, bare: bareScrubUrl },
+  },
+  herds: { species: ['sheep', 'deer', 'sheep', 'cow'] },
+  landmarks: ['lighthouse', 'cabin', 'cairn', 'lookout'],
   dust: '#a09a86',
   grime: '#857f70',
   mud: '#3a3731',

@@ -48,6 +48,7 @@ export interface Air {
   sun?: string
   sunlight?: number
   ambient?: number
+  low?: Omit<Air, 'low'>
 }
 
 export type Landform = (
@@ -84,6 +85,7 @@ export interface Scene {
   coast: 'none' | 'side' | 'both'
   sand: boolean
   shore: boolean
+  ice?: boolean
   snowLine: number | null
   treeLine: number | null
   woodland: { threshold: number; evergreen: number; start: number } | null
@@ -104,6 +106,7 @@ export interface Scene {
   air?: Air
   landform?: Landform
   groundDetail?: number
+  sheer?: number
   herds: { species: readonly Species[]; ceiling?: number }
   landmarks: readonly LandmarkKind[]
   dust: string

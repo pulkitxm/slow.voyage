@@ -472,6 +472,10 @@ vehicle, and then resist steeply.
   thickly in the canyon, alpine and fjord country. They are solid. The
   Roadside rocks setting, on by default, removes them all when switched off.
 - Waterfalls pour over rock ledges set into steep hillsides that face the road.
+  Where the hillside is already a sheer face they pour down the rock itself with
+  no ledge added, over a short brink at the lip at the top of the face, into a
+  frothing plunge pool that lies flat on any water below, and run off from the
+  pool as a calm stream down the ground in front.
   Monsoon Jungle is a seventh landscape of dense broadleaf canopy, leaning palms,
   and ferns.
 - Switching vehicle keeps the current one on screen until the next is loaded
@@ -611,6 +615,10 @@ much of it shows, the meadow shade, and the rock, soil and gravel tones, which
 also tint the boulders, the road verge and the dust from the verge. The minimap
 keeps the tones in `map`.
 
+Lakes and the sea freeze over in winter. `ice: false` keeps the water open
+instead, as on a salt fjord that the Gulf Stream keeps clear; the shores still
+take the snow, and the open water turns a muted grey over a grey bed.
+
 ### Atmosphere
 
 `air` is applied on top of whatever the weather and the time of day decide:
@@ -624,6 +632,13 @@ which is also the fog colour; `sky` into the zenith; `sun` into the sunlight
 colour. `sunlight` and `ambient` multiply the direct and the sky light. White
 and 1 change nothing, and night, rain and fog keep their own character because
 the treatment only scales them.
+
+`low` replaces any of those fields while the sun is low, at dawn, sunset and
+dusk, so a landscape with a cool daytime tint can keep a warm evening glow:
+
+```ts
+air: { fog: 0.36, haze: '#d3dde6', low: { fog: 0.6, haze: '#fff0e8', sun: '#fbe6d8' } },
+```
 
 ### Flora beyond the road
 
@@ -674,6 +689,18 @@ set `groundDetail` to multiply the cells of every square but the nearest, so
 `groundDetail: 2` halves the cell size from the second level outwards and
 roughly doubles the distant ground's triangles without adding draw calls. The
 nearest squares keep the cells the physics samples.
+
+`sheer` is an angle in degrees. Ground steeper than it is bare rock whatever the
+grass and snow patches say, so a cliff never shows triangles of meadow or snow;
+the edge of that rock is ragged, and close by a face is lit by the slope of each
+triangle rather than the smoothed slope at its corners, so the lip of a cliff
+reads as one clean edge instead of a row of hanging teeth. Far away the rock
+counts somewhat gentler slopes as sheer, loses its fine grain and picks up long
+vertical streaks, stains and broad changes of tone instead, so a wall a
+kilometre off reads as weathered granite rather than a repeating texture; in
+winter its high shoulders take snow. Woodland keeps off ground within 4 m of such a face, and
+the foam line along a steep shore fades with how much of a pixel it covers
+instead of breaking into dashes.
 
 ### Known issue: tall roadside shrubs
 

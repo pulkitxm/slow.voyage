@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { aired, atmosphereProfile } from '../atmosphere'
+import { aired, atmosphereProfile, phaseAir } from '../atmosphere'
 import { boulderLayout, planBoulders, planFarFlora, planPlants } from '../boulders'
 import { species } from '../creatures'
 import { landmarkFootprints } from '../landmarks'
@@ -267,7 +267,10 @@ test('every landscape leaves the weather and daylight as they were until it sets
     for (const daylight of ['dawn', 'day', 'sunset', 'night'] as const)
       for (const weather of ['clear', 'rain', 'fog'] as const)
         expect(atmosphereProfile({ ...defaults, landscape, daylight, weather })).toEqual(
-          aired(atmosphereProfile({ season: 'summer', daylight, weather }), air),
+          aired(
+            atmosphereProfile({ season: 'summer', daylight, weather }),
+            phaseAir(air, daylight),
+          ),
         )
   }
 })

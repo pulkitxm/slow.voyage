@@ -1143,7 +1143,7 @@ export class RoadEngine {
   }
   applyLighting(drifting = false) {
     const profile = atmosphereProfile(this.settings, this.dayClock)
-    this.water.setAppearance(this.settings.season === 'winter', profile, this.settings.landscape)
+    this.water.setAppearance(this.settings, profile)
     this.sunHeight = profile.sunHeight
     if (!drifting || this.dayClock - this.reflectionAt >= lightingPace.reflection) {
       this.reflectionAt = this.dayClock

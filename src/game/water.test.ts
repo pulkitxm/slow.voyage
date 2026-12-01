@@ -25,7 +25,7 @@ test('the water plane is finely divided so its depth never loses to the lake bed
 test('the water reflects a sky gradient from horizon to zenith', () => {
   const water = new Water(new THREE.Scene())
   const profile = atmosphereProfile({ ...defaults, daylight: 'sunset' })
-  water.setAppearance(false, profile)
+  water.setAppearance(defaults, profile)
   const uniforms = water.mesh.material.uniforms
   expect(uniforms.horizonColor?.value.getHex()).toBe(new THREE.Color(profile.horizon).getHex())
   expect(uniforms.zenithColor?.value.getHex()).toBe(new THREE.Color(profile.sky).getHex())
@@ -145,7 +145,7 @@ test('shallow water shows its bed, loses red first and fades out at the waterlin
   const day = atmosphereProfile({ ...defaults, daylight: 'day' })
   const night = atmosphereProfile({ ...defaults, daylight: 'night' })
   const lit = (profile: typeof day) => {
-    water.setAppearance(false, profile, 'fjord')
+    water.setAppearance({ ...defaults, landscape: 'fjord' }, profile)
     const bed: THREE.Color = water.mesh.material.uniforms.bedColor?.value
     return bed.r + bed.g + bed.b
   }
@@ -155,4 +155,47 @@ test('shallow water shows its bed, loses red first and fades out at the waterlin
   expect(sand.r + sand.g + sand.b).toBeGreaterThan(loam.r + loam.g + loam.b)
   water.dispose()
   expect(new Water(new THREE.Scene()).shore).toBeNull()
+})
+
+test('lakes freeze in winter but a landscape without ice keeps its water open', () => {
+  const water = new Water(new THREE.Scene())
+  const profile = atmosphereProfile({ ...defaults, season: 'winter' })
+  const frozen = (landscape: 'highlands' | 'fjord', season: 'summer' | 'winter') => {
+    water.setAppearance({ landscape, season }, profile)
+    return water.mesh.material.uniforms.frozen?.value
+  }
+  expect(frozen('highlands', 'winter')).toBe(1)
+  expect(frozen('highlands', 'summer')).toBe(0)
+  expect(frozen('fjord', 'winter')).toBe(0)
+  water.dispose()
+})
+
+test('open winter water is a muted grey and summer and frozen water keep their colours', () => {
+  const water = new Water(new THREE.Scene())
+  const tone = (landscape: 'highlands' | 'fjord', season: 'summer' | 'winter') => {
+    const profile = atmosphereProfile({ ...defaults, season })
+    water.setAppearance({ landscape, season }, profile)
+    const deep: THREE.Color = water.mesh.material.uniforms.deepColor?.value
+    const bed: THREE.Color = water.mesh.material.uniforms.bedColor?.value
+    return {
+      deep: deep.getHSL({ h: 0, s: 0, l: 0 }),
+      bed: bed.getHSL({ h: 0, s: 0, l: 0 }),
+      profile,
+    }
+  }
+  const summer = tone('fjord', 'summer')
+  const winter = tone('fjord', 'winter')
+  expect(winter.deep.s).toBeLessThan(summer.deep.s * 0.6)
+  expect(winter.deep.l).toBeLessThan(summer.deep.l)
+  expect(winter.bed.s).toBeLessThan(0.2)
+  expect(summer.deep.s).toBeCloseTo(
+    new THREE.Color(summer.profile.water).getHSL({ h: 0, s: 0, l: 0 }).s,
+    6,
+  )
+  const frozen = tone('highlands', 'winter')
+  expect(frozen.deep.l).toBeCloseTo(
+    new THREE.Color(frozen.profile.frozenWater).getHSL({ h: 0, s: 0, l: 0 }).l,
+    6,
+  )
+  water.dispose()
 })

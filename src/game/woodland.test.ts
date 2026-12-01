@@ -1,10 +1,12 @@
 import { expect, test } from 'bun:test'
 import { landscapeProfiles } from './landscapes'
 import {
+  besideSheer,
   coniferBuild,
   openScatter,
   roadsidePlantHeight,
   scatteredPlants,
+  sheerReach,
   woodlandCoverage,
   woodlandDensity,
   woodlandTrees,
@@ -184,4 +186,36 @@ test('every tree carries the slope of the ground it stands on for its pool of sh
   }
   const { trees: lone } = scatteredPlants(world, world.road(900).x - 640, 0, 1280, 1800)
   for (const tree of lone) expect(Number.isFinite(tree.slopeX + tree.slopeS)).toBe(true)
+})
+
+test('woodland keeps off sheer faces only where a landscape asks for it', () => {
+  const fjord = new World({ ...defaults, landscape: 'fjord' })
+  const limit = Math.tan(((landscapeProfiles.fjord.sheer ?? 90) * Math.PI) / 180)
+  let trees = 0
+  for (let tile = 0; tile < 40; tile++)
+    for (const tree of woodlandTrees(
+      fjord,
+      fjord.road(tile * 120 + 60).x - 640,
+      tile * 120,
+      1280,
+      120,
+      1,
+    )) {
+      trees++
+      for (const [dx, ds] of [
+        [sheerReach, 0],
+        [-sheerReach, 0],
+        [0, sheerReach],
+        [0, -sheerReach],
+      ] as const) {
+        const surface = fjord.surface(tree.x + dx, tree.s + ds)
+        expect(Math.hypot(surface.slopeX, surface.slopeS)).toBeLessThanOrEqual(limit)
+      }
+    }
+  expect(trees).toBeGreaterThan(100)
+  for (const landscape of ['highlands', 'alpine', 'jungle'] as const) {
+    expect(landscapeProfiles[landscape].sheer).toBeUndefined()
+    const world = new World({ ...defaults, landscape })
+    expect(besideSheer(world, world.road(400).x + 200, 400)).toBe(false)
+  }
 })

@@ -58,6 +58,7 @@ import {
   cragGeometry,
   waterfallClearing,
   waterfallGeometry,
+  waterfallLayout,
   waterfallMaterial,
   waterfallsNear,
 } from './waterfalls'
@@ -210,6 +211,7 @@ export class Terrain {
     roughness: 0.9,
   })
   glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true })
+  fallShade = { value: 1 }
   fallMaterial: THREE.MeshStandardMaterial
   fallWarmUp: THREE.Mesh
   palmMaterial = palmMaterial()
@@ -337,6 +339,7 @@ export class Terrain {
     this.fallMaterial = waterfallMaterial(
       this.grassMaterial.fieldUniforms.fieldNoiseMap,
       this.windTime,
+      this.fallShade,
     )
     const warmUp = new THREE.BufferGeometry()
     warmUp.setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3))
@@ -567,6 +570,7 @@ export class Terrain {
       if (fall.s < start || fall.s >= start + groundLayout.tileLength) continue
       const water = this.addMesh(group, waterfallGeometry(this.world, fall), this.fallMaterial)
       water.renderOrder = 2
+      if (fall.cliff) continue
       this.addMesh(
         group,
         cragGeometry(this.world, fall, fieldTone(settings, 'rock', '#807d74')),
@@ -964,6 +968,7 @@ export class Terrain {
     this.foliage.treeMaterial.emissiveIntensity = dark ? 0.1 : 1
     this.glowMaterial.color.setScalar(dark ? 3.2 : 1.1)
     this.reflectorMaterial.emissiveIntensity = dark ? 1.8 : 0.25
+    this.fallShade.value = dark ? waterfallLayout.nightShade : 1
   }
   prime(s: number, budget: number, x = this.world.road(s).x) {
     const current = Math.floor(s / groundLayout.tileLength)

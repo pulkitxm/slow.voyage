@@ -6,6 +6,7 @@ import {
   MeadowMaterial,
   rockFacing,
   rockShares,
+  sheerLook,
   verge,
   vergeReach,
   vergeStart,
@@ -121,7 +122,11 @@ test('rock, bank, gravel and shore lookups run only where they can show', () => 
   }
   inside('if (cutFace > 0.0) {', 'bankPatch = fieldVariationAt')
   inside('if (rockBlend > 0.0) {', 'rockMapAt(fieldRockColorMap, rockUvX)')
-  inside('if (rockBlend > 0.0) {\n  vec3 rockNormalX', 'rockMapAt(fieldRockMap, rockUvX)')
+  inside(
+    `if (rockBlend > 0.0 && sheerFar < ${sheerLook.bare.toFixed(3)}) {\n  vec3 rockNormalX`,
+    'rockMapAt(fieldRockMap, rockUvX)',
+  )
+  inside(`if (sheerFar < ${sheerLook.bare.toFixed(3)}) {`, 'rockMapAt(fieldRockColorMap, rockUvX)')
   inside('if (fieldHeight < 1.4) {', 'float foamWidth')
   const gate = /if \(fieldRoadDistance < ([\d.]+)\) \{/.exec(source)
   expect(Number(gate?.[1])).toBeGreaterThanOrEqual(0.85 + 0.175 + verge.rag / 2)

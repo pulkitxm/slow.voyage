@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { groundGeometry, groundRows } from './ground'
+import { groundGeometry, groundRows, sheerLook, sheerSlope } from './ground'
 import { groundLayout, groundOffsets } from './ground-grid'
 import { GroundSampler } from './ground-sample'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadLayout, roadPoint, roadways } from './road'
 import { defaults, fordDepth, fordShelf, World } from './world'
 
@@ -211,4 +212,22 @@ test('ground columns stay fine enough to drive across open country', () => {
       expect(Math.abs(outer - inner)).toBeLessThanOrEqual(limit + 1e-9)
     }
   }
+})
+
+test('only a landscape that asks for sheer rock turns its steepest faces to bare rock', () => {
+  expect(sheerSlope()).toBeGreaterThan(1.12)
+  const fjord = sheerSlope(landscapeProfiles.fjord.sheer)
+  expect(fjord).toBeGreaterThan(0.6)
+  expect(fjord).toBeLessThan(0.9)
+  expect(sheerSlope(60)).toBeCloseTo(1, 6)
+  for (const landscape of landscapeIds)
+    if (landscape !== 'fjord') expect(landscapeProfiles[landscape].sheer).toBeUndefined()
+})
+
+test('sheer rock keeps gentle ledges and the lip of a cliff clear of rock, near and far', () => {
+  const fjord = sheerSlope(landscapeProfiles.fjord.sheer)
+  const gentle = 0.12
+  expect(fjord - sheerLook.soft - sheerLook.rag / 2).toBeGreaterThan(gentle)
+  expect(fjord - sheerLook.farDrop - sheerLook.soft).toBeGreaterThan(gentle)
+  expect(sheerLook.snowFrom).toBeLessThan(sheerLook.snowFull)
 })
