@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { groundGeometry, groundRows, sheerLook, sheerSlope } from './ground'
+import { edgeSkirt, groundGeometry, groundRows, sheerLook, sheerSlope } from './ground'
 import { groundLayout, groundOffsets } from './ground-grid'
 import { GroundSampler } from './ground-sample'
 import { landscapeIds, landscapeProfiles } from './landscapes'
+import { openLayout } from './open-grid'
 import { roadLayout, roadPoint, roadways } from './road'
 import { defaults, fordDepth, fordShelf, World } from './world'
 
@@ -238,4 +239,38 @@ test('sheer rock keeps gentle ledges and the lip of a cliff clear of rock, near 
   expect(fjord - sheerLook.soft - sheerLook.rag / 2).toBeGreaterThan(gentle)
   expect(fjord - sheerLook.farDrop - sheerLook.soft).toBeGreaterThan(gentle)
   expect(sheerLook.snowFrom).toBeLessThan(sheerLook.snowFull)
+})
+
+test('the corridor ground hangs a skirt from both outer edges that faces the road', () => {
+  const world = new World({ ...defaults, landscape: 'highlands' })
+  const rows = groundLayout.fullRows
+  const ground = groundGeometry(world, 360, grass, light, rows)
+  const skirt = edgeSkirt(ground, rows)
+  const top = ground.getAttribute('position')
+  const hang = skirt.getAttribute('position')
+  const columns = top.count / (rows + 1)
+  expect(hang.count).toBe((rows + 1) * 4)
+  for (const [side, column] of [0, columns - 1].entries())
+    for (let row = 0; row <= rows; row++) {
+      const edge = row * columns + column
+      const upper = (side * (rows + 1) + row) * 2
+      expect(hang.getX(upper)).toBe(top.getX(edge))
+      expect(hang.getY(upper)).toBe(top.getY(edge))
+      expect(hang.getZ(upper + 1)).toBe(top.getZ(edge))
+      expect(hang.getY(upper + 1)).toBeCloseTo(top.getY(edge) - openLayout.skirt, 3)
+    }
+  const index = skirt.getIndex()
+  if (!index) throw new Error('skirt has no index')
+  const face = (first: number) => {
+    const [a, b, c] = [0, 1, 2].map((corner) =>
+      new THREE.Vector3().fromBufferAttribute(hang, index.getX(first + corner)),
+    ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]
+    return new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a))
+  }
+  for (let triangle = 0; triangle < index.count; triangle += 12) {
+    expect(face(triangle).x).toBeGreaterThan(0)
+    expect(face(triangle + 3).x).toBeGreaterThan(0)
+    expect(face(triangle + 6).x).toBeLessThan(0)
+    expect(face(triangle + 9).x).toBeLessThan(0)
+  }
 })

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { groundLayout } from './ground-grid'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { nodeSize, openLayout } from './open-grid'
 import { normalSpan, openGeometry } from './open-ground'
@@ -58,5 +59,54 @@ test('ground with sheer rock reads its slope over a few cells so cliff shading d
     const s = 4 * nodeSize(0) - position.getZ(index)
     const tilt = (world.height(x + span, s) - world.height(x - span, s)) / (span * 2)
     expect(-normal.getX(index) / normal.getY(index)).toBeCloseTo(tilt, 4)
+  }
+})
+
+function build(world: World, level: number, column: number, row: number) {
+  const tone = new THREE.Color()
+  const steps = openGeometry(world, { level, column, row }, tone, tone, Number.POSITIVE_INFINITY)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
+}
+
+test('coarse ground never rises over the banks of the road corridor, so nothing shows through under it', () => {
+  const banks = [
+    -groundLayout.reach,
+    openLayout.overlap - groundLayout.reach,
+    groundLayout.reach - openLayout.overlap,
+    groundLayout.reach,
+  ]
+  for (const landscape of ['highlands', 'alpine', 'canyon', 'fjord'] as const) {
+    const world = new World({ ...defaults, landscape, roadMode: 'straight', seed: 42 })
+    for (const level of [2, 3, 4]) {
+      const size = nodeSize(level)
+      const cells = Math.round(openLayout.cells * (landscapeProfiles[landscape].groundDetail ?? 1))
+      const line = cells + 1
+      for (const along of [5800, 21000])
+        for (const column of [-1, 0]) {
+          const row = Math.floor(along / size)
+          const geometry = build(world, level, column, row)
+          const position = geometry.getAttribute('position')
+          const offset = geometry.getAttribute('corridorOffset')
+          let crossings = 0
+          for (let index = 0; index < cells * line; index++) {
+            if (index % line === cells) continue
+            const s = row * size - position.getZ(index)
+            for (const bank of banks) {
+              const a = offset.getX(index)
+              const b = offset.getX(index + 1)
+              if ((a - bank) * (b - bank) >= 0) continue
+              crossings++
+              const share = (bank - a) / (b - a)
+              const height =
+                position.getY(index) + (position.getY(index + 1) - position.getY(index)) * share
+              expect(height).toBeLessThanOrEqual(world.height(world.road(s).x + bank, s) + 0.01)
+            }
+          }
+          expect(crossings).toBeGreaterThan(0)
+        }
+    }
   }
 })

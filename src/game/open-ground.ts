@@ -1,10 +1,25 @@
 import * as THREE from 'three'
 import { GroundWriter, sheerLook } from './ground'
+import { groundLayout } from './ground-grid'
 import { type Landscape, landscapeProfiles } from './landscapes'
 import { LodField } from './lod-field'
 import { type GridLayout, nodeSize, type OpenNode, openLayout } from './open-grid'
 import { StaticGroup } from './static-group'
 import type { World } from './world'
+
+const corridorEdges = [
+  -groundLayout.reach,
+  openLayout.overlap - groundLayout.reach,
+  groundLayout.reach - openLayout.overlap,
+  groundLayout.reach,
+]
+
+const neighbours = [
+  [0, -1],
+  [0, 1],
+  [-1, 1],
+  [1, -1],
+] as const
 
 export function normalSpan(landscape: Landscape, step: number) {
   return landscapeProfiles[landscape].sheer === undefined
@@ -30,11 +45,15 @@ export function* openGeometry(
   writer.span = Math.max(writer.span, normalSpan(world.settings.landscape, step))
   const offsets: number[] = []
   const indices: number[] = []
+  const banks: (number[] | null)[] = []
   const line = cells + 1
   for (let row = 0; row <= cells; row++) {
     if (row && row % batch === 0) yield
     const s = near + row * step
     const road = world.road(s)
+    const crossing =
+      left - road.x < groundLayout.reach && left + size - road.x > -groundLayout.reach
+    banks.push(crossing ? corridorEdges.map((edge) => world.height(road.x + edge, s)) : null)
     for (let column = 0; column <= cells; column++) {
       const x = left + column * step
       writer.vertex(x, s, road, x - road.x)
@@ -45,7 +64,34 @@ export function* openGeometry(
       }
     }
   }
-  const drop = size * 0.04 + 0.6
+  for (let pass = 0; pass < 2; pass++)
+    for (let row = 0; row <= cells; row++) {
+      if (!banks[row]) continue
+      for (let column = 0; column <= cells; column++) {
+        const index = row * line + column
+        const inside = offsets[index] ?? 0
+        if (Math.abs(inside) >= groundLayout.reach) continue
+        for (const [rowStep, columnStep] of neighbours) {
+          const otherRow = row + rowStep
+          const otherColumn = column + columnStep
+          if (otherRow < 0 || otherRow > cells || otherColumn < 0 || otherColumn > cells) continue
+          const other = otherRow * line + otherColumn
+          const outside = offsets[other] ?? 0
+          const base = writer.heightAt(other)
+          for (const [edgeIndex, edge] of corridorEdges.entries()) {
+            if ((outside - edge) * (inside - edge) >= 0 || Math.abs(outside) < Math.abs(edge))
+              continue
+            const share = (edge - outside) / (inside - outside)
+            const bank = Math.min(
+              banks[row]?.[edgeIndex] ?? Number.POSITIVE_INFINITY,
+              banks[otherRow]?.[edgeIndex] ?? Number.POSITIVE_INFINITY,
+            )
+            writer.lower(index, base + (bank - base) / share)
+          }
+        }
+      }
+    }
+  const drop = openLayout.skirt
   const edge = (index: (step: number) => number) => {
     const first = writer.count
     for (let along = 0; along <= cells; along++) {
