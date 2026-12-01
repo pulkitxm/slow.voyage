@@ -185,9 +185,7 @@ def sword_fern():
                 sprites[int(rng.integers(2))],
                 roll=rng.uniform(-0.3, 0.3),
                 droop=rng.uniform(1.4, 2.0),
-                rows=4,
-                fold=0.14,
-                columns=2,
+                rows=3,
             )
         meshes.append(mesh)
     return plan(meshes, canvas, 2.2, {"frond"})

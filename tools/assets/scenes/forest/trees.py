@@ -1,12 +1,55 @@
 import scene
 
 scene.BARK_COLOUR = (0.066, 0.062, 0.046)
+MOSS_COLOUR = (0.036, 0.052, 0.016, 1)
+MOSS = {0.45: 0.5, 0.6: 0.8}
+stock_bark = scene.bark_material
+
+
+def mossy_bark(depth):
+    material = stock_bark(depth)
+    cover = MOSS.get(depth, 0)
+    if not cover:
+        return material
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    ramp = next(node for node in nodes if node.type == "VALTORGB")
+    surface = next(node for node in nodes if node.type == "BSDF_DIFFUSE")
+    geometry = nodes.new("ShaderNodeNewGeometry")
+    upward = nodes.new("ShaderNodeSeparateXYZ")
+    patches = nodes.new("ShaderNodeTexNoise")
+    patches.inputs["Scale"].default_value = 14.0
+    patches.inputs["Detail"].default_value = 4
+    lean = nodes.new("ShaderNodeMath")
+    lean.operation = "MULTIPLY_ADD"
+    lean.inputs[1].default_value = 0.45
+    amount = nodes.new("ShaderNodeMath")
+    amount.operation = "ADD"
+    amount.inputs[1].default_value = cover - 1.0
+    edge = nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 0.38
+    edge.inputs["From Max"].default_value = 0.52
+    blend = nodes.new("ShaderNodeMix")
+    blend.data_type = "RGBA"
+    blend.inputs["B"].default_value = MOSS_COLOUR
+    links.new(geometry.outputs["Normal"], upward.inputs["Vector"])
+    links.new(upward.outputs["Z"], lean.inputs[0])
+    links.new(patches.outputs["Fac"], lean.inputs[2])
+    links.new(lean.outputs["Value"], amount.inputs[0])
+    links.new(amount.outputs["Value"], edge.inputs["Value"])
+    links.new(edge.outputs["Result"], blend.inputs["Factor"])
+    links.new(ramp.outputs["Color"], blend.inputs["A"])
+    links.new(blend.outputs["Result"], surface.inputs["Color"])
+    return material
+
+
+scene.bark_material = mossy_bark
 
 HEMLOCK_GREENS = ((0.02, 0.046, 0.026), (0.04, 0.074, 0.04))
-MAPLE_GREENS = ((0.046, 0.086, 0.024), (0.084, 0.12, 0.034))
+MAPLE_GREENS = ((0.038, 0.078, 0.03), (0.066, 0.106, 0.04))
 ALDER_GREENS = ((0.042, 0.08, 0.028), (0.074, 0.108, 0.036))
 SALAL_GREENS = ((0.026, 0.06, 0.024), (0.05, 0.088, 0.032))
-BERRY_GREENS = ((0.05, 0.09, 0.026), (0.088, 0.124, 0.036))
+BERRY_GREENS = ((0.044, 0.084, 0.03), (0.074, 0.112, 0.04))
 TRUNK_FLARE = (2.3, 1.75, 1.4, 1.18, 1.06)
 SHRUB_FLARE = (1.25, 1.1)
 
@@ -162,7 +205,7 @@ SPECIES = {
         "tip": 0.0022,
         "girth": 0.012,
         "flare": SHRUB_FLARE,
-        "bark": 0.6,
+        "bark": 0.62,
         "leaf_limit": 0.003,
         "leaves": 16,
         "scatter": 0.013,

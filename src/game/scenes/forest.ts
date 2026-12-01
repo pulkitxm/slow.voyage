@@ -71,7 +71,7 @@ export const forest: Scene = {
   treeLine: null,
   woodland: { threshold: -0.58, evergreen: 0.78, start: 12 },
   roadside: { trees: 52, shrubs: 400, conifers: 0.7, narrow: 0.12 },
-  grass: 3500,
+  grass: 2400,
   ground: { base: '#4b4a2e', light: '#61793a' },
   field,
   seasons: {
@@ -108,11 +108,12 @@ export const forest: Scene = {
   kinds,
   rocks: scatteredRocks(4),
   flora: [
-    { kinds: [...ferns, 'stump', 'smallBush'], count: 140, band: [5, 22], bias: 1.6, slope: 0.6 },
-    { kinds: ferns, count: 40, band: [20, 60], bias: 1, slope: 0.6 },
+    { kinds: ['swordLarge', 'swordWide', 'smallBush', 'stump'], count: 8 },
+    { kinds: ferns, count: 230, band: [4, 20], bias: 1.5, slope: 0.6 },
+    { kinds: ferns, count: 50, band: [18, 60], bias: 1, slope: 0.6 },
     {
-      kinds: ['nurseLog', 'nurseLog', 'nurseLog', 'snag', 'stump'],
-      count: 5,
+      kinds: ['nurseLog', 'nurseLog', 'nurseLog', 'snag'],
+      count: 6,
       band: [9, 45],
       bias: 1.3,
       slope: 0.3,
