@@ -691,10 +691,13 @@ roughly doubles the distant ground's triangles without adding draw calls. The
 nearest squares keep the cells the physics samples.
 
 `sheer` is an angle in degrees. Ground steeper than it is bare rock whatever the
-grass and snow patches say, so a cliff never shows triangles of meadow or snow;
-the edge of that rock is ragged, and close by a face is lit by the slope of each
-triangle rather than the smoothed slope at its corners, so the lip of a cliff
-reads as one clean edge instead of a row of hanging teeth. Far away the rock
+grass and snow patches say, so a cliff never shows triangles of meadow or snow,
+and the edge of that rock is ragged. Open ground on such a landscape reads its
+slope over two and a half cells, at most 6 m, rather than half a cell, so the
+rock and snow edge along the lip and foot of a cliff follows the cliff instead
+of single grid cells as a row of teeth. Its waterfalls pour only over cliffs,
+drop direct sunlight when the sun stands behind their cliff, and land in a
+wider pool with a ragged rim and froth only where the water falls. Far away the rock
 counts somewhat gentler slopes as sheer, loses its fine grain and picks up long
 vertical streaks, stains and broad changes of tone instead, so a wall a
 kilometre off reads as weathered granite rather than a repeating texture; in
