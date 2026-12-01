@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { pinToWorld } from './origin'
 import { random } from './world'
 
 export const sprayLayout = { life: 0.55, drag: 2.2, gravity: 4.5 } as const
@@ -72,6 +73,7 @@ export class GarageSpray {
     })
     this.points = new THREE.Points(geometry, this.material)
     this.points.frustumCulled = false
+    pinToWorld(this.points)
     this.points.renderOrder = 3
     this.points.visible = false
   }

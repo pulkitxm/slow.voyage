@@ -1,6 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
+import { PNG } from 'pngjs'
+import { originLayout } from '../src/game/origin'
 import { advance, openCapture, option } from './media-capture'
 
 const base = option('url') ?? 'http://localhost:3002/'
@@ -108,13 +110,18 @@ async function measure(page: Page): Promise<FrameReading> {
       return out
     }
     const { camera, sun } = voyage
+    const local = camera.position
     const width = voyage.renderer.domElement.clientWidth
     const height = voyage.renderer.domElement.clientHeight
     const projection = camera.projectionMatrix.elements
     const view = camera.matrixWorldInverse.elements
     const shadowMatrix = sun.shadow.matrix.elements
     const shadowSize = sun.shadow.mapSize.x
-    const eye = camera.position
+    const eye = {
+      x: camera.matrixWorld.elements[12] ?? 0,
+      y: camera.matrixWorld.elements[13] ?? 0,
+      z: camera.matrixWorld.elements[14] ?? 0,
+    }
     const screen: number[] = []
     const shadow: number[] = []
     let stored = 0
@@ -204,7 +211,7 @@ async function measure(page: Page): Promise<FrameReading> {
       speed: p.speed,
       grounded: p.suspension.wheels.filter((wheel) => wheel.contact).length,
       wheels: p.suspension.wheels.length,
-      camera: [eye.x, eye.y, eye.z] as [number, number, number],
+      camera: [local.x, local.y, local.z] as [number, number, number],
       car: [car.x, car.y, car.z] as [number, number, number],
       precision: { points, screen, shadow, stored, scene },
     }
@@ -230,6 +237,26 @@ function roughness(track: [number, number, number][]) {
   return { rms: rms(bends), max: largest(bends) }
 }
 
+async function start(page: Page, km: number) {
+  await page.addInitScript((quality) => {
+    localStorage.setItem(
+      'slow-voyage-settings',
+      JSON.stringify({ quality, volume: 0, weather: 'clear', camera: 'chase', cruiseSpeed: 90 }),
+    )
+    localStorage.setItem('slow-voyage-ultra', 'offered')
+  }, quality)
+  await page.goto(`${base}#${landscape}-${seed}@${km}`)
+  for (let wait = 0; wait < 3600; wait++) {
+    await page.clock.runFor(100)
+    if (await page.locator('.intro .primary-button:not([disabled])').count()) break
+    await Bun.sleep(50)
+  }
+  await page.locator('.intro .primary-button').click()
+  await page.keyboard.press('f')
+  await advance(page, lead)
+  await page.addStyleTag({ content: '.drive > :not(canvas) { display: none !important; }' })
+}
+
 async function drive(km: number) {
   const { browser, page } = await openCapture(1280, 720, 1)
   const errors: string[] = []
@@ -238,23 +265,7 @@ async function drive(km: number) {
     if (message.type() === 'error') errors.push(message.text().slice(0, 400))
   })
   try {
-    await page.addInitScript((quality) => {
-      localStorage.setItem(
-        'slow-voyage-settings',
-        JSON.stringify({ quality, volume: 0, weather: 'clear', camera: 'chase', cruiseSpeed: 90 }),
-      )
-      localStorage.setItem('slow-voyage-ultra', 'offered')
-    }, quality)
-    await page.goto(`${base}#${landscape}-${seed}@${km}`)
-    for (let wait = 0; wait < 3600; wait++) {
-      await page.clock.runFor(100)
-      if (await page.locator('.intro .primary-button:not([disabled])').count()) break
-      await Bun.sleep(50)
-    }
-    await page.locator('.intro .primary-button').click()
-    await page.keyboard.press('f')
-    await advance(page, lead)
-    await page.addStyleTag({ content: '.drive > :not(canvas) { display: none !important; }' })
+    await start(page, km)
     const readings: FrameReading[] = []
     for (let frame = 0; frame < measured; frame++) {
       await advance(page, 1)
@@ -297,7 +308,102 @@ async function drive(km: number) {
   }
 }
 
+async function frameDiff(page: Page, previous: Buffer | null) {
+  const shot = await page.screenshot({ clip: { x: 160, y: 300, width: 960, height: 420 } })
+  if (!previous) return { shot, change: 0 }
+  const a = PNG.sync.read(previous).data
+  const b = PNG.sync.read(shot).data
+  let total = 0
+  for (let index = 0; index < a.length; index += 4)
+    total +=
+      Math.abs((a[index] ?? 0) - (b[index] ?? 0)) +
+      Math.abs((a[index + 1] ?? 0) - (b[index + 1] ?? 0)) +
+      Math.abs((a[index + 2] ?? 0) - (b[index + 2] ?? 0))
+  return { shot, change: total / (a.length / 4) / 3 }
+}
+
+interface Probed {
+  voyage: {
+    follow(s: number): void
+    render(time: number): void
+    lastTime: number
+    physics: { s: number }
+    scene: { position: { z: number } }
+  }
+}
+
+async function rebaseProbe(km: number) {
+  const { browser, page } = await openCapture(1280, 720, 1)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  try {
+    await start(page, km)
+    const state = () =>
+      page.evaluate(() => {
+        const { voyage } = window as unknown as Probed
+        return { origin: voyage.scene.position.z, s: voyage.physics.s }
+      })
+    const driving: { frame: number; origin: number; s: number; change: number }[] = []
+    let previous: Buffer | null = null
+    let crossed = -1
+    for (let frame = 0; frame < 3000 && (crossed < 0 || frame < crossed + 8); frame++) {
+      await advance(page, 1)
+      const here = await state()
+      const before = driving[driving.length - 1]
+      if (crossed < 0 && before && before.origin !== here.origin) crossed = frame
+      if (crossed < 0 && here.s - here.origin < originLayout.reach - 4) {
+        driving.push({ frame, ...here, change: Number.NaN })
+        previous = null
+        continue
+      }
+      const had = previous !== null
+      const shot = await frameDiff(page, previous)
+      previous = shot.shot
+      driving.push({
+        frame,
+        ...here,
+        change: had ? shot.change : Number.NaN,
+      })
+    }
+    const parked: { step: string; origin: number; change: number }[] = []
+    let last = (await frameDiff(page, null)).shot
+    for (const step of ['same frame', 'same frame', 'rebase', 'rebase', 'same frame']) {
+      await page.evaluate((rebase) => {
+        const { voyage } = window as unknown as Probed
+        if (rebase) {
+          const origin = voyage.scene.position.z
+          voyage.follow(origin + (voyage.physics.s >= origin ? 1025 : -1025))
+        }
+        voyage.render(voyage.lastTime)
+      }, step === 'rebase')
+      const shot = await frameDiff(page, last)
+      last = shot.shot
+      parked.push({ step, origin: (await state()).origin, change: shot.change })
+      if (step === 'rebase' && parked.length === 3)
+        await page.screenshot({ path: join(folder, `${landscape}-${km}km-rebased-frame.png`) })
+    }
+    const result = {
+      km,
+      crossed,
+      driving: driving.filter((entry) => !Number.isNaN(entry.change)),
+      parked,
+      errors,
+    }
+    await writeFile(
+      join(folder, `${landscape}-${km}km-rebase.json`),
+      JSON.stringify(result, null, 2),
+    )
+    return result
+  } finally {
+    await browser.close()
+  }
+}
+
 await mkdir(folder, { recursive: true })
+if (process.argv.includes('--probe')) {
+  for (const km of spots) console.log(JSON.stringify(await rebaseProbe(km)))
+  process.exit(0)
+}
 const results = []
 for (const km of spots) {
   const result = await drive(km)

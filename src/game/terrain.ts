@@ -37,7 +37,7 @@ import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
 import { OpenGround } from './open-ground'
 import { easySceneryLayout, lightSceneryLayout, OpenScenery, sceneryLayout } from './open-scenery'
-import { originSteps } from './origin'
+import { originAlong, originSteps } from './origin'
 import { fernGeometry, palmGeometry, palmLayout, palmMaterial } from './palms'
 import { carFrame, type Driver } from './reactions'
 import { roadCoordinates, roadLayout, roadPoint } from './road'
@@ -966,8 +966,8 @@ export class Terrain {
     while (this.tiles.has(to + 1)) to++
     if (this.tiles.has(current))
       this.openMaterial.corridorSpan.value.set(
-        from * groundLayout.tileLength,
-        (to + 1) * groundLayout.tileLength,
+        from * groundLayout.tileLength - originAlong(),
+        (to + 1) * groundLayout.tileLength - originAlong(),
       )
     else this.openMaterial.corridorSpan.value.set(1, 0)
   }

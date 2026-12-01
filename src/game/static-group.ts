@@ -18,7 +18,7 @@ export class StaticGroup extends THREE.Group {
   override updateMatrixWorld() {
     const parent = this.parent?.matrixWorld.elements
     const settled = this.settled
-    if (settled && parent && parent.every((value, index) => value === settled[index])) return
+    if (settled && parent?.every((value, index) => value === settled[index])) return
     super.updateMatrixWorld(true)
     this.settled = parent ? [...parent] : null
   }

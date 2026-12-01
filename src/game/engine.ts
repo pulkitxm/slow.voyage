@@ -65,7 +65,7 @@ import {
   vehicleArrival,
 } from './model'
 import { MouseControls } from './mouse'
-import { worldZ } from './origin'
+import { nextOrigin, originAlong, originLayout, originSteps, worldZ } from './origin'
 import { paintFinish, tintPaint } from './paint'
 import { CarPhysics, type Input, type Telemetry } from './physics'
 import { Precipitation } from './precipitation'
@@ -275,6 +275,7 @@ export class RoadEngine {
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
   handLook = new THREE.Vector3()
   handEye = new THREE.Vector3()
+  mirrorCentre = new THREE.Vector3()
   chaseEye = new THREE.Vector3()
   blendLook = new THREE.Vector3()
   blendTurn = new THREE.Quaternion()
@@ -639,6 +640,7 @@ export class RoadEngine {
     await this.terrain.foliage.ready
     if (this.disposed) return
     const p = this.physics
+    this.follow(p.s)
     await this.paint()
     if (this.disposed) return
     this.terrain.update(p.s, 0, p.s, p.x)
@@ -801,6 +803,18 @@ export class RoadEngine {
     this.blur()
     this.emitState()
   }
+  follow(s: number) {
+    if (this.workshop.session.active) return
+    const origin = nextOrigin(originAlong(), s)
+    const shift = origin - originAlong()
+    if (!shift) return
+    originSteps.value = origin / originLayout.step
+    this.scene.position.z = origin
+    this.scene.updateMatrix()
+    this.scene.matrixWorld.copy(this.scene.matrix)
+    this.effects?.particles.rebase(shift)
+    this.skids.rebase(shift)
+  }
   travelTo(s: number) {
     this.physics.reset(s)
     this.physics.wall = this.frontier.restart(s)
@@ -864,6 +878,7 @@ export class RoadEngine {
           garageLight.along,
         )
         site.localToWorld(this.bayFill.position)
+        this.bayFill.position.z -= originAlong()
       }
       this.spill.position.set(0, 3.4, 0.4)
       this.spill.target.position.set(0, 0, 0)
@@ -1514,6 +1529,7 @@ export class RoadEngine {
     if (this.idle > away.idle) this.rest()
     if (this.started && !this.paused && !this.photo && !document.hidden) this.advanceSky(dt)
     const p = this.present()
+    this.follow(p.s)
     this.water.update(p.x, p.s, time / 1000)
     positionVehicle(this.car, p, this.settings.vehicle, dt)
     this.trailTyres(dt, time / 1000)
@@ -1555,6 +1571,7 @@ export class RoadEngine {
         this.held.y = physics.y
         this.handEye.copy(this.camera.position)
         this.handLook.copy(this.workshop.session.look)
+        this.handLook.z -= originAlong()
         this.departing = 0
         this.view.center()
         this.view.snap()
@@ -1610,8 +1627,12 @@ export class RoadEngine {
     }
     this.view.update(p, this.world, cameraMode, dt)
     if (garaged) {
+      const along = originAlong()
       this.camera.position.copy(this.workshop.session.camera)
-      this.camera.lookAt(this.workshop.session.look)
+      this.camera.position.z -= along
+      this.camera.lookAt(
+        this.blendLook.copy(this.workshop.session.look).setZ(this.workshop.session.look.z - along),
+      )
       const session = this.workshop.session
       if (session.cuts !== this.garageCuts) this.garageFov = session.fov
       this.garageCuts = session.cuts
@@ -1767,13 +1788,17 @@ export class RoadEngine {
     if (this.effects) hidden.push(this.effects.particles.mesh)
     if (this.life) hidden.push(this.life.group)
     if (this.cast) hidden.push(this.cast.group)
-    mirror.update(this.renderer, this.scene, this.car.group.position, hidden, this.ultra ? 1 : 2)
+    const centre = this.mirrorCentre.copy(this.car.group.position)
+    centre.z += originAlong()
+    mirror.update(this.renderer, this.scene, centre, hidden, this.ultra ? 1 : 2)
     if (mirror.ready && !this.mirrored) {
       this.mirrored = true
       this.reflect(this.car.group, this.scene.environment)
     }
   }
   drawScene() {
+    const eye = this.camera.position.z
+    this.camera.position.z = eye + originAlong()
     this.mirrorScene()
     const pipeline = this.ultra ?? this.cinema
     if (pipeline) {
@@ -1796,6 +1821,7 @@ export class RoadEngine {
       pipeline.render(this.scene, this.camera)
       this.gpuClock?.end()
     } else this.renderer.render(this.scene, this.camera)
+    this.camera.position.z = eye
     this.antialiasing?.render(this.renderer)
   }
   screenshot() {
@@ -1806,6 +1832,7 @@ export class RoadEngine {
   }
   dispose() {
     this.disposed = true
+    originSteps.value = 0
     cancelAnimationFrame(this.frame)
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.keyDown)
