@@ -80,6 +80,7 @@ import { SimulationClock } from './simulation-clock'
 import { ScenicSky } from './sky'
 import { skyline } from './skyline'
 import { SoftwareAntialias } from './software-antialias'
+import { specimens } from './specimens'
 import { keepBumpsFinite } from './steady-bump'
 import { Terrain } from './terrain'
 import { SkidMarks, trailLayout } from './tyre-trail'
@@ -669,12 +670,20 @@ export class RoadEngine {
       this.renderer.setRenderTarget(pipeline.scene)
     }
     this.onProgress?.(0.9, 'light')
+    const warming = specimens([
+      ...this.terrain.specimens(),
+      ...(this.terrain.boulders?.specimens() ?? []),
+      ...this.workshop.sites.specimens(),
+    ])
+    warming.group.position.set(p.x, p.y, -p.s)
+    this.scene.add(warming.group)
     await this.renderer.compileAsync(this.scene, this.camera)
     this.renderer.setRenderTarget(null)
     await this.settleGraphics()
-    if (this.disposed) return
+    if (this.disposed) return warming.dispose()
     this.onProgress?.(1, 'light')
     this.drawScene()
+    warming.dispose()
     this.renderer.getContext().finish()
     if (this.ultra) {
       this.cinema?.warm()

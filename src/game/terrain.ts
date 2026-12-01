@@ -55,6 +55,7 @@ import {
 import { RoamingMeadow } from './roaming-meadow'
 import { loadRoadSurface } from './rock'
 import { receiveUnbiasedShadows } from './shadow-receiver'
+import type { Specimen } from './specimens'
 import { StaticGroup } from './static-group'
 import { StreamPace } from './stream-pace'
 import {
@@ -433,6 +434,33 @@ export class Terrain {
         this.openAt,
       )
     return group.userData.sampler as GroundSampler
+  }
+  specimens(): Specimen[] {
+    const plain = [
+      this.grassMaterial,
+      this.roadMaterial,
+      this.edgeMaterial,
+      this.railMaterial,
+      this.furnitureMaterial,
+      this.reflectorMaterial,
+      this.chevronMaterial,
+      this.glowMaterial,
+    ].map((material) => ({ material }))
+    return [
+      ...plain,
+      { material: this.landmarkMaterial, shadowed: true },
+      { material: this.palmMaterial, instanced: true, shadowed: true },
+      { material: this.palmMaterial, instanced: true },
+      { material: this.bladeMaterial, instanced: true, tinted: true },
+      ...[true, false].map((tinted) => ({
+        material: this.foliage.treeMaterial,
+        instanced: true,
+        tinted,
+        shadowed: true,
+        depth: this.foliage.shadowMaterial,
+      })),
+      ...(this.shadeMaterial ? [{ material: this.shadeMaterial, instanced: true }] : []),
+    ]
   }
   addMesh(group: THREE.Group, g: THREE.BufferGeometry, material: THREE.Material) {
     const mesh = new THREE.Mesh(g, material)

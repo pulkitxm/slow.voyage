@@ -4,6 +4,7 @@ import { buildGarage, type GarageMaterials, garageMaterials } from './garage-bui
 import type { BayRig } from './garage-rig'
 import { stepDoor } from './garage-rig'
 import { type Garage, type GarageFrame, garageLayout, garagesNear } from './garages'
+import type { Specimen } from './specimens'
 import type { World } from './world'
 
 export const garageStreaming = { reach: 650, keep: 800, footprint: 48 } as const
@@ -47,6 +48,13 @@ export class GarageSites {
     glow.emissiveIntensity = 0.6 + dark * 2.4
     sign.emissiveIntensity = 0.15 + dark * 1.1
     pool.opacity = dark * 0.16
+  }
+  specimens(): Specimen[] {
+    const { body, apron, glass, glow, sign, pool } = this.materials
+    return [
+      { material: body, shadowed: true },
+      ...[apron, glass, glow, sign, pool].map((material) => ({ material })),
+    ]
   }
   site(garage: Garage) {
     return this.built.get(garage.id) ?? null

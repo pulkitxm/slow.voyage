@@ -101,6 +101,10 @@ barriers and fog beyond them.
   that cast shadows and can be hit; further out each chunk is one draw of flat
   tree cards. Between the groves the same chunks scatter lone trees and, close
   to the car, shrubs, in the proportions each landscape uses beside its road.
+  Woodland is built while the ground has nothing left to build, and once it
+  has waited about 45 frames for that, as it does at 600 km/h, it takes about a
+  third of each frame's streaming time whenever the ground has no hole left to
+  cover, so far forests keep up with a fast car.
 
 Garages behind the mist are taken down, walkers and herds are only placed ahead
 of the closure, and a modelled walker or animal that nobody has needed for a
@@ -130,6 +134,22 @@ Before the first frame only the corridor from two sections behind the car to
 three ahead is built, in 30 ms tasks run back to back so the page keeps
 answering. The rest of the corridor, open ground and woodland stream in while
 the intro shows. A software renderer still builds the whole corridor at once.
+
+While driving, road sections are built a few milliseconds at a time in each
+frame (`src/game/stream-pace.ts`). The game learns how long a section takes on
+this machine and how fast the car is going, and when the sections ahead would
+not be finished before the car comes within three sections of them it gives
+them more of each frame, up to 26 ms, so a fast car or a slow machine costs
+evenly longer frames instead of building a whole section in one. Only a section
+still missing at that point is built at once. Garages and waterfalls are worked
+out 6 km ahead of the car in 1.5 ms slices, so ground that is reaching a new
+stretch reads them without stopping to search for them.
+
+Before the first frame every material the road, its furniture, roadside
+models, trees, grass, landmarks and garages can use is compiled, along with
+its shadow pass, on a hidden specimen (`src/game/specimens.ts`), so the first
+landmark, garage or shaded grove down the road does not stop the drive to
+compile its shader.
 
 The tyres read the same triangles that are drawn: the fitted grid inside the
 corridor and the 2 m grid outside it.
@@ -204,6 +224,10 @@ car is already in is skipped, and on Endless Straight or past the last bend in
 reach the caption is empty. Past
 120 m from the road a pointer at the top of the screen turns toward the road
 and counts the distance back.
+Its terrain picture is redrawn a few rows a frame, centred ahead of the car by
+the distance the car covers while it is drawn, and with more rows a frame the
+more ground the car covers in one, so even at 600 km/h and 5 frames a second
+the map ahead is never dark.
 
 Grass and sand slow a car less than they used to until it nears the calm speed
 that rough ground allows, about 70 to 95 km/h on grass depending on the
