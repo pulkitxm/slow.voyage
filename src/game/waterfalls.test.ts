@@ -93,7 +93,7 @@ test('a fall down a sheer face pours over the rock itself', () => {
     .filter((fall) => fall.cliff)
   expect(sheer.length).toBeGreaterThan(0)
   for (const fall of sheer) {
-    const position = waterfallGeometry(world, fall).getAttribute('position')
+    const position = waterfallGeometry(world, fall, 0).getAttribute('position')
     for (let vertex = 0; vertex < 45; vertex++) {
       const x = position.getX(vertex)
       const y = position.getY(vertex)
@@ -121,7 +121,7 @@ test('a fall down a sheer face starts at its lip, fed by a stream from above, in
     expect(above(fall.lip)).toBeCloseTo(fall.height, 6)
     if (fall.height < waterfallLayout.sheerTallest)
       expect(above(fall.lip + beyond) - fall.height).toBeLessThan(beyond * waterfallLayout.sheer)
-    const geometry = waterfallGeometry(world, fall)
+    const geometry = waterfallGeometry(world, fall, 0)
     const position = geometry.getAttribute('position')
     const flow = geometry.getAttribute('fallFlow')
     const top = position.getY(2)
@@ -163,7 +163,7 @@ test('a fall down a sheer face runs off from its pool across the ground below', 
     expect(fall.path.length * waterfallLayout.step).toBeLessThanOrEqual(
       waterfallLayout.runoff + waterfallLayout.step * 2,
     )
-    const geometry = waterfallGeometry(world, fall)
+    const geometry = waterfallGeometry(world, fall, 0)
     const flow = geometry.getAttribute('fallFlow')
     const normal = geometry.getAttribute('normal')
     for (let index = 0; index < flow.count; index++)
@@ -177,7 +177,7 @@ test('a fall over sheer rock knows which way its cliff faces so it can lie in th
   const sheer = [0, 1].flatMap((stretch) => stretchWaterfalls(world, stretch))
   expect(sheer.length).toBeGreaterThan(0)
   for (const fall of sheer) {
-    const geometry = waterfallGeometry(world, fall)
+    const geometry = waterfallGeometry(world, fall, 0)
     const flow = geometry.getAttribute('fallFlow')
     const facing = geometry.getAttribute('fallFacing')
     const position = geometry.getAttribute('position')
@@ -199,7 +199,7 @@ test('a fall over sheer rock knows which way its cliff faces so it can lie in th
   for (const landscape of ['alpine', 'jungle'] as const) {
     const other = new World({ ...defaults, landscape })
     for (const fall of stretchWaterfalls(other, 0)) {
-      const facing = waterfallGeometry(other, fall).getAttribute('fallFacing')
+      const facing = waterfallGeometry(other, fall, 0).getAttribute('fallFacing')
       for (let index = 0; index < facing.count; index++) {
         expect(facing.getX(index)).toBe(0)
         expect(facing.getY(index)).toBe(0)

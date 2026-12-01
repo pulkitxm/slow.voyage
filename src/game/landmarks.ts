@@ -222,7 +222,7 @@ const builders: Record<
   }),
 }
 
-export function landmarkGeometry(landmark: Landmark) {
+export function landmarkGeometry(landmark: Landmark, anchor: number) {
   const built = builders[landmark.kind]()
   const settle = (parts: THREE.BufferGeometry[]) => {
     if (!parts.length) return null
@@ -230,7 +230,7 @@ export function landmarkGeometry(landmark: Landmark) {
     for (const piece of parts) piece.dispose()
     if (!merged) throw new Error('Landmark geometry could not be merged')
     merged.rotateY(landmark.yaw)
-    merged.translate(landmark.x, landmark.height - 0.15, -landmark.s)
+    merged.translate(landmark.x, landmark.height - 0.15, anchor - landmark.s)
     return merged
   }
   return { body: settle(built.body), glow: settle(built.glow) }

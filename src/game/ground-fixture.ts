@@ -14,14 +14,10 @@ export function groundRegion(world: World, x: number, s: number) {
 
 export function renderedGround(world: World, x: number, s: number, rows?: number) {
   const tone = new THREE.Color()
-  if (Math.abs(x - world.road(s).x) <= groundLayout.reach - 0.5)
-    return groundGeometry(
-      world,
-      Math.floor(s / groundLayout.tileLength) * groundLayout.tileLength,
-      tone,
-      tone,
-      rows,
-    )
+  if (Math.abs(x - world.road(s).x) <= groundLayout.reach - 0.5) {
+    const start = Math.floor(s / groundLayout.tileLength) * groundLayout.tileLength
+    return groundGeometry(world, start, tone, tone, rows).translate(0, 0, -start)
+  }
   const size = nodeSize(0)
   const steps = openGeometry(
     world,
@@ -32,6 +28,6 @@ export function renderedGround(world: World, x: number, s: number, rows?: number
   )
   for (;;) {
     const step = steps.next()
-    if (step.done) return step.value
+    if (step.done) return step.value.translate(0, 0, -Math.floor(s / size) * size)
   }
 }

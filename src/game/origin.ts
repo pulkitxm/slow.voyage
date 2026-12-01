@@ -11,6 +11,12 @@ export function nextOrigin(origin: number, s: number) {
   return Math.round(s / originLayout.step) * originLayout.step
 }
 
+export function anchored(positions: number[], anchor: number) {
+  for (let index = 2; index < positions.length; index += 3)
+    positions[index] = (positions[index] ?? 0) + anchor
+  return positions
+}
+
 export function worldZ(s: number) {
   return originAlong() - s
 }

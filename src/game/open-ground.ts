@@ -26,7 +26,7 @@ export function* openGeometry(
   const step = size / cells
   const left = node.column * size
   const near = node.row * size
-  const writer = new GroundWriter(world, base, light)
+  const writer = new GroundWriter(world, base, light, near)
   writer.span = Math.max(writer.span, normalSpan(world.settings.landscape, step))
   const offsets: number[] = []
   const indices: number[] = []
@@ -86,6 +86,7 @@ export class OpenGround {
       function* (node) {
         const { base, light } = colors()
         const mesh = new THREE.Mesh(yield* openGeometry(world, node, base, light, batch), material)
+        mesh.position.z = -node.row * nodeSize(node.level)
         mesh.receiveShadow = true
         group.add(mesh)
         return mesh

@@ -26,10 +26,17 @@ export const delineatorLook = {
 } as const
 export const delineatorVertices = { post: 48, reflector: 24 } as const
 
-function placed(geometry: THREE.BufferGeometry, yaw: number, x: number, y: number, s: number) {
+function placed(
+  geometry: THREE.BufferGeometry,
+  yaw: number,
+  x: number,
+  y: number,
+  s: number,
+  anchor: number,
+) {
   geometry.deleteAttribute('uv')
   geometry.rotateY(yaw)
-  geometry.translate(x, y, -s)
+  geometry.translate(x, y, anchor - s)
   return geometry
 }
 
@@ -94,7 +101,14 @@ export function delineators(world: World, start: number, length: number) {
       if (ground < road.y - 1.2) continue
       spots.push({ x: point.x, y: ground, s: point.s })
       posts.push(
-        placed(delineatorPost(postHeight), road.yaw, point.x, ground + postHeight / 2, point.s),
+        placed(
+          delineatorPost(postHeight),
+          road.yaw,
+          point.x,
+          ground + postHeight / 2,
+          point.s,
+          start,
+        ),
       )
       const { reflector, band } = delineatorLook
       reflectors.push(
@@ -104,6 +118,7 @@ export function delineators(world: World, start: number, length: number) {
           point.x,
           ground + (postHeight * (band.from + band.to)) / 2,
           point.s,
+          start,
         ),
       )
     }
@@ -144,12 +159,13 @@ export function chevrons(world: World, start: number, length: number) {
         spot.x,
         spot.ground + 0.75,
         spot.s,
+        start,
       ),
     )
     const panel = new THREE.PlaneGeometry(0.75, 0.6)
     if (spot.side < 0) panel.scale(-1, 1, 1)
     panel.rotateY(spot.yaw)
-    panel.translate(spot.x, spot.ground + 1.35, -spot.s)
+    panel.translate(spot.x, spot.ground + 1.35, start - spot.s)
     panels.push(panel)
   }
   return { posts, panels, feet }

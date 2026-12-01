@@ -46,6 +46,7 @@ function beam(
   flare: number,
   sink: number,
   flip: boolean,
+  anchor: number,
 ) {
   const positions: number[] = []
   const colors: number[] = []
@@ -54,7 +55,7 @@ function beam(
   for (const [index, [height, recess]] of railProfile.entries()) {
     const a = roadPoint(near, nearS, offset + side * recess)
     const b = roadPoint(far, farS, offset + side * (recess + flare))
-    positions.push(a.x, near.y + height, -a.s, b.x, far.y + height - sink, -b.s)
+    positions.push(a.x, near.y + height, anchor - a.s, b.x, far.y + height - sink, anchor - b.s)
     const shade = 1 - (recess / deepest) * railLook.recessShade
     colors.push(shade, shade, shade, shade, shade, shade)
     if (index === railProfile.length - 1) continue
@@ -80,7 +81,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
       if (!guardrailAt(world, s, side)) continue
       const near = world.road(s)
       const far = world.road(s + span)
-      parts.push(beam(near, s, far, s + span, offset, side, 0, 0, side < 0))
+      parts.push(beam(near, s, far, s + span, offset, side, 0, 0, side < 0, start))
       for (const [open, anchor, along, reach] of [
         [!guardrailAt(world, s - span, side), near, s, -terminal.reach],
         [!guardrailAt(world, s + span, side), far, s + span, terminal.reach],
@@ -97,6 +98,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
             terminal.flare,
             terminal.sink,
             reach > 0 !== side > 0,
+            start,
           ),
         )
       }
@@ -108,7 +110,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
       upright.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3))
       const point = roadPoint(near, s, offset + side * (0.085 + post.depth / 2))
       upright.rotateY(near.yaw)
-      upright.translate(point.x, near.y + post.height / 2 - 0.03, -point.s)
+      upright.translate(point.x, near.y + post.height / 2 - 0.03, start - point.s)
       parts.push(upright)
     }
   }

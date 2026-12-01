@@ -235,6 +235,7 @@ test('ground normals are measured across the span of the mesh they shade', () =>
       ripple as never,
       new THREE.Color('#808080'),
       new THREE.Color('#808080'),
+      0,
     )
     writer.span = span
     writer.vertex((Math.PI * 114) / 9, 0, road, 40)

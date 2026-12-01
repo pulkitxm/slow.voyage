@@ -100,7 +100,8 @@ for (const vehicle of vehicles) {
           const id = Math.floor(physics.s / 120)
           if (id !== roadId) {
             road?.geometry.dispose()
-            road = new THREE.Mesh(roadStrip(world, (id - 1) * 120, 360, -3, 3), material)
+            road = new THREE.Mesh(roadStrip(world, id * 120, (id - 1) * 120, 360, -3, 3), material)
+            road.position.z = -id * 120
             road.updateMatrixWorld(true)
             roadId = id
           }

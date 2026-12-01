@@ -3,6 +3,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { latticeValue } from './field'
 import { type Landscape, landscapeProfiles } from './landscapes'
+import { nextOrigin } from './origin'
 import { roadCoordinates, roadPoint } from './road'
 import type { FloraGroup, RoadsideKind } from './scenes/scene'
 import { StaticGroup } from './static-group'
@@ -359,6 +360,7 @@ export class Boulders {
   loaded = false
   failed = false
   revision = 0
+  anchor = 0
   ready: Promise<void> = Promise.resolve()
   constructor(landscape: Landscape) {
     this.use(landscape)
@@ -485,12 +487,27 @@ export class Boulders {
     const spec = this.kinds[kind]
     return (spec && this.models.get(spec)) || null
   }
-  private placed(boulder: Boulder, model: PlantModel, ground: number) {
+  follow(s: number) {
+    const next = nextOrigin(this.anchor, s)
+    if (next === this.anchor) return
+    const shift = next - this.anchor
+    this.anchor = next
+    this.group.anchorAlong(next)
+    for (const pair of this.pools.values())
+      for (const pool of pair.values())
+        for (const mesh of pool.meshes) {
+          const values = mesh.instanceMatrix.array
+          for (let slot = 0; slot < pool.used; slot++)
+            values[slot * 16 + 14] = (values[slot * 16 + 14] ?? 0) + shift
+          mesh.instanceMatrix.needsUpdate = true
+        }
+  }
+  private placed(boulder: Boulder, model: PlantModel, ground: number, anchor: number) {
     const scale = boulder.size / model.span
     this.pose.position.set(
       boulder.x,
       ground - model.base * scale - (model.rock ? boulder.size * boulderLayout.sink : 0.04),
-      -boulder.s,
+      anchor - boulder.s,
     )
     this.pose.rotation.set(0, boulder.yaw, 0)
     this.pose.scale.setScalar(scale)
@@ -503,7 +520,7 @@ export class Boulders {
     for (const boulder of list) {
       const model = this.model(boulder.kind)
       if (!model) continue
-      const matrix = this.placed(boulder, model, ground(boulder.x, boulder.s))
+      const matrix = this.placed(boulder, model, ground(boulder.x, boulder.s), this.anchor)
       const pool = this.pool(model, shadowed)
       const slot = pool.free.pop() ?? pool.used++
       if (slot >= pool.capacity) this.grow(pool)
@@ -524,7 +541,7 @@ export class Boulders {
       }
     }
   }
-  stand(list: Boulder[]) {
+  stand(list: Boulder[], anchor: number) {
     const meshes: THREE.InstancedMesh[] = []
     if (!this.loaded) return meshes
     const sorted = new Map<PlantModel, Boulder[]>()
@@ -539,7 +556,7 @@ export class Boulders {
       for (const part of model.parts) {
         const mesh = new THREE.InstancedMesh(part.geometry, part.material, members.length)
         for (const [index, boulder] of members.entries())
-          mesh.setMatrixAt(index, this.placed(boulder, model, boulder.ground ?? 0))
+          mesh.setMatrixAt(index, this.placed(boulder, model, boulder.ground ?? 0, anchor))
         mesh.receiveShadow = true
         mesh.computeBoundingSphere()
         meshes.push(mesh)

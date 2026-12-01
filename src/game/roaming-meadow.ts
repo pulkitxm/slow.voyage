@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { smoothStep } from './field'
 import { slopeHeight } from './grass'
 import type { GroundSampler } from './ground-sample'
+import { nextOrigin } from './origin'
 import { random, type World } from './world'
 
 export const roamingLayout = {
@@ -32,6 +33,7 @@ export class RoamingMeadow {
   private color = new THREE.Color()
   private up = new THREE.Vector3(0, 1, 0)
   private hidden = new THREE.Matrix4().makeScale(0, 0, 0)
+  anchor = 0
 
   constructor(
     blade: THREE.BufferGeometry,
@@ -61,6 +63,7 @@ export class RoamingMeadow {
   }
 
   update(x: number, s: number, immediate = false) {
+    this.follow(s)
     const { cell, span, cellsPerFrame } = roamingLayout
     const half = Math.floor(span / 2)
     const centerColumn = Math.floor(x / cell)
@@ -89,6 +92,18 @@ export class RoamingMeadow {
     }
   }
 
+  private follow(s: number) {
+    const next = nextOrigin(this.anchor, s)
+    if (next === this.anchor) return
+    const shift = next - this.anchor
+    this.anchor = next
+    this.mesh.position.z = -next
+    const values = this.mesh.instanceMatrix.array
+    for (let index = 0; index < this.mesh.count; index++)
+      values[index * 16 + 14] = (values[index * 16 + 14] ?? 0) + shift
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
+
   private fill(slot: number, column: number, row: number) {
     const { cell, roadsideStart, roadsideFull } = roamingLayout
     const rng = random(cellSeed(column, row, this.world.settings.seed))
@@ -115,7 +130,7 @@ export class RoamingMeadow {
       }
       this.rotation.setFromAxisAngle(this.up, turn)
       this.matrix.compose(
-        this.position.set(x, elevation - 0.025, -s),
+        this.position.set(x, elevation - 0.025, this.anchor - s),
         this.rotation,
         this.scale.set(width, height * slopeHeight(ground.normal.y), width),
       )

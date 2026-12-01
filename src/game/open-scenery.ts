@@ -101,6 +101,7 @@ export class OpenScenery {
       buckets: null,
       far: [],
     }
+    grove.group.position.z = -near
     const close = node.level === 0
     const bands = Math.max(1, Math.round(size / sceneryLayout.band))
     const trees: ReturnType<typeof woodlandTrees> = []
@@ -165,7 +166,7 @@ export class OpenScenery {
       width: number
       height: number
     }) => {
-      pose.position.set(tree.x, tree.ground - sceneryLayout.rootRecess, -tree.s)
+      pose.position.set(tree.x, tree.ground - sceneryLayout.rootRecess, near - tree.s)
       pose.rotation.set(0, tree.yaw, 0)
       pose.scale.set(tree.width, tree.height, tree.width)
       pose.updateMatrix()
@@ -209,7 +210,7 @@ export class OpenScenery {
         pool.makeScale(reach, 1, reach)
         pool.elements[1] = tree.slopeX * reach
         pool.elements[9] = -tree.slopeS * reach
-        pool.setPosition(tree.x, tree.ground + canopyShade.lift, -tree.s)
+        pool.setPosition(tree.x, tree.ground + canopyShade.lift, near - tree.s)
         pools.setMatrixAt(index, pool)
       }
       pools.computeBoundingSphere()
@@ -247,8 +248,10 @@ export class OpenScenery {
     this.field.update(x, s, floor)
     if (this.undressed.size && this.flora?.loaded) {
       for (const grove of this.undressed)
-        for (const mesh of this.flora.stand(grove.far)) grove.group.add(mesh)
+        for (const mesh of this.flora.stand(grove.far, -grove.group.position.z))
+          grove.group.add(mesh)
       this.undressed.clear()
+      this.group.refresh()
     }
     const { show, hide } = sceneryLayout.crowns
     for (const { item } of this.field.visible(0)) {

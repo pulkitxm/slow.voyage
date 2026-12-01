@@ -41,7 +41,7 @@ test('pavement keeps its chosen width along the road normal and clears the terra
     const world = new World({ ...defaults, landscape })
     for (const start of [-1200, 0, 360, 16200]) {
       const { halfWidth } = world.roadway
-      const mesh = roadStrip(world, start, 120, -halfWidth, halfWidth)
+      const mesh = roadStrip(world, start, start, 120, -halfWidth, halfWidth)
       const position = mesh.getAttribute('position')
       for (let index = 0; index < position.count; index += 2) {
         const x = position.getX(index + 1) - position.getX(index)
@@ -51,7 +51,8 @@ test('pavement keeps its chosen width along the road normal and clears the terra
         expect(Math.abs(Math.hypot(x, s) - halfWidth * 2)).toBeLessThan(0.003)
         expect(Math.abs(x * road.dx + s)).toBeLessThan(0.003)
         for (const edge of [index, index + 1]) {
-          const ground = world.height(position.getX(edge), -position.getZ(edge))
+          expect(Math.abs(position.getZ(edge))).toBeLessThan(125)
+          const ground = world.height(position.getX(edge), start - position.getZ(edge))
           expect(position.getY(edge) - ground).toBeCloseTo(roadLayout.surfaceRecess, 3)
         }
       }
@@ -64,7 +65,7 @@ test('pavement keeps its chosen width along the road normal and clears the terra
           indices.getX(triangle + 2),
         ]
         const x = vertices.reduce((sum, index) => sum + position.getX(index), 0) / 3
-        const s = -vertices.reduce((sum, index) => sum + position.getZ(index), 0) / 3
+        const s = start - vertices.reduce((sum, index) => sum + position.getZ(index), 0) / 3
         const y = vertices.reduce((sum, index) => sum + position.getY(index), 0) / 3
         expect(world.surface(x, s).onRoad).toBe(true)
         expect(Math.abs(world.surface(x, s).height - y)).toBeLessThan(0.005)

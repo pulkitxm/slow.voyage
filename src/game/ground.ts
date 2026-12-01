@@ -43,6 +43,7 @@ export class GroundWriter {
     private world: World,
     private base: THREE.Color,
     private light: THREE.Color,
+    private anchor: number,
   ) {
     this.shore = new THREE.Color(world.settings.season === 'winter' ? '#dde3dc' : '#c5c1a3')
   }
@@ -52,7 +53,7 @@ export class GroundWriter {
     const settings = world.settings
     const profile = landscapeProfiles[settings.landscape]
     const elevation = world.height(x, s)
-    this.positions.push(x, elevation, -s)
+    this.positions.push(x, elevation, this.anchor - s)
     const span = this.span
     const normal = this.normal
       .set(
@@ -65,7 +66,7 @@ export class GroundWriter {
     const frame = Math.abs(distance) < 20 ? roadCoordinates(world, x, s) : null
     this.roadDistances.push(Math.abs(frame?.distance ?? distance) - world.roadway.halfWidth)
     this.bankHeights.push(elevation - (frame?.road.y ?? road.y))
-    this.uv.push(x / 7, s / 7)
+    this.uv.push(x / 7, s / 7 - Math.floor(this.anchor / 7))
     const variation =
       0.32 + Math.sin(x * 0.038 + s * 0.017) * 0.14 + Math.cos(x * 0.08 - s * 0.08) * 0.055
     const color = this.color.copy(this.base).lerp(this.light, variation)
@@ -124,7 +125,7 @@ export function* groundRows(
   rows: number,
   batch: number,
 ): Generator<undefined, THREE.BufferGeometry, undefined> {
-  const writer = new GroundWriter(world, base, light)
+  const writer = new GroundWriter(world, base, light, start)
   const indices: number[] = []
   const offsets = groundOffsets(world.roadway)
   const columns = offsets.length
