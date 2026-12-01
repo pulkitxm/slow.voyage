@@ -189,13 +189,24 @@ export function autumnLeaf(red: number, green: number, blue: number, mix: number
   if (!leafy(red, green, blue)) return [red, green, blue] as const
   const light = (0.3 * red + 0.59 * green + 0.11 * blue) * 1.18
   const warm = Math.min(1, Math.max(0, mix))
-  const hue = [0.9 + 0.2 * warm, 0.7 - 0.15 * warm, 0.26 - 0.06 * warm] as const
+  const gold = Math.min(1, Math.max(0, -mix))
+  const hue = [
+    0.9 + 0.2 * warm - 0.1 * gold,
+    0.7 - 0.15 * warm + 0.1 * gold,
+    0.26 - 0.06 * warm - 0.22 * gold,
+  ] as const
   const weight = 0.3 * hue[0] + 0.59 * hue[1] + 0.11 * hue[2]
   return [
     Math.min(255, (light * hue[0]) / weight),
     Math.min(255, (light * hue[1]) / weight),
     Math.min(255, (light * hue[2]) / weight),
   ] as const
+}
+
+export const stockTurn = [0, 1] as const
+
+export function turnedWarmth(share: number, turn: readonly [number, number] = stockTurn) {
+  return turn[0] + (turn[1] - turn[0]) * share
 }
 
 export function snowDusted(red: number, green: number, blue: number, cover: number) {
@@ -223,6 +234,7 @@ function drawPhoto(
   season: Season,
   tileSize: number,
   bare = false,
+  turn: readonly [number, number] = stockTurn,
 ) {
   const reach = Math.max(1, Math.round((snowReach * tileSize) / atlasTile.full))
   context.drawImage(photo, left, top, tileSize, tileSize)
@@ -245,7 +257,10 @@ function drawPhoto(
                 red,
                 green,
                 blue,
-                patch(x + variant * 57, y, 6) * 0.7 + patch(x, y + variant * 31, 3) * 0.3,
+                turnedWarmth(
+                  patch(x + variant * 57, y, 6) * 0.7 + patch(x, y + variant * 31, 3) * 0.3,
+                  turn,
+                ),
               )
           : bare
             ? snowDusted(red, green, blue, open ? bareSnow.edge : patch(x, y) * bareSnow.body)
@@ -771,7 +786,17 @@ outgoingLight = mix(outgoingLight, foliageDirect + foliageLamps + reflectedLight
           ? this.bare[variant]
           : this.photos[variant]
       if (photo) {
-        drawPhoto(context, photo, left, top, variant, season, tileSize, leafless)
+        drawPhoto(
+          context,
+          photo,
+          left,
+          top,
+          variant,
+          season,
+          tileSize,
+          leafless,
+          own ? picture?.turn : undefined,
+        )
         continue
       }
       context.save()
