@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { decodeSettings, offerUltra } from './settings'
+import { decodeSettings, freshSeed, loadSettings, offerUltra } from './settings'
 import { defaults } from './world'
 
 describe('saved preferences', () => {
@@ -131,5 +131,36 @@ describe('saved preferences', () => {
   test('recovers safely from absent or malformed storage', () => {
     for (const input of [undefined, null, [], 'invalid', 12])
       expect(decodeSettings(input)).toEqual(defaults)
+  })
+})
+
+describe('fresh drives', () => {
+  test('a fresh seed can land anywhere in the seed range', () => {
+    expect(freshSeed(() => 0)).toBe(0)
+    expect(freshSeed(() => 0.5)).toBe(50000)
+    expect(freshSeed(() => 0.9999999)).toBe(99999)
+    const seeds = new Set(Array.from({ length: 50 }, () => freshSeed()))
+    expect(seeds.size).toBeGreaterThan(40)
+  })
+
+  test('every drive opens on a new road while keeping the saved preferences', () => {
+    const stored = new Map<string, string>([
+      ['slow-voyage-settings', JSON.stringify({ landscape: 'alpine', seed: 42 })],
+      ['slow-voyage-ultra', 'offered'],
+    ])
+    const previous = Reflect.get(globalThis, 'localStorage')
+    Reflect.set(globalThis, 'localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    })
+    try {
+      const first = loadSettings(() => 0.25)
+      const second = loadSettings(() => 0.75)
+      expect(first.landscape).toBe('alpine')
+      expect(first.seed).toBe(25000)
+      expect(second.seed).toBe(75000)
+    } finally {
+      Reflect.set(globalThis, 'localStorage', previous)
+    }
   })
 })

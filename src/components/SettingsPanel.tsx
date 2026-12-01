@@ -35,7 +35,7 @@ import type { ControllerStatus } from '../game/gamepad'
 import { type SupercarModel, supercarModels, supercarTrims } from '../game/supercars'
 import { vehicleNames } from '../game/vehicles'
 import type { EngineId, Settings, Vehicle } from '../game/world'
-import { CarPicture } from './CarPicture'
+import { CarPicture, supercarPicture } from './CarPicture'
 import { ControllerMapping } from './ControllerMapping'
 import { IconButton } from './IconButton'
 import {
@@ -954,8 +954,6 @@ function Dropdown({
 const ownEngine = 'own'
 const classKey = (vehicle: Vehicle) => `class:${vehicle}`
 const supercarKey = (model: SupercarModel) => `class:supercar:${model}`
-const supercarPicture = (model: SupercarModel) =>
-  model === 'classic' ? 'supercar' : `supercar-${model}`
 
 export const vehicleBlurbs: Record<Vehicle, string> = {
   touring: 'A comfortable classic coupe',

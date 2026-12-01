@@ -12,6 +12,11 @@ line `x = f(s)` that keeps going.
   waterfalls are all read from lattices indexed by position. No index wraps, so
   no stretch of road or countryside comes round again, along the road or away
   from it.
+- Every drive opens on a fresh random seed unless a shared link names one, and
+  New journey draws another. The road line, its hills and the land beside it
+  are shaped from that seed mixed with the landscape (`courseSeed` in
+  `src/game/landscapes.ts`), so one seed lays a different road and different
+  country in each landscape.
 - Landmarks are placed one per 1.5 km of road and waterfalls per 12 km stretch,
   each generated when that part of the road is first reached.
 - The patches of dry and lush ground, the gravel edge, the oil, seals and
@@ -191,7 +196,12 @@ open:
   pavement without touching a barrier.
 
 The minimap looks 1.6 km ahead and shows the terrain, the road, landmarks, and
-an arrow with the distance back to the road whenever the car has left it. Past
+an arrow with the distance back to the road whenever the car has left it. Its
+caption names the next bend within the map's reach and the real distance to it
+along the road, for example RIGHT BEND 230 m (`src/game/bends.ts`). A bend is a
+stretch tighter than a 600 m radius that turns at least 15 degrees; the bend the
+car is already in is skipped, and on Endless Straight or past the last bend in
+reach the caption is empty. Past
 120 m from the road a pointer at the top of the screen turns toward the road
 and counts the distance back.
 

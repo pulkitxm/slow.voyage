@@ -3,7 +3,7 @@ import type { EngineId } from './engine-catalog'
 import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from './field'
 import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
-import { type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
+import { courseSeed, type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
 import { openSurface } from './open-grid'
 import { type RoadWidth, roadCoordinates, roadLayout, roadways } from './road'
 import { potholeDepth, type RoadWear } from './road-condition'
@@ -169,8 +169,11 @@ export class World {
     const { landscape, roadMode, roadWidth, seed } = this.settings
     return `${landscape}/${roadMode}/${roadWidth}/${seed}`
   }
+  get shapeSeed() {
+    return courseSeed(this.settings.seed, this.settings.landscape)
+  }
   road(s: number) {
-    const seed = this.settings.seed
+    const seed = this.shapeSeed
     const broad = roadCurve(s, 1200, seed),
       middle = roadCurve(s + 77, 450, seed + 97),
       bend = roadCurve(s + 37, 140, seed + 931)
@@ -206,9 +209,9 @@ export class World {
     const distance = Math.abs(d)
     if (distance <= halfWidth + roadLayout.verge) return level - roadLayout.surfaceRecess
     const profile = landscapeProfiles[this.settings.landscape]
-    const hills =
-      terrainField(x, s, this.settings.seed) - terrainField(center.x, s, this.settings.seed)
-    const coastDirection = roadCurve(s, 2600, this.settings.seed + 1029).value
+    const seed = this.shapeSeed
+    const hills = terrainField(x, s, seed) - terrainField(center.x, s, seed)
+    const coastDirection = roadCurve(s, 2600, seed + 1029).value
     const coastFactor =
       profile.coast === 'side'
         ? clamp(0.5 + coastDirection * Math.sign(d), 0, 1)
@@ -217,9 +220,9 @@ export class World {
           : 0
     const basin = 1 - smoothStep(clamp((distance - coastBasin.start) / coastBasin.fade, 0, 1))
     const coast = Math.min(110, Math.max(0, distance - halfWidth) * 0.26) * coastFactor * basin
-    const easing = passEasing(s, profile.passSpacing, this.settings.seed, smoothStep)
+    const easing = passEasing(s, profile.passSpacing, seed, smoothStep)
     const shaped = terraced(hills * profile.relief * easing, profile.terrace, smoothStep) - coast
-    const relief = profile.landform?.(shaped, x, s, d, this.settings.seed) ?? shaped
+    const relief = profile.landform?.(shaped, x, s, d, seed) ?? shaped
     const cut = smoothStep(clamp((relief - 0.6) / 3, 0, 1))
     const blend = smoothStep(
       clamp((distance - halfWidth - roadLayout.verge) / (13.2 - cut * 6.5), 0, 1),

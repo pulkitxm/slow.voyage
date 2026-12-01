@@ -13,9 +13,9 @@ test('the contact shadow drapes over rough ground instead of tilting with the bo
     const settings: Settings = { ...defaults, vehicle: 'pickup', landscape }
     const world = new World(settings)
     const car = new CarPhysics(world)
-    car.reset(1000)
-    car.x = world.road(1000).x + 15
-    car.y = world.height(car.x, 1000)
+    car.reset(8000)
+    car.x = world.road(8000).x + 15
+    car.y = world.height(car.x, 8000)
     car.speed = 10.5
     car.suspension.reset(car)
     const positions = new Float32Array(vertices * 3)

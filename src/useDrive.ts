@@ -38,6 +38,8 @@ const initial: DriveState = {
   mouseSteering: 0,
   roadDistance: 0,
   roadBearing: 0,
+  bendDistance: -1,
+  bendSide: 0,
   photo: false,
   found: 0,
   garageNear: false,
