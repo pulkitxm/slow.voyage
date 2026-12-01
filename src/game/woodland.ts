@@ -8,19 +8,19 @@ export const woodlandLattice = { cell: 8, jitter: 5 } as const
 
 export const sheerReach = 4
 
-export function besideSheer(world: World, x: number, s: number) {
+const sheerAround = [
+  [sheerReach, 0],
+  [-sheerReach, 0],
+  [0, sheerReach],
+  [0, -sheerReach],
+] as const
+
+export function besideSheer(world: World, x: number, s: number, height = world.height(x, s)) {
   const degrees = landscapeProfiles[world.settings.landscape].sheer
   if (degrees === undefined) return false
-  const limit = Math.tan((degrees * Math.PI) / 180)
-  for (const [dx, ds] of [
-    [sheerReach, 0],
-    [-sheerReach, 0],
-    [0, sheerReach],
-    [0, -sheerReach],
-  ] as const) {
-    const surface = world.surface(x + dx, s + ds)
-    if (Math.hypot(surface.slopeX, surface.slopeS) > limit) return true
-  }
+  const rise = Math.tan((degrees * Math.PI) / 180) * sheerReach
+  for (const [dx, ds] of sheerAround)
+    if (Math.abs(world.height(x + dx, s + ds) - height) > rise) return true
   return false
 }
 
@@ -94,7 +94,7 @@ export function woodlandTrees(
       if (rng() > coverage) continue
       const surface = world.surface(x, s)
       if (surface.height < 0.7 || Math.hypot(surface.slopeX, surface.slopeS) > 1.1) continue
-      if (besideSheer(world, x, s)) continue
+      if (besideSheer(world, x, s, surface.height)) continue
       if (
         profile.treeLine !== null &&
         rng() > clamp((profile.treeLine - surface.height) / 60, 0, 1)
@@ -179,7 +179,7 @@ export function scatteredPlants(
       if (woodlandCoverage(x, s, seed, landscape) > openScatter.grove) continue
       const surface = world.surface(x, s)
       if (surface.height < 0.7 || Math.hypot(surface.slopeX, surface.slopeS) > 0.65) continue
-      if (besideSheer(world, x, s)) continue
+      if (besideSheer(world, x, s, surface.height)) continue
       if (
         profile.treeLine !== null &&
         rng() > clamp((profile.treeLine - surface.height) / 60, 0, 1)

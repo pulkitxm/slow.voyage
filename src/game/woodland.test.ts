@@ -202,15 +202,16 @@ test('woodland keeps off sheer faces only where a landscape asks for it', () => 
       1,
     )) {
       trees++
+      const height = fjord.surface(tree.x, tree.s).height
       for (const [dx, ds] of [
         [sheerReach, 0],
         [-sheerReach, 0],
         [0, sheerReach],
         [0, -sheerReach],
-      ] as const) {
-        const surface = fjord.surface(tree.x + dx, tree.s + ds)
-        expect(Math.hypot(surface.slopeX, surface.slopeS)).toBeLessThanOrEqual(limit)
-      }
+      ] as const)
+        expect(Math.abs(fjord.height(tree.x + dx, tree.s + ds) - height)).toBeLessThanOrEqual(
+          limit * sheerReach,
+        )
     }
   expect(trees).toBeGreaterThan(100)
   for (const landscape of ['highlands', 'alpine', 'jungle'] as const) {
