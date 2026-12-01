@@ -6,8 +6,8 @@ import { clamp, type Settings } from './world'
 
 export const standingWater = { grip: 0.12, planing: 36, drag: 0.5, surge: 0.0035 }
 export const groundDrag = {
-  grass: { base: 1, linear: 0.02, quartic: 0.0000068 },
-  sand: { base: 1.8, linear: 0.03, quartic: 0.000018 },
+  grass: { base: 0.35, linear: 0.02, quartic: 0.000008 },
+  sand: { base: 0.6, linear: 0.03, quartic: 0.000024 },
   most: 20,
   firm: 0.3,
 }
