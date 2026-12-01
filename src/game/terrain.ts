@@ -144,6 +144,7 @@ export const tileStreaming = {
   retiredHeld: 3,
   rearDetail: 2,
   woodlandShare: 0.35,
+  woodlandPatience: 45,
 }
 
 interface TileBuild {
@@ -244,6 +245,7 @@ export class Terrain {
   fogFloor: number
   private current = 0
   private along = 0
+  private woodlandWait = 0
   private pace = new StreamPace()
   wallAt: () => number = () => Number.NEGATIVE_INFINITY
   windTime = { value: 0 }
@@ -1137,9 +1139,13 @@ export class Terrain {
       }
       if (performance.now() >= deadline) break
     }
-    const woodland = this.scenery.field.waiting ? tileStreaming.woodlandShare : 0
-    const grounded = this.open.field.work(began + budget * (1 - woodland))
+    const starved = this.woodlandWait > tileStreaming.woodlandPatience
+    const grounded = this.open.field.work(
+      began + budget * (starved ? 1 - tileStreaming.woodlandShare : 1),
+    )
     if (this.open.field.covering) return
+    this.woodlandWait = !grounded && this.scenery.field.waiting ? this.woodlandWait + 1 : 0
+    if (!grounded && !starved) return
     if (!this.scenery.field.work(began + budget)) return
     if (!grounded || this.builds.size) return
     const group = this.retired.pop()
