@@ -66,9 +66,14 @@ export function roadPoint(road: RoadSample, s: number, distance: number) {
   }
 }
 
-export function roadCoordinates(world: { road(s: number): RoadSample }, x: number, s: number) {
+export function roadCoordinates(
+  world: { road(s: number): RoadSample },
+  x: number,
+  s: number,
+  start?: RoadSample,
+) {
   let along = s
-  let road = world.road(along)
+  let road = start ?? world.road(along)
   for (let iteration = 0; iteration < 5; iteration++) {
     const correction = ((x - road.x) * road.dx + s - along) / (1 + road.dx * road.dx)
     if (Math.abs(correction) < 0.000001) break

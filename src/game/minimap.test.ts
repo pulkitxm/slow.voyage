@@ -4,6 +4,7 @@ import {
   mapOffset,
   mapReach,
   minimapLayout,
+  rasterRows,
   roadGuide,
   terrainTone,
   wallLine,
@@ -83,7 +84,7 @@ test('at 600 km/h the map is drawn ahead of the car before it gets there', () =>
     createElement: () => ({ width: 0, height: 0, getContext: () => null }),
   })
   try {
-    for (const fps of [60, 20]) {
+    for (const fps of [60, 20, 10, 5]) {
       const world = new World({ ...defaults, roadMode: 'straight' })
       const map = new Minimap(world)
       const step = 600 / 3.6 / fps
@@ -100,5 +101,19 @@ test('at 600 km/h the map is drawn ahead of the car before it gets there', () =>
     }
   } finally {
     Reflect.set(globalThis, 'document', previousDocument)
+  }
+})
+
+test('the map redraws more rows a frame the more ground the car covers in one', () => {
+  const { cells, refresh, rowsPerStep } = minimapLayout
+  expect(rasterRows(0)).toBe(rowsPerStep)
+  expect(rasterRows(80 / 3.6 / 60)).toBe(rowsPerStep)
+  for (const [kmh, fps] of [
+    [600, 60],
+    [600, 10],
+    [650, 5],
+  ] as const) {
+    const moved = kmh / 3.6 / fps
+    expect((cells / rasterRows(moved)) * moved).toBeLessThanOrEqual(refresh / 2 + moved)
   }
 })

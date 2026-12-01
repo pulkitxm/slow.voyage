@@ -6,6 +6,7 @@ import { type Landscape, landscapeProfiles } from './landscapes'
 import { nextOrigin } from './origin'
 import { roadCoordinates, roadPoint } from './road'
 import type { FloraGroup, RoadsideKind } from './scenes/scene'
+import type { Specimen } from './specimens'
 import { StaticGroup } from './static-group'
 import { random, type Season, shoreHeight, type World } from './world'
 
@@ -482,6 +483,14 @@ export class Boulders {
       for (const part of model?.rock ? model.parts : [])
         if (part.material instanceof THREE.MeshStandardMaterial)
           part.material.color.copy(this.tone).lerp(this.plain, 0.35).multiplyScalar(1.9)
+  }
+  specimens(): Specimen[] {
+    const list: Specimen[] = []
+    for (const model of this.models.values())
+      for (const part of model?.parts ?? [])
+        for (const shadowed of [true, false])
+          list.push({ material: part.material, instanced: true, shadowed })
+    return list
   }
   private model(kind: string) {
     const spec = this.kinds[kind]
