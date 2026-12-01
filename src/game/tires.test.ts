@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { CarPhysics, type Input } from './physics'
-import { antilock, solveTires, standingWater } from './tires'
+import { antilock, groundDrag, groundResistance, solveTires, standingWater } from './tires'
 import { vehicleMetrics, yawInertia } from './vehicles'
 import { defaults, random, type Settings, vehicles, World } from './world'
 
@@ -331,6 +331,21 @@ test.each(vehicles)(
     expect(halving(true)).toBeLessThan(halving(false) * 0.75)
   },
 )
+
+test('soft ground drags hard at calm speeds but never like a wall at racing speeds', () => {
+  const resting = 500 * 9.81
+  for (const sand of [false, true]) {
+    const wheel = { onRoad: false, sand, load: resting }
+    expect(groundResistance(wheel, 20, resting)).toBeLessThan(groundDrag.most)
+    expect(groundResistance(wheel, 170, resting)).toBe(groundDrag.most)
+    expect(groundResistance({ ...wheel, load: resting * 3 }, 170, resting)).toBe(groundDrag.most)
+    expect(groundResistance({ ...wheel, load: resting * 0.1 }, 170, resting)).toBeLessThan(
+      groundDrag.most * 0.4,
+    )
+    expect(groundResistance({ ...wheel, load: 0 }, 170, resting)).toBe(0)
+    expect(groundResistance({ ...wheel, onRoad: true }, 170, resting)).toBe(0)
+  }
+})
 
 test('sand lies past the shoulder in the desert and along low shores, never on the road', () => {
   const desert = new World({ ...defaults, landscape: 'desert' })

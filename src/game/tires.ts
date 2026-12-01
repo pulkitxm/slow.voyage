@@ -8,12 +8,21 @@ export const standingWater = { grip: 0.12, planing: 36, drag: 0.5, surge: 0.0035
 export const groundDrag = {
   grass: { base: 1, linear: 0.02, quartic: 0.0000068 },
   sand: { base: 1.8, linear: 0.03, quartic: 0.000018 },
+  most: 20,
+  firm: 0.3,
 }
 
-function groundResistance(wheel: WheelState, speed: number) {
+export function groundResistance(
+  wheel: Pick<WheelState, 'onRoad' | 'sand' | 'load'>,
+  speed: number,
+  restingLoad: number,
+) {
   if (wheel.onRoad) return 0
   const drag = wheel.sand ? groundDrag.sand : groundDrag.grass
-  return drag.base + speed * drag.linear + speed ** 4 * drag.quartic
+  const pressed = Math.min(1, wheel.load / (restingLoad * groundDrag.firm))
+  return (
+    Math.min(groundDrag.most, drag.base + speed * drag.linear + speed ** 4 * drag.quartic) * pressed
+  )
 }
 const longitudinalShare = { minimum: 0.6, maximum: 1, holdSpeed: 0.5 }
 export const antilock = { reach: 1.3, peak: 0.9, rearShare: 0.75, valveShare: 0.3 }
@@ -231,7 +240,7 @@ export function solveTires(
     const lever = wheel.localX * Math.cos(wheel.steering) + wheel.localS * Math.sin(wheel.steering)
     const effectiveInverseMass = inverseMass + lever * lever * inverseInertia
     const ground = velocity(pose, wheel).longitudinal
-    const sink = quarterMass * groundResistance(wheel, Math.abs(ground)) * dt
+    const sink = quarterMass * groundResistance(wheel, Math.abs(ground), quarterMass * 9.81) * dt
     if (sink)
       applyImpulse(
         pose,

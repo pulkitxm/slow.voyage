@@ -189,7 +189,9 @@ and counts the distance back.
 
 Grass and sand slow a car less than they used to until it nears the calm speed
 that rough ground allows, about 70 to 95 km/h on grass depending on the
-vehicle, and then resist steeply.
+vehicle, and then resist steeply. The drag on each wheel tops out at 2 g and
+fades on a wheel that only grazes the ground, so a car running onto the verge
+at 600 km/h scrubs speed and shakes instead of digging in and flipping.
 
 ## Features
 
@@ -250,7 +252,11 @@ vehicle, and then resist steeply.
 - Keyboard steering is free by default. A key asks for one and a half times the
   grip angle straight away (three times on the motorcycle) and the rack moves as
   quickly at top speed as at a crawl, so cornering builds as fast on the
-  motorway as it does in town while a quick tap still stays in its lane. Light
+  motorway as it does in town while a quick tap still stays in its lane. Past
+  about 160 km/h a held key winds the wheel on more slowly, up to two and a
+  half times as slowly by 450 km/h, and asks for no more than the grip angle,
+  so at 450 to 600 km/h a short press is a lane change and a held key a steady
+  sweep that builds to about 1.3 g over a second and a half. Light
   and strong steering assists are options: above town speeds a key first asks
   for a small share of the grip angle and the share grows over about a second of
   holding, so a 0.15 s tap moves the car a quarter metre.
@@ -283,6 +289,9 @@ vehicle, and then resist steeply.
   Autodrive feathers the throttle when a wheel spins. Stability control always
   stays on. Amber lamps above the speed flash ABS, TCS or ESC while an aid works
   and show OFF for an aid that is switched off.
+- The speed readout shows how fast the car travels over the ground, sideways
+  slides included, so it holds or falls while the car spins in the air instead
+  of climbing as the nose swings round.
 - The distance driven adds up across visits in the browser's local storage and
   shows under the trip distance as an all-time total.
 - Boost draws from a charge that burns for 7 seconds and refills in 22. While it

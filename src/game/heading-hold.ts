@@ -11,6 +11,14 @@ export const headingHold = {
   gripShare: 0.5,
   most: 0.03,
   release: 0.2,
+  fast: 45,
+  fastSpan: 80,
+  drift: 6,
+}
+
+export function parallelWindow(speed: number) {
+  const fast = clamp((speed - headingHold.fast) / headingHold.fastSpan, 0, 1)
+  return Math.max(headingHold.parallel, (headingHold.drift * fast) / Math.max(speed, 1))
 }
 
 export interface HeldState {
@@ -47,7 +55,7 @@ export class HeadingHold {
       if (Math.abs(state.yawRate) > headingHold.quiet) return 0
       this.heading = state.yaw
     }
-    if (road !== null && Math.abs(angleDifference(state.yaw, road)) < headingHold.parallel)
+    if (road !== null && Math.abs(angleDifference(state.yaw, road)) < parallelWindow(speed))
       this.heading = road
     const error = angleDifference(state.yaw, this.heading)
     if (Math.abs(error) > headingHold.release) {

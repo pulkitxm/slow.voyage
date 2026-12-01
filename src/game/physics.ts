@@ -501,7 +501,7 @@ export class CarPhysics {
   }
   telemetry(): Telemetry {
     return {
-      speed: this.speed,
+      speed: Math.hypot(this.speed, this.lateralSpeed),
       boost: this.boosting,
       nitro: this.nitro.level,
       distance: this.distance,

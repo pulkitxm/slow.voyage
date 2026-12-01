@@ -170,7 +170,9 @@ speed and carries on, and a rock that passes between the wheels is not felt. A
 taller rock is still a wall, so the pickup with its big wheels crosses slabs
 that stop a low car. The straight-line hold also lines the car up with a road
 it is nearly parallel to, so a lane change on a straight ends pointing along
-the road instead of creeping across it.
+the road instead of creeping across it. Above about 160 km/h it lines up from
+a wider angle, any heading that would drift sideways slower than 6 m/s by
+450 km/h, so a lane change at very high speed settles parallel to the road.
 
 Solid things have a height. A car in the air passes over the guard rails, rocks,
 stumps, marker posts, bushes, walkers and animals it clears, and steep banks and
