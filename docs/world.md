@@ -252,7 +252,11 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
 - Keyboard steering is free by default. A key asks for one and a half times the
   grip angle straight away (three times on the motorcycle) and the rack moves as
   quickly at top speed as at a crawl, so cornering builds as fast on the
-  motorway as it does in town while a quick tap still stays in its lane. Light
+  motorway as it does in town while a quick tap still stays in its lane. Past
+  about 160 km/h a held key winds the wheel on more slowly, up to two and a
+  half times as slowly by 450 km/h, and asks for no more than the grip angle,
+  so at 450 to 600 km/h a short press is a lane change and a held key a steady
+  sweep that builds to about 1.3 g over a second and a half. Light
   and strong steering assists are options: above town speeds a key first asks
   for a small share of the grip angle and the share grows over about a second of
   holding, so a 0.15 s tap moves the car a quarter metre.

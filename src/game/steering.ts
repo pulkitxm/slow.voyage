@@ -20,6 +20,11 @@ export const steeringAssist: Record<
 export const motorcycleAssist = { tapShare: 0.7, holdSpan: 0.4, speedDelay: 1, gripReach: 1 }
 export const motorcycleFree = { tapShare: 1, holdSpan: 0.4, speedDelay: 0, gripReach: 3 }
 export const digitalResponse = { settle: 0.45, speedDelay: 0.25, centering: 0.5 }
+export const fastKeyboard = { from: 45, span: 80, slower: 1.5, reach: 1 }
+
+export function fastShare(speed: number) {
+  return clamp((Math.abs(speed) - fastKeyboard.from) / fastKeyboard.span, 0, 1)
+}
 
 export function steeringLimit(speed: number, vehicle: Vehicle) {
   const metrics = vehicleMetrics[vehicle]
@@ -94,8 +99,9 @@ export class Steering {
     const tapShare = keyboardSoftening.heldShare + (lightTouch - keyboardSoftening.heldShare) * calm
     const gripShare =
       tapShare + (keyboardSoftening.heldShare - tapShare) * leaning * leaning * (3 - 2 * leaning)
-    const keyboardLimit =
-      limit + (Math.min(limit, gripLimit * gripShare * gripReach) - limit) * highway
+    const fast = fastShare(speed)
+    const reach = gripReach + (Math.min(gripReach, fastKeyboard.reach) - gripReach) * fast
+    const keyboardLimit = limit + (Math.min(limit, gripLimit * gripShare * reach) - limit) * highway
     const ratio = clamp(Math.abs(speed) / metrics.maxSpeed, 0, 1)
     const mouseLimit = limit * (1 - 0.4 * ratio)
     if (source && source !== this.source) {
@@ -109,10 +115,11 @@ export class Steering {
           ? 1 + ratio * ratio * speedDelay
           : 1 + digitalResponse.speedDelay * ratio * speedDelay
       const centering = target === 0 && vehicle !== 'motorcycle' ? digitalResponse.centering : 1
+      const unhurried = target === 0 ? 1 : 1 + fastKeyboard.slower * fast
       this.track(
         dt,
         target * keyboardLimit,
-        digitalResponse.settle * metrics.steeringInterval * factor * centering,
+        digitalResponse.settle * metrics.steeringInterval * factor * centering * unhurried,
       )
     } else if (this.source === 'mouse') {
       const change = target - this.mouseCommand

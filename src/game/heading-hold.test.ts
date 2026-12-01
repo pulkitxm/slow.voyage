@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { neutralInput } from './controls'
-import { HeadingHold, handsOff, headingHold } from './heading-hold'
+import { HeadingHold, handsOff, headingHold, parallelWindow } from './heading-hold'
 import { CarPhysics, type Input } from './physics'
 import { roadCoordinates } from './road'
 import { angleDifference, defaults, type Settings, type Vehicle, World } from './world'
@@ -72,6 +72,22 @@ describe('the heading hold', () => {
     const chosen = road + headingHold.parallel * 3
     angled.trim({ yaw: chosen, yawRate: 0, speed: 30 }, 0, true, 2.7, 0.2, road)
     expect(angled.heading).toBe(chosen)
+  })
+
+  test('at very high speed lines up with the road from the angle a lane change leaves', () => {
+    expect(parallelWindow(10)).toBe(headingHold.parallel)
+    expect(parallelWindow(headingHold.fast)).toBe(headingHold.parallel)
+    for (const speed of [125, 167]) {
+      expect(parallelWindow(speed) * speed).toBeCloseTo(headingHold.drift, 6)
+      const hold = new HeadingHold()
+      const road = 0.1
+      const turned = road + 0.02
+      hold.trim({ yaw: turned, yawRate: 0, speed }, 0, true, 2.7, 0.001, road)
+      expect(hold.heading).toBe(road)
+      expect(hold.trim({ yaw: turned, yawRate: 0, speed }, 0, true, 2.7, 0.001, road)).toBeLessThan(
+        0,
+      )
+    }
   })
 
   test('counts keys, sticks and touch as hands off only when nothing is pressed', () => {

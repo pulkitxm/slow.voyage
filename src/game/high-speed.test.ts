@@ -305,6 +305,15 @@ class GrassWorld extends FlatWorld {
   }
 }
 
+class OpenRoad extends FlatWorld {
+  override surface(_x: number, _s: number) {
+    return { height: 0, onRoad: true, sand: false, slopeX: 0, slopeS: 0 }
+  }
+  override guardrail() {
+    return false
+  }
+}
+
 const hyper: Settings = {
   ...defaults,
   landscape: 'desert',
@@ -313,6 +322,113 @@ const hyper: Settings = {
   engineCar: 'Bugatti Chiron Super Sport 300+',
   power: 2,
 }
+
+function cruiseAt(world: World, kmh: number) {
+  const car = new CarPhysics(world)
+  car.reset(2000)
+  car.speed = kmh / 3.6
+  car.suspension.reset(car)
+  for (let step = 0; step < 240; step++) {
+    car.speed = kmh / 3.6
+    car.update(1 / 120, { ...neutralInput, throttle: 1 }, world.settings)
+  }
+  return car
+}
+
+function keys(presses: [from: number, to: number, side: number][]) {
+  return (time: number): Input => {
+    const pressed = presses.find(([from, to]) => time >= from && time < to)
+    return pressed
+      ? { ...neutralInput, throttle: 1, steer: pressed[2], steeringSource: 'digital' }
+      : { ...neutralInput, throttle: 1 }
+  }
+}
+
+describe('keyboard driving at 450 and 600 km/h', () => {
+  test.each([450, 600])(
+    'at %i km/h a quick press changes lane and leaves the car parallel to the road',
+    (kmh) => {
+      for (const side of [-1, 1])
+        for (const hold of [0.1, 0.25, 0.5]) {
+          const world = new World(hyper)
+          const car = cruiseAt(world, kmh)
+          const input = keys([[0, hold, side]])
+          let widest = 0
+          let offroad = false
+          for (let step = 0; step < 6 * 120; step++) {
+            car.update(1 / 120, input(step / 120), hyper)
+            widest = Math.max(widest, Math.abs(roadCoordinates(world, car.x, car.s).distance))
+            offroad ||= car.offroad
+          }
+          const settled = roadCoordinates(world, car.x, car.s)
+          expect({ kmh, side, hold, offroad }).toEqual({ kmh, side, hold, offroad: false })
+          expect(widest).toBeLessThan(world.roadway.halfWidth - 1)
+          expect(Math.abs(car.yaw - settled.road.yaw)).toBeLessThan(0.001)
+          for (let step = 0; step < 2 * 120; step++) car.update(1 / 120, input(99), hyper)
+          const later = roadCoordinates(world, car.x, car.s)
+          expect(Math.abs(later.distance - settled.distance)).toBeLessThan(0.05)
+        }
+    },
+  )
+
+  test.each([450, 600])(
+    'at %i km/h a tap out and a tap back, as the tester pressed them, stays on the road',
+    (kmh) => {
+      const world = new World(hyper)
+      const car = cruiseAt(world, kmh)
+      const input = keys([
+        [0, 0.25, 1],
+        [0.7, 0.95, -1],
+        [4.5, 4.75, -1],
+        [5.2, 5.45, 1],
+      ])
+      let widest = 0
+      for (let step = 0; step < 9 * 120; step++) {
+        car.update(1 / 120, input(step / 120), hyper)
+        widest = Math.max(widest, Math.abs(roadCoordinates(world, car.x, car.s).distance))
+        expect(car.offroad).toBe(false)
+      }
+      expect(widest).toBeLessThan(world.roadway.halfWidth - 1)
+      expect(Math.abs(car.yaw - world.road(car.s).yaw)).toBeLessThan(0.001)
+    },
+  )
+
+  test.each([450, 600])('at %i km/h a held key sweeps into a steady turn', (kmh) => {
+    const car = new CarPhysics(new OpenRoad(hyper))
+    car.reset(300)
+    car.speed = kmh / 3.6
+    car.suspension.reset(car)
+    const trace: number[] = []
+    let slip = 0
+    for (let step = 0; step < 1.5 * 120; step++) {
+      car.update(
+        1 / 120,
+        { ...neutralInput, throttle: 1, steer: 1, steeringSource: 'digital' },
+        hyper,
+      )
+      trace.push((car.yawRate * car.speed) / 9.81)
+      slip = Math.max(slip, Math.abs(car.lateralSpeed / car.speed))
+    }
+    expect(trace[29]).toBeGreaterThan(0.2)
+    expect(trace[29]).toBeLessThan(0.6)
+    for (let index = 1; index < trace.length; index++)
+      expect(trace[index] ?? 0).toBeGreaterThanOrEqual((trace[index - 1] ?? 0) - 0.001)
+    expect(Math.max(...trace)).toBeGreaterThan(1)
+    expect(Math.max(...trace)).toBeLessThan(1.5)
+    expect(slip).toBeLessThan(0.01)
+  })
+
+  test('below highway speed a key still turns as freely as before', () => {
+    const settings: Settings = { ...hyper, landscape: 'highlands' }
+    const car = new CarPhysics(new FlatWorld(settings))
+    car.reset(300)
+    car.speed = 40
+    car.suspension.reset(car)
+    for (let step = 0; step < 30; step++)
+      car.update(1 / 120, { ...neutralInput, steer: 1, steeringSource: 'digital' }, settings)
+    expect(Math.abs(car.yawRate * car.speed) / 9.81).toBeGreaterThan(1)
+  })
+})
 
 class VergeWorld extends FlatWorld {
   constructor(
