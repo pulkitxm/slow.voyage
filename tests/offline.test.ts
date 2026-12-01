@@ -144,6 +144,14 @@ test('keeps car pictures out of the install and stores each when first shown', a
     true,
   )
 })
+test('installs the starting car picture so it shows without a connection', () => {
+  const cache = Array.from(stores.entries()).find(([name]) => name.startsWith('slow-voyage-'))?.[1]
+  const names = Array.from(new Bun.Glob('assets/touring-*.webp').scanSync({ cwd: 'dist/client' }))
+  expect(
+    names.filter((name) => /^assets\/touring-(mask-)?[A-Za-z0-9_-]+\.webp$/.test(name)),
+  ).toHaveLength(2)
+  for (const name of names) expect(cache?.has(`/${name}`)).toBe(true)
+})
 test('removes obsolete game caches and preserves unrelated storage', () => {
   expect(stores.has('slow-voyage-obsolete')).toBe(false)
   expect(stores.has('unrelated-cache')).toBe(true)

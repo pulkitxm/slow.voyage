@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { carPictureFor } from '../src/components/CarPicture'
+import { defaults } from '../src/game/world'
 
 const root = 'dist/client'
 const paths = Array.from(new Bun.Glob('**/*').scanSync({ cwd: root, onlyFiles: true }))
@@ -12,7 +14,10 @@ const sources = (folder: string, extension: string) =>
     }),
   ).map((file) => file.slice(0, -extension.length - 1))
 const bodies = sources('bodies', 'glb')
-const pictures = sources('thumbs', 'webp').filter((name) => !name.endsWith('-mask'))
+const startingPicture = carPictureFor(defaults)
+const pictures = sources('thumbs', 'webp').filter(
+  (name) => !name.endsWith('-mask') && name !== startingPicture,
+)
 const builtFrom = (path: string, id: string, pattern: RegExp) =>
   path.startsWith(`assets/${id}-`) && pattern.test(path.slice(8 + id.length))
 const lazy = paths.filter(
