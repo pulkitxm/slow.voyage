@@ -109,8 +109,8 @@ export const forest: Scene = {
   rocks: scatteredRocks(4),
   flora: [
     { kinds: ['swordLarge', 'swordWide', 'smallBush', 'stump'], count: 8 },
-    { kinds: ferns, count: 230, band: [4, 20], bias: 1.5, slope: 0.6 },
-    { kinds: ferns, count: 50, band: [18, 60], bias: 1, slope: 0.6 },
+    { kinds: ferns, count: 190, band: [4, 20], bias: 1.5, slope: 0.6 },
+    { kinds: ferns, count: 40, band: [18, 60], bias: 1, slope: 0.6 },
     {
       kinds: ['nurseLog', 'nurseLog', 'nurseLog', 'snag'],
       count: 6,
@@ -123,7 +123,7 @@ export const forest: Scene = {
     conifer: { leafed: hemlockUrl },
     broadleaf: { leafed: tallMapleUrl, bare: bareTallMapleUrl, turn: [-1, -0.5] },
     spreading: { leafed: mapleUrl, bare: bareMapleUrl, turn: [-1, -0.4] },
-    slender: { leafed: alderUrl, bare: bareAlderUrl, turn: [-0.9, -0.3] },
+    slender: { leafed: alderUrl, bare: bareAlderUrl, turn: [-1, -0.7] },
     bush: { leafed: salalUrl },
     leafyBush: { leafed: salmonberryUrl, bare: bareSalmonberryUrl, turn: [-0.6, 0.3] },
   },
