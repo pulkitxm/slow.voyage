@@ -38,7 +38,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
 varying vec3 direction;
 void main() {
   direction = position;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww;
 }`,
         fragmentShader: `
 varying vec3 direction;
