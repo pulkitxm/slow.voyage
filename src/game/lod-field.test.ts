@@ -172,3 +172,20 @@ test('ground never shows a hole or an overlap when the car outruns the builder',
   }
   expect(worst).toBe(0)
 })
+
+test('a field says when it still has a hole to cover and when anything is left to build', () => {
+  const { lod } = field()
+  lod.update(0, 0)
+  expect(lod.waiting).toBe(true)
+  lod.work(Number.POSITIVE_INFINITY)
+  expect(lod.waiting).toBe(false)
+  lod.update(0, 0)
+  expect(lod.covering).toBe(false)
+  lod.update(0, 5000)
+  expect(lod.covering).toBe(true)
+  expect(lod.waiting).toBe(true)
+  while (lod.covering) lod.work(performance.now() - 1)
+  expect(lod.waiting).toBe(true)
+  lod.work(Number.POSITIVE_INFINITY)
+  expect(lod.waiting).toBe(false)
+})

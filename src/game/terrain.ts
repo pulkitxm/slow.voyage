@@ -6,7 +6,7 @@ import { CanopyIndex, canopyShade, shadeStops, shadeTone, tuftLight } from './ca
 import { clearance, type Trunk, trunkRadius } from './collision'
 import { evergreenRelief, evergreenTile, Foliage, plantTint } from './foliage'
 import { castsShadow, corridorTiles, lightReach, retireLine } from './frontier'
-import { garageClearing } from './garages'
+import { garageClearing, prepareGarages } from './garages'
 import {
   grassDead,
   grassFragmentColor,
@@ -33,6 +33,7 @@ import {
 import { groundLayout } from './ground-grid'
 import { GroundSampler } from './ground-sample'
 import { guardRailMaterial, guardRails } from './guard-rail'
+import { instances } from './instances'
 import { landmarkFootprints, landmarkGeometry, landmarksBetween } from './landmarks'
 import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
@@ -55,9 +56,11 @@ import { RoamingMeadow } from './roaming-meadow'
 import { loadRoadSurface } from './rock'
 import { receiveUnbiasedShadows } from './shadow-receiver'
 import { StaticGroup } from './static-group'
+import { StreamPace } from './stream-pace'
 import {
   cragFootprint,
   cragGeometry,
+  prepareWaterfalls,
   waterfallClearing,
   waterfallGeometry,
   waterfallLayout,
@@ -123,6 +126,8 @@ function viewLayouts(quality: Settings['quality'], software: boolean) {
   return { open: openLayout, scenery: sceneryLayout, fog: 0 }
 }
 
+export const foresight = { reach: 6000, budget: 1.5 }
+
 export const tileStreaming = {
   lead: 2,
   budget: 3,
@@ -137,11 +142,13 @@ export const tileStreaming = {
   treeBatch: 30,
   retiredHeld: 3,
   rearDetail: 2,
+  woodlandShare: 0.35,
 }
 
 interface TileBuild {
   group: THREE.Group
   steps: Generator<undefined, void, undefined>
+  spent: number
 }
 
 interface Soft {
@@ -235,6 +242,8 @@ export class Terrain {
   rebuilding = false
   fogFloor: number
   private current = 0
+  private along = 0
+  private pace = new StreamPace()
   wallAt: () => number = () => Number.NEGATIVE_INFINITY
   windTime = { value: 0 }
   grassDead = { value: new THREE.Color() }
@@ -651,7 +660,7 @@ export class Terrain {
       const fernCount = Math.round(palmCount * palmLayout.ferns)
       const pose = new THREE.Object3D()
       const plant = (geometry: THREE.BufferGeometry, count: number, palm: boolean) => {
-        const mesh = new THREE.InstancedMesh(geometry, this.palmMaterial, count)
+        const mesh = instances(geometry, this.palmMaterial, count)
         let placed = 0
         for (let index = 0; index < count; index++) {
           const s = start + rng() * groundLayout.tileLength
@@ -711,7 +720,7 @@ export class Terrain {
       const shrub = variant >= 2 && variant < 4
       const count = vegetationCounts[variant] ?? 0
       if (!count) continue
-      const trees = new THREE.InstancedMesh(geometry, this.foliage.treeMaterial, count)
+      const trees = instances(geometry, this.foliage.treeMaterial, count)
       let placed = 0
       for (let i = 0; i < count; i++) {
         const cluster = clusters[Math.floor(rng() * clusters.length)]
@@ -762,7 +771,7 @@ export class Terrain {
     }
     if (this.shadeMaterial && shades.length) {
       this.pools.set(id, new CanopyIndex(shades))
-      const pools = new THREE.InstancedMesh(this.shadeDisc, this.shadeMaterial, shades.length / 3)
+      const pools = instances(this.shadeDisc, this.shadeMaterial, shades.length / 3)
       pools.name = 'shade'
       pools.renderOrder = 1
       const pool = new THREE.Matrix4()
@@ -786,7 +795,7 @@ export class Terrain {
       : this.quality === 'low'
         ? Math.min(2800, profile.grass)
         : profile.grass
-    const grass = new THREE.InstancedMesh(this.blade, this.bladeMaterial, count)
+    const grass = instances(this.blade, this.bladeMaterial, count)
     const canopy = this.shadeMaterial
       ? new CanopyIndex([...shades, ...overhead.flatMap((tree) => [tree.x, tree.s, tree.width])])
       : null
@@ -868,12 +877,14 @@ export class Terrain {
         ? jump || id <= far + tileStreaming.lead
         : id >= near - 1 && id <= far + tileStreaming.lead
     this.current = current
+    this.along = s
+    this.pace.observe(s, time)
     for (let id = first; id <= current + ahead; id++) {
       if (this.tiles.has(id)) continue
       let build = this.builds.get(id)
       if (!build) {
         const group = new StaticGroup()
-        build = { group, steps: this.buildTile(id, rowsFor(id), group) }
+        build = { group, steps: this.buildTile(id, rowsFor(id), group), spent: 0 }
         this.builds.set(id, build)
       }
       const immediate = this.rebuilding
@@ -882,13 +893,16 @@ export class Terrain {
           id <= Math.floor((s + tileStreaming.rebuildAhead) / groundLayout.tileLength)
         : urgent(id)
       if (immediate) {
+        const began = performance.now()
         while (!build.steps.next().done);
+        if (!this.rebuilding) this.pace.built(build.spent + performance.now() - began)
         this.builds.delete(id)
       }
     }
     this.open.field.update(x, s, floor)
     this.scenery.update(x, s, floor)
     this.stream()
+    this.foresee(s)
     for (const [id, group] of this.tiles) {
       this.settleStones(id, group)
       const gap = id - current
@@ -1004,7 +1018,7 @@ export class Terrain {
       let build = this.builds.get(id)
       if (!build) {
         const group = new StaticGroup()
-        build = { group, steps: this.buildTile(id, groundLayout.fullRows, group) }
+        build = { group, steps: this.buildTile(id, groundLayout.fullRows, group), spent: 0 }
         this.builds.set(id, build)
       }
       while (performance.now() < deadline) {
@@ -1045,13 +1059,26 @@ export class Terrain {
     for (let id = tile - 1; id <= tile + 1; id++) yield* this.trunks.get(id) ?? []
     yield* this.scenery.trunksNear(x, s)
   }
+  foresee(s: number) {
+    const deadline = performance.now() + foresight.budget
+    const until = s + foresight.reach
+    if (prepareGarages(this.world, s, until, deadline))
+      prepareWaterfalls(this.world, s, until, deadline)
+  }
+  urgentAt() {
+    const at: number[] = []
+    for (const id of this.builds.keys())
+      if (id > this.current + 1 + tileStreaming.lead)
+        at.push((id - 1 - tileStreaming.lead) * groundLayout.tileLength)
+    return at.sort((a, b) => a - b)
+  }
   stream() {
     if (!this.builds.size) this.rebuilding = false
     if (this.retired.length > tileStreaming.retiredHeld) {
       const overdue = this.retired.shift()
       if (overdue) this.disposeGroup(overdue)
     }
-    const budget = this.rebuilding
+    const least = this.rebuilding
       ? this.software
         ? this.unhurried
           ? tileStreaming.unhurriedRefresh
@@ -1060,23 +1087,33 @@ export class Terrain {
       : this.builds.size > tileStreaming.jump
         ? tileStreaming.refreshBudget
         : tileStreaming.budget
+    const budget = this.rebuilding ? least : this.pace.budget(least, this.along, this.urgentAt())
     const began = performance.now()
     const waiting = this.open.field.pending + this.scenery.field.pending
     const deadline = began + (waiting ? budget / 2 : budget)
     const priority = (id: number) =>
       id >= this.current ? id - this.current : (this.current - id) * 3
     for (const [id, build] of [...this.builds].sort((a, b) => priority(a[0]) - priority(b[0]))) {
+      const started = performance.now()
+      let done = false
       while (performance.now() < deadline) {
         if (build.steps.next().done) {
-          this.builds.delete(id)
+          done = true
           break
         }
       }
+      build.spent += performance.now() - started
+      if (done) {
+        this.builds.delete(id)
+        if (!this.rebuilding) this.pace.built(build.spent)
+      }
       if (performance.now() >= deadline) break
     }
-    if (!this.open.field.work(began + budget)) return
+    const woodland = this.scenery.field.waiting ? tileStreaming.woodlandShare : 0
+    const grounded = this.open.field.work(began + budget * (1 - woodland))
+    if (this.open.field.covering) return
     if (!this.scenery.field.work(began + budget)) return
-    if (this.builds.size) return
+    if (!grounded || this.builds.size) return
     const group = this.retired.pop()
     if (group) this.disposeGroup(group)
   }

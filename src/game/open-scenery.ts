@@ -3,6 +3,7 @@ import { type Boulder, type Boulders, planFarFlora } from './boulders'
 import { CanopyIndex, canopyShade } from './canopy'
 import { type Trunk, trunkRadius } from './collision'
 import { atlasShift, evergreenRelief, evergreenTile, type Foliage, plantTint } from './foliage'
+import { instances } from './instances'
 import { landscapeProfiles } from './landscapes'
 import { LodField } from './lod-field'
 import { type GridLayout, nodeDistance, nodeSize, type OpenNode } from './open-grid'
@@ -179,7 +180,7 @@ export class OpenScenery {
           ? this.foliage.winterShrubGeometries[variant - 2]
           : this.foliage.treeGeometries[variant]
       if (!brush.length || !geometry) continue
-      const mesh = new THREE.InstancedMesh(geometry, this.foliage.treeMaterial, brush.length)
+      const mesh = instances(geometry, this.foliage.treeMaterial, brush.length)
       for (const [index, shrub] of brush.entries()) {
         mesh.setMatrixAt(index, place(shrub))
         mesh.setColorAt(index, tint(shrub))
@@ -188,7 +189,7 @@ export class OpenScenery {
       grove.group.add(mesh)
     }
     if (!trees.length || !cardGeometry) return grove
-    const cards = new THREE.InstancedMesh(cardGeometry, this.foliage.treeMaterial, trees.length)
+    const cards = instances(cardGeometry, this.foliage.treeMaterial, trees.length)
     const shifts = new Float32Array(trees.length * 2)
     for (const [index, tree] of trees.entries()) {
       cards.setMatrixAt(index, place(tree))
@@ -202,7 +203,7 @@ export class OpenScenery {
     grove.group.add(cards)
     yield
     if (this.shade && node.level < 2 && (close || this.quality !== 'low')) {
-      const pools = new THREE.InstancedMesh(this.shade.disc, this.shade.material, trees.length)
+      const pools = instances(this.shade.disc, this.shade.material, trees.length)
       pools.renderOrder = 1
       const pool = new THREE.Matrix4()
       for (const [index, tree] of trees.entries()) {
@@ -224,7 +225,7 @@ export class OpenScenery {
       const forest = trees.filter((tree) => tree.variant === variant)
       const geometry = this.foliage.treeGeometries[variant]
       if (!forest.length || !geometry) continue
-      const mesh = new THREE.InstancedMesh(geometry, this.foliage.treeMaterial, forest.length)
+      const mesh = instances(geometry, this.foliage.treeMaterial, forest.length)
       for (const [index, tree] of forest.entries()) {
         mesh.setMatrixAt(index, place(tree))
         mesh.setColorAt(index, tint(tree))

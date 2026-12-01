@@ -33,6 +33,7 @@ export class LodField<T> {
   private shown = new Set<string>()
   private builds = new Map<string, Build<T>>()
   private queue: OpenNode[] = []
+  private covers: string[] = []
   linger = 90
   rear = 1
 
@@ -47,6 +48,14 @@ export class LodField<T> {
     return this.queue.length
   }
 
+  get covering() {
+    return this.covers.some((key) => !this.tiles.has(key))
+  }
+
+  get waiting() {
+    return this.queue.some((node) => !this.tiles.has(nodeKey(node)))
+  }
+
   get held() {
     return this.tiles.size
   }
@@ -55,7 +64,8 @@ export class LodField<T> {
     const wanted = selectNodes(x, s, this.layout, floor, this.rear)
     const { show, build, cover } = chooseShown(wanted, this.nodes, this.shown, this.layout.levels)
     const wantedKeys = new Set(wanted.map(nodeKey))
-    const coverKeys = new Set(cover.map(nodeKey))
+    this.covers = cover.map(nodeKey)
+    const coverKeys = new Set(this.covers)
     for (const [key, tile] of this.tiles) {
       this.show(tile.item, show.has(key))
       if (show.has(key) || wantedKeys.has(key)) tile.idle = 0
@@ -124,5 +134,6 @@ export class LodField<T> {
     this.builds.clear()
     this.shown.clear()
     this.queue = []
+    this.covers = []
   }
 }
