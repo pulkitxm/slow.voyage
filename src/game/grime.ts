@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { DirtState } from './dirt'
 import { landscapeProfiles } from './landscapes'
+import { skylineShade } from './skyline'
+import { SteadyValues, steadyBeforeRender, steadySurface } from './steady'
 
 export const coverLayout = { columns: 96, rows: 32, tall: 1.9, wide: 1.25 } as const
 
@@ -126,6 +128,8 @@ export function dirtSeat(point: SeatPoint, top: number) {
   return Math.max(seat, grimeSeat.ceiling)
 }
 
+export const grimeBounds = { reach: 50 } as const
+
 export class GrimeUniforms {
   layers = { value: new THREE.Vector4() }
   tint = { value: new THREE.Color(landscapeProfiles.highlands.grime) }
@@ -154,6 +158,20 @@ export class GrimeUniforms {
     return Math.min(1, Math.max(0, (z - span.x) / Math.max(0.001, span.y - span.x)))
   }
   scrub = { value: 0 }
+  steady = new SteadyValues()
+    .keep(this.layers, 'value', 0, 1)
+    .keep(this.tint, 'value', 0, 1)
+    .keep(this.mudTint, 'value', 0, 1)
+    .keep(this.soak, 'value', 0, 1)
+    .keep(this.frame, 'value')
+    .keep(this.span, 'value', -grimeBounds.reach, grimeBounds.reach)
+    .keep(this.rise, 'value', -grimeBounds.reach, grimeBounds.reach)
+    .keep(this.screen, 'value', -grimeBounds.reach, grimeBounds.reach)
+    .keep(this.screenHalf, 'value', 0, grimeBounds.reach)
+    .keep(this.wet, 'value', 0, 1)
+    .keep(this.paintNext, 'value', 0, 1)
+    .keep(this.slide, 'value', 0, 1)
+    .keep(this.scrub, 'value', 0, 1)
   stamp(kind: CoverKind, x: number, y: number, z: number, radius: number, top: boolean, gain = 1) {
     const along = this.along(z)
     const span = this.span.value
@@ -166,6 +184,9 @@ export class GrimeUniforms {
 }
 
 const grimeShared = `
+bool grimeBroken(vec4 value) {
+  return any(isnan(value)) || any(isinf(value)) || any(greaterThan(abs(value), vec4(65000.0)));
+}
 uniform vec4 grimeLayers;
 uniform vec3 grimeTint;
 uniform vec3 grimeMudTint;
@@ -210,9 +231,6 @@ float grimeDots(vec3 p, float share) {
 `
 
 const grimeCommon = `${grimeShared}
-bool grimeBroken(vec4 value) {
-  return any(isnan(value)) || any(isinf(value)) || any(greaterThan(abs(value), vec4(65000.0)));
-}
 uniform float grimeWet;
 uniform vec3 grimePaintNext;
 uniform sampler2D grimeCoats;
@@ -374,8 +392,10 @@ if (grimeScreenHalf > 0.05) {
   float grimeAhead = smoothstep(0.15, 0.5, -grimeFacing.z) * (1.0 - step(0.0, vGrimePosition.z - grimeScreen.w - 0.3));
   grimePane *= 1.0 - 0.85 * grimeSwept * grimeAhead;
 }
+if (grimeBroken(vec4(grimePane))) grimePane = 0.0;
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(grimeTint, vec3(0.9), 0.5) * (0.95 + 0.15 * grimeBlotch), grimePane);
-diffuseColor.a = mix(diffuseColor.a, 1.0, grimePane * 0.85);`
+diffuseColor.a = mix(diffuseColor.a, 1.0, grimePane * 0.85);
+if (grimeBroken(diffuseColor)) diffuseColor = grimeGlassBase;`
 
 function bindShared(shader: THREE.WebGLProgramParametersWithUniforms, uniforms: GrimeUniforms) {
   shader.uniforms.grimeLayers = uniforms.layers
@@ -426,14 +446,17 @@ if (!grimeBroken(vec4(grimeThick))) totalEmissiveRadiance += vec3(0.2, 0.21, 0.2
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
+float grimeCoatBase = material.clearcoat;
 material.clearcoat *= 1.0 - max(grimeDull, grimeLather * 0.7);
+if (grimeBroken(vec4(material.clearcoat))) material.clearcoat = grimeCoatBase;
 #endif`,
       )
       .replace(
-        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain;',
-        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - max(grimeDull * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
+        skylineShade,
+        'float skylineShade = (1.0 - max(grimeDull * 0.9, grimeLather * 0.6)) * (1.0 + grimeDamp * 0.3);',
       )
   }
+  steadyBeforeRender(material, uniforms.steady, steadySurface(material))
   material.customProgramCacheKey = () => `${key}-grime-seated`
   material.needsUpdate = true
 }
@@ -455,6 +478,7 @@ export function applyGlassFilm(material: THREE.MeshStandardMaterial, uniforms: G
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+vec4 grimeGlassBase = diffuseColor;
 ${glassSurface}`,
       )
       .replace(
@@ -466,14 +490,14 @@ roughnessFactor = mix(roughnessFactor, 0.9, grimePane);`,
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
 #ifdef USE_CLEARCOAT
+float grimeCoatBase = material.clearcoat;
 material.clearcoat *= 1.0 - grimePane;
+if (grimeBroken(vec4(material.clearcoat))) material.clearcoat = grimeCoatBase;
 #endif`,
       )
-      .replace(
-        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain;',
-        'outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain * (1.0 - grimePane * 0.9);',
-      )
+      .replace(skylineShade, 'float skylineShade = 1.0 - grimePane * 0.9;')
   }
+  steadyBeforeRender(material, uniforms.steady, steadySurface(material))
   material.customProgramCacheKey = () => `${key}-grime-pane`
   material.needsUpdate = true
 }

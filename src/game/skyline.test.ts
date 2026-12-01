@@ -8,6 +8,7 @@ import {
   reflectSkyline,
   skyline,
   skylineDetail,
+  skylineShade,
 } from './skyline'
 
 function compiled(material: THREE.MeshStandardMaterial) {
@@ -69,4 +70,41 @@ test('lamp lenses keep a faint glow by day so they read as lit glass', () => {
   expect(lensGlow.tail).toBeLessThan(0.9)
   expect(lensGlow.head).toBeGreaterThan(0.1)
   expect(lensGlow.head).toBeLessThan(lensGlow.tail)
+})
+
+test('the skyline reflection reaches the shader finite and drops out rather than turn black', () => {
+  const paint = new THREE.MeshPhysicalMaterial()
+  reflectSkyline(paint, 2.2)
+  const shader = compiled(paint)
+  expect(shader.fragmentShader).toContain('vec3 skylineSettled(vec3 light, float shade)')
+  expect(shader.fragmentShader).toContain(skylineShade)
+  expect(shader.fragmentShader).toContain(
+    'outgoingLight += skylineSettled(skylineLight, skylineShade);',
+  )
+  const draw = paint.onBeforeRender as (...args: unknown[]) => void
+  draw.call(paint, null, null, null, null, null, null)
+  const kept = Object.fromEntries(
+    Object.entries(shader.uniforms)
+      .filter(([name]) => name.startsWith('skyline'))
+      .map(([name, uniform]) => [
+        name,
+        typeof uniform.value === 'number' ? uniform.value : (uniform.value as THREE.Color).clone(),
+      ]),
+  )
+  expect(Object.keys(kept).length).toBe(8)
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY]) {
+    for (const [name, uniform] of Object.entries(shader.uniforms)) {
+      if (!name.startsWith('skyline')) continue
+      if (typeof uniform.value === 'number') uniform.value = bad
+      else (uniform.value as THREE.Color).setRGB(bad, 0, bad)
+    }
+    draw.call(paint, null, null, null, null, null, null)
+    for (const [name, value] of Object.entries(kept)) {
+      const now = shader.uniforms[name]?.value
+      if (typeof value === 'number') expect(now).toBe(value)
+      else expect((now as THREE.Color).equals(value)).toBe(true)
+    }
+  }
+  expect(skyline.strength.value).toBe(kept.skylineStrength as number)
+  paint.dispose()
 })

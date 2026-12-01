@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SteadyValues, steadyBeforeRender } from './steady'
 
 export const skyline = {
   horizon: { value: new THREE.Color('#dfe9ee') },
@@ -19,6 +20,16 @@ export function cloudCover(clouds: number, billow: number) {
   return reach * reach * (3 - 2 * reach)
 }
 
+export const skylineShade = 'float skylineShade = 1.0;'
+
+const skylineSteady = new SteadyValues()
+  .keep(skyline.horizon, 'value', 0, 64)
+  .keep(skyline.zenith, 'value', 0, 64)
+  .keep(skyline.ground, 'value', 0, 64)
+  .keep(skyline.cloud, 'value', 0, 64)
+  .keep(skyline.clouds, 'value', 0, 1)
+  .keep(skyline.strength, 'value', 0, 16)
+
 const reflecting = new WeakSet<THREE.Material>()
 
 export function reflectSkyline(material: THREE.MeshStandardMaterial, gain = 1, floor = paintFloor) {
@@ -28,6 +39,11 @@ export function reflectSkyline(material: THREE.MeshStandardMaterial, gain = 1, f
   const key = material.customProgramCacheKey()
   const share = { value: gain }
   const facing = { value: floor }
+  steadyBeforeRender(
+    material,
+    new SteadyValues().keep(share, 'value', 0, 100).keep(facing, 'value', 0, 1),
+    skylineSteady,
+  )
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer)
     shader.uniforms.skylineHorizon = skyline.horizon
@@ -50,6 +66,14 @@ uniform float skylineClouds;
 uniform float skylineStrength;
 uniform float skylineGain;
 uniform float skylineFloor;
+bool skylineBroken(vec3 value) {
+  return any(isnan(value)) || any(isinf(value)) || any(greaterThan(abs(value), vec3(65000.0)));
+}
+vec3 skylineSettled(vec3 light, float shade) {
+  vec3 shaded = light * shade;
+  if (!skylineBroken(shaded)) return shaded;
+  return skylineBroken(light) ? vec3(0.0) : light;
+}
 float skylineHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
@@ -82,7 +106,9 @@ skylineAbove = mix(skylineAbove, mix(skylineGround, skylineHorizon, 0.3), skylin
 vec3 skylineBelow = mix(skylineHorizon * 0.5, skylineGround, smoothstep(0.0, 0.3, -skylineRise));
 vec3 skylineSeen = mix(skylineBelow, skylineAbove, smoothstep(-0.012, 0.012, skylineRise));
 float skylineGlance = skylineFloor + (1.0 - skylineFloor) * pow(1.0 - clamp(dot(normal, skylineView), 0.0, 1.0), 5.0);
-outgoingLight += skylineSeen * skylineGlance * skylineStrength * skylineGain;
+vec3 skylineLight = skylineSeen * skylineGlance * skylineStrength * skylineGain;
+${skylineShade}
+outgoingLight += skylineSettled(skylineLight, skylineShade);
 #include <opaque_fragment>`,
       )
   }

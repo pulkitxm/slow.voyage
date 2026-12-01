@@ -12,6 +12,7 @@ import {
   grimeSeat,
   ScreenSpan,
 } from './grime'
+import { reflectSkyline, skylineShade } from './skyline'
 
 describe('grime', () => {
   it('hands each dirt layer and the body wetness to the paint shader', () => {
@@ -166,4 +167,103 @@ test('the body shader only ever receives dirt levels between 0 and 1', () => {
   uniforms.show(state)
   const shown = uniforms.layers.value
   expect([shown.x, shown.y, shown.z, shown.w, uniforms.soak.value]).toEqual([0, 0, 0, 1, 0])
+})
+
+function compiled(material: THREE.MeshStandardMaterial) {
+  const shader = {
+    uniforms: {} as Record<string, THREE.IUniform>,
+    vertexShader: THREE.ShaderLib.physical.vertexShader,
+    fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+  }
+  material.onBeforeCompile(
+    shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+    {} as THREE.WebGLRenderer,
+  )
+  return shader
+}
+
+function draw(material: THREE.Material) {
+  const call = material.onBeforeRender as (...args: unknown[]) => void
+  call.call(material, null, null, null, null, null, null)
+}
+
+function finite(value: unknown) {
+  const parts = typeof value === 'number' ? [value] : (value as { toArray(): number[] }).toArray()
+  return parts.every((part) => Number.isFinite(part))
+}
+
+test('every grime uniform reaches the car shaders finite, whatever was written into it', () => {
+  const grime = new GrimeUniforms()
+  grime.show({ ...cleanDirt(), dust: 0.4, spatter: 0.2, mud: 0.1, crust: 0.05, wet: 0.3 })
+  grime.frame.value.makeTranslation(-14, -2, 3200).invert()
+  grime.scrub.value = 1
+  grime.slide.value = 0.1
+  const body = new THREE.MeshPhysicalMaterial({ clearcoat: 1 })
+  const glass = new THREE.MeshPhysicalMaterial({ transparent: true, opacity: 0.4 })
+  applyGrime(body, grime)
+  applyGlassFilm(glass, grime)
+  const shaders = [compiled(body), compiled(glass)]
+  draw(body)
+  const names = Object.keys(shaders[0]?.uniforms ?? {}).filter(
+    (name) => name.startsWith('grime') && name !== 'grimeCoats',
+  )
+  expect(names).toContain('grimeFrame')
+  expect(names).toContain('grimeScrub')
+  expect(names).toContain('grimeTint')
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])
+    for (const [index, shader] of shaders.entries())
+      for (const [name, uniform] of Object.entries(shader.uniforms)) {
+        if (!name.startsWith('grime') || name === 'grimeCoats') continue
+        const before = typeof uniform.value === 'number' ? uniform.value : uniform.value.clone()
+        if (typeof uniform.value === 'number') uniform.value = bad
+        else if (uniform.value instanceof THREE.Matrix4) uniform.value.elements[5] = bad
+        else if (uniform.value instanceof THREE.Color) uniform.value.g = bad
+        else uniform.value.setComponent(0, bad)
+        draw(index ? glass : body)
+        expect(finite(uniform.value)).toBe(true)
+        if (typeof before === 'number') expect(uniform.value).toBe(before)
+        else expect(uniform.value.equals(before)).toBe(true)
+      }
+  body.color.setRGB(Number.NaN, 0.2, 0.2)
+  body.envMapIntensity = Number.POSITIVE_INFINITY
+  glass.opacity = Number.NaN
+  draw(body)
+  draw(glass)
+  expect(finite(body.color)).toBe(true)
+  expect(body.envMapIntensity).toBe(1)
+  expect(glass.opacity).toBe(0.4)
+  body.dispose()
+  glass.dispose()
+})
+
+test('the body and glass shaders fall back to the clean finish when a grime term is not finite', () => {
+  const grime = new GrimeUniforms()
+  const body = new THREE.MeshPhysicalMaterial({ clearcoat: 1 })
+  reflectSkyline(body)
+  applyGrime(body, grime)
+  const paint = compiled(body).fragmentShader
+  expect(paint).toContain('if (grimeBroken(diffuseColor)) diffuseColor = grimeBase;')
+  expect(paint).toContain(
+    'if (grimeBroken(vec4(roughnessFactor))) roughnessFactor = grimeRoughBase;',
+  )
+  expect(paint).toContain(
+    'if (grimeBroken(vec4(material.clearcoat))) material.clearcoat = grimeCoatBase;',
+  )
+  expect(paint).toContain('float skylineShade = (1.0 - max(grimeDull')
+  expect(paint).toContain('outgoingLight += skylineSettled(skylineLight, skylineShade);')
+  expect(paint).not.toContain(skylineShade)
+  const glass = new THREE.MeshPhysicalMaterial({ transparent: true, clearcoat: 1 })
+  reflectSkyline(glass)
+  applyGlassFilm(glass, grime)
+  const pane = compiled(glass).fragmentShader
+  expect(pane).toContain('bool grimeBroken(vec4 value)')
+  expect(pane).toContain('if (grimeBroken(vec4(grimePane))) grimePane = 0.0;')
+  expect(pane).toContain('if (grimeBroken(diffuseColor)) diffuseColor = grimeGlassBase;')
+  expect(pane).toContain(
+    'if (grimeBroken(vec4(material.clearcoat))) material.clearcoat = grimeCoatBase;',
+  )
+  expect(pane).toContain('float skylineShade = 1.0 - grimePane * 0.9;')
+  expect(pane.indexOf('grimePane = 0.0')).toBeLessThan(pane.indexOf('roughnessFactor = mix'))
+  body.dispose()
+  glass.dispose()
 })
