@@ -106,15 +106,23 @@ export const fjordBluffs = {
   soft: 0.25,
   near: 46,
   spread: 30,
-  ragged: 6,
+  ragged: 8,
+  notch: 40,
+  crest: 70,
+  breaks: 70,
+  ramp: 0.2,
   knuckle: 9,
-  ledge: 7,
-  shelf: 0.75,
   low: 13,
-  high: 24,
+  high: 27,
   steep: 1.7,
-  upper: 0.32,
-  run: 34,
+  narrowest: 9,
+  talus: 0.2,
+  apron: 1.2,
+  lip: 0.6,
+  rag: 0.45,
+  shoulder: 1.6,
+  crown: 14,
+  tail: 130,
 } as const
 
 export const fjordRange = {
@@ -160,6 +168,8 @@ interface Along {
   strand: number
   wooded: number
   ledged: number
+  lip: number
+  broken: number
 }
 
 const remembered: (Along | null)[] = [null, null]
@@ -179,7 +189,7 @@ const alongRoad = (s: number, side: number, seed: number): Along => {
     edge:
       cliffs.near +
       cliffs.spread * (0.5 + 0.5 * roadCurve(s + 5, 300, seed + 9109 + side * 7).value) +
-      cliffs.ragged * roadCurve(s, 48, seed + 9157 + side * 5).value,
+      cliffs.ragged * roadCurve(s, cliffs.notch, seed + 9157 + side * 5).value,
     cliff:
       bluffStanding *
       (cliffs.low +
@@ -200,6 +210,13 @@ const alongRoad = (s: number, side: number, seed: number): Along => {
       range.wooded +
       (1 - range.wooded) * (0.5 + 0.5 * roadCurve(s + 41, 380, seed + 6607 + side * 29).value),
     ledged: range.ledges * share(0.5 + 0.8 * roadCurve(s + 23, 260, seed + 8123 + side * 13).value),
+    lip:
+      0.7 * roadCurve(s + 31, cliffs.crest, seed + 9377 + side * 3).value +
+      0.3 * roadCurve(s + 3, cliffs.crest * 0.4, seed + 9413 + side * 11).value,
+    broken:
+      cliffs.ramp +
+      (1 - cliffs.ramp) *
+        share((roadCurve(s + 57, cliffs.breaks, seed + 9467 + side * 17).value + 0.15) / 0.35),
   }
   remembered[side] = along
   return along
@@ -211,12 +228,14 @@ const bluff = (relief: number, x: number, s: number, away: number, along: Along,
   if (standing <= 0) return relief
   const edge =
     along.edge + cliffs.knuckle * (terrainField(x * 4.7 + 610, s * 4.7 - 830, seed + 9311) / 60)
-  const height = along.cliff
-  const face = height / cliffs.steep
   const climb = away - edge
   if (climb <= 0) return relief
-  const lift = bench(height * share(climb / face), cliffs.ledge, 0.45, cliffs.shelf)
-  return relief + lift + standing * cliffs.upper * Math.min(cliffs.run, Math.max(0, climb - face))
+  const height = along.cliff * (1 + cliffs.rag * along.lip) * along.broken
+  const face = Math.max(cliffs.narrowest, height / cliffs.steep)
+  const talus = cliffs.talus * share(climb / (face * cliffs.apron))
+  const rising = share((climb - face * cliffs.lip) / face)
+  const back = 1 - share((climb - face * cliffs.shoulder - cliffs.crown) / cliffs.tail)
+  return relief + height * (talus + (1 - cliffs.talus) * rising) * back
 }
 
 const walls: Landform = (ground, x, s, distance, seed) => {
