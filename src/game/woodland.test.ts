@@ -128,7 +128,7 @@ test('firs stand at the proportions of the photographed tree instead of a squeez
 })
 
 test('open country between the groves carries scattered trees and shrubs away from the road', () => {
-  const world = new World({ ...defaults })
+  const world = new World({ ...defaults, landscape: 'canyon' })
   const spread = scatteredPlants(world, -2048, 4096, 4096, 1024)
   expect(scatteredPlants(world, -2048, 4096, 4096, 1024)).toEqual(spread)
   expect(spread.trees.length).toBeGreaterThan(20)
@@ -137,9 +137,7 @@ test('open country between the groves carries scattered trees and shrubs away fr
     expect(plant.x).toBeGreaterThanOrEqual(-2048)
     expect(plant.x).toBeLessThan(2048)
     expect(Math.abs(plant.x - world.road(plant.s).x)).toBeGreaterThanOrEqual(openScatter.clear)
-    expect(woodlandCoverage(plant.x, plant.s, 42, 'highlands')).toBeLessThanOrEqual(
-      openScatter.grove,
-    )
+    expect(woodlandCoverage(plant.x, plant.s, 42, 'canyon')).toBeLessThanOrEqual(openScatter.grove)
     const surface = world.surface(plant.x, plant.s)
     expect(plant.ground).toBeCloseTo(surface.height, 9)
     expect(surface.height).toBeGreaterThanOrEqual(0.7)
@@ -157,7 +155,7 @@ test('open country between the groves carries scattered trees and shrubs away fr
 })
 
 test('distant open country keeps a stable share of the same lone trees and no shrubs', () => {
-  const world = new World({ ...defaults })
+  const world = new World({ ...defaults, landscape: 'canyon' })
   const near = scatteredPlants(world, -4096, 8192, 2048, 2048)
   const far = scatteredPlants(world, -4096, 8192, 2048, 2048, 3)
   const known = new Map(near.trees.map((tree) => [`${tree.x}:${tree.s}`, tree]))
@@ -214,7 +212,7 @@ test('woodland keeps off sheer faces only where a landscape asks for it', () => 
         )
     }
   expect(trees).toBeGreaterThan(100)
-  for (const landscape of ['highlands', 'alpine', 'jungle'] as const) {
+  for (const landscape of ['alpine', 'jungle', 'canyon'] as const) {
     expect(landscapeProfiles[landscape].sheer).toBeUndefined()
     const world = new World({ ...defaults, landscape })
     expect(besideSheer(world, world.road(400).x + 200, 400)).toBe(false)

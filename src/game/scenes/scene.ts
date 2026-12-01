@@ -48,7 +48,8 @@ export interface Air {
   sun?: string
   sunlight?: number
   ambient?: number
-  low?: Omit<Air, 'low'>
+  low?: Omit<Air, 'low' | 'night'>
+  night?: Omit<Air, 'low' | 'night'>
 }
 
 export type Landform = (
@@ -87,6 +88,7 @@ export interface Scene {
   sand: boolean
   shore: boolean
   ice?: boolean
+  peat?: { bed: string; tint: string }
   snowLine: number | null
   treeLine: number | null
   woodland: { threshold: number; evergreen: number; start: number } | null
@@ -96,6 +98,7 @@ export interface Scene {
   field: FieldTones | null
   seasons?: Partial<Record<Season, { ground?: GroundTones; field?: FieldTones }>>
   reflection: string | null
+  mirrorWater?: boolean
   foliage: string | null
   map: { low: Tone; high: Tone } | null
   falls: number

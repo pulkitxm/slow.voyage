@@ -148,7 +148,12 @@ describe('ambience', () => {
     expect(lake.surf).toBe(0)
     expect(lake.water).toBeGreaterThan(coast.water)
     expect(levels({}, { ...quiet, falls: 0.7 }).falls).toBeCloseTo(0.7, 6)
-    expect(levels({ season: 'winter' }, { ...quiet, falls: 0.7 }).falls).toBeLessThan(0.3)
+    expect(
+      levels({ landscape: 'alpine', season: 'winter' }, { ...quiet, falls: 0.7 }).falls,
+    ).toBeLessThan(0.3)
+    expect(
+      levels({ landscape: 'highlands', season: 'winter' }, { ...quiet, falls: 0.7 }).falls,
+    ).toBeCloseTo(0.7, 6)
   })
 
   it('blends the hours smoothly through the day cycle', () => {

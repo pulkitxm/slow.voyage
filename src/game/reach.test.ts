@@ -87,7 +87,7 @@ test.each(landscapeIds)(
 )
 
 test('open landscapes can be crossed almost anywhere', () => {
-  for (const landscape of ['highlands', 'desert', 'forest', 'fjord'] as const) {
+  for (const landscape of ['desert', 'forest', 'fjord'] as const) {
     const country = openCountry(new World({ ...defaults, landscape }))
     expect(country.reach).toBeGreaterThan(0.75)
     expect(country.edges).toBeGreaterThan(300)

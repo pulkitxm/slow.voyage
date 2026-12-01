@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { atmosphereProfile } from './atmosphere'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { originLayout, originSteps } from './origin'
 import {
   bedDepth,
@@ -10,6 +11,7 @@ import {
   skylineShare,
   Water,
   waterBody,
+  waterMirror,
   waterOptics,
   waterSheen,
 } from './water'
@@ -149,8 +151,8 @@ test('shallow water shows its bed, loses red first and fades out at the waterlin
     6,
   )
   originSteps.value = 0
-  const day = atmosphereProfile({ ...defaults, daylight: 'day' })
-  const night = atmosphereProfile({ ...defaults, daylight: 'night' })
+  const day = atmosphereProfile({ ...defaults, landscape: 'jungle', daylight: 'day' })
+  const night = atmosphereProfile({ ...defaults, landscape: 'jungle', daylight: 'night' })
   const lit = (profile: typeof day) => {
     water.setAppearance({ ...defaults, landscape: 'fjord' }, profile)
     const bed: THREE.Color = water.mesh.material.uniforms.bedColor?.value
@@ -167,19 +169,20 @@ test('shallow water shows its bed, loses red first and fades out at the waterlin
 test('lakes freeze in winter but a landscape without ice keeps its water open', () => {
   const water = new Water(new THREE.Scene())
   const profile = atmosphereProfile({ ...defaults, season: 'winter' })
-  const frozen = (landscape: 'highlands' | 'fjord', season: 'summer' | 'winter') => {
+  const frozen = (landscape: 'alpine' | 'highlands' | 'fjord', season: 'summer' | 'winter') => {
     water.setAppearance({ landscape, season }, profile)
     return water.mesh.material.uniforms.frozen?.value
   }
-  expect(frozen('highlands', 'winter')).toBe(1)
-  expect(frozen('highlands', 'summer')).toBe(0)
+  expect(frozen('alpine', 'winter')).toBe(1)
+  expect(frozen('alpine', 'summer')).toBe(0)
   expect(frozen('fjord', 'winter')).toBe(0)
+  expect(frozen('highlands', 'winter')).toBe(0)
   water.dispose()
 })
 
 test('open winter water is a muted grey and summer and frozen water keep their colours', () => {
   const water = new Water(new THREE.Scene())
-  const tone = (landscape: 'highlands' | 'fjord', season: 'summer' | 'winter') => {
+  const tone = (landscape: 'alpine' | 'fjord', season: 'summer' | 'winter') => {
     const profile = atmosphereProfile({ ...defaults, season })
     water.setAppearance({ landscape, season }, profile)
     const deep: THREE.Color = water.mesh.material.uniforms.deepColor?.value
@@ -199,10 +202,58 @@ test('open winter water is a muted grey and summer and frozen water keep their c
     new THREE.Color(summer.profile.water).getHSL({ h: 0, s: 0, l: 0 }).s,
     6,
   )
-  const frozen = tone('highlands', 'winter')
+  const frozen = tone('alpine', 'winter')
   expect(frozen.deep.l).toBeCloseTo(
     new THREE.Color(frozen.profile.frozenWater).getHSL({ h: 0, s: 0, l: 0 }).l,
     6,
   )
+  water.dispose()
+})
+
+test('a landscape with peat water darkens its bed and deep water only where it asks, in every season', () => {
+  const water = new Water(new THREE.Scene())
+  const profile = atmosphereProfile({ ...defaults, season: 'summer' })
+  const look = (landscape: 'jungle' | 'fjord', season: 'summer' | 'winter') => {
+    water.setAppearance({ landscape, season }, profile)
+    const deep: THREE.Color = water.mesh.material.uniforms.deepColor?.value
+    const bed: THREE.Color = water.mesh.material.uniforms.bedColor?.value
+    return { deep: deep.getHexString(), bed: bed.getHexString() }
+  }
+  const stock = look('jungle', 'summer')
+  const fjord = look('fjord', 'summer')
+  expect(stock.deep).toBe(new THREE.Color(profile.water).getHexString())
+  const peat = { bed: '#2a2118', tint: '#8c8274' }
+  landscapeProfiles.jungle.peat = peat
+  const peaty = look('jungle', 'summer')
+  expect(peaty.deep).toBe(
+    new THREE.Color(profile.water).multiply(new THREE.Color(peat.tint)).getHexString(),
+  )
+  expect(bedTone('jungle', false).getHexString()).toBe(new THREE.Color(peat.bed).getHexString())
+  expect(bedTone('jungle', true).getHexString()).toBe(new THREE.Color(peat.bed).getHexString())
+  expect(look('fjord', 'summer')).toEqual(fjord)
+  const winterProfile = atmosphereProfile({ ...defaults, season: 'winter' })
+  landscapeProfiles.jungle.ice = false
+  water.setAppearance({ landscape: 'jungle', season: 'winter' }, winterProfile)
+  const winterDeep: THREE.Color = water.mesh.material.uniforms.deepColor?.value
+  expect(winterDeep.getHexString()).toBe(
+    new THREE.Color(winterProfile.water).multiply(new THREE.Color(peat.tint)).getHexString(),
+  )
+  delete landscapeProfiles.jungle.peat
+  delete landscapeProfiles.jungle.ice
+  expect(look('jungle', 'summer')).toEqual(stock)
+  water.dispose()
+})
+
+test('only a landscape that turns its water mirror off loses screen reflections on its water', () => {
+  expect(landscapeIds.filter((landscape) => waterMirror(landscape) === 0)).toEqual(['highlands'])
+  const water = new Water(new THREE.Scene())
+  const profile = atmosphereProfile({ ...defaults, season: 'summer' })
+  const share = (landscape: 'jungle' | 'highlands') => {
+    water.setAppearance({ landscape, season: 'summer' }, profile)
+    return water.mesh.material.uniforms.mirrorShare?.value
+  }
+  expect(share('jungle')).toBe(1)
+  expect(share('highlands')).toBe(0)
+  expect(water.mesh.material.fragmentShader).toContain('film * mirrorShare')
   water.dispose()
 })
