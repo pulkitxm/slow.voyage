@@ -7,6 +7,7 @@ import {
   Coverage,
   coverKinds,
   dirtSeat,
+  dustSeat,
   GrimeUniforms,
   grimeReach,
   grimeSeat,
@@ -38,6 +39,7 @@ describe('grime', () => {
     expect(shader.uniforms.grimeRise).toBe(grime.rise)
     for (const part of [
       'float grimeSeat',
+      'grimeDust * grimeDustSeat',
       'float grimeFan',
       'float grimeTail',
       'float grimeFlung',
@@ -83,6 +85,19 @@ describe('grime', () => {
       expect(dirtSeat({ above: 0, behind, rear: 1, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
     expect(grimeSeat.ceiling).toBeLessThan(0.2)
   })
+  it('lets dust coat the whole tail in the wake while the sides and roof keep to the low band', () => {
+    const top = 0.5
+    const tail = { above: top * 1.4, behind: -1, rear: 1, skyward: 0 }
+    expect(dirtSeat(tail, top)).toBe(grimeSeat.ceiling)
+    expect(dustSeat(tail, top)).toBeGreaterThan(0.6)
+    expect(dustSeat({ ...tail, above: top * 2.2 }, top)).toBeGreaterThan(0.25)
+    expect(dustSeat({ ...tail, above: top * 4 }, top)).toBe(grimeSeat.ceiling)
+    const side = { ...tail, rear: 0 }
+    for (const above of [0, top * 0.5, top * 2])
+      expect(dustSeat({ ...side, above }, top)).toBe(dirtSeat({ ...side, above }, top))
+    expect(dustSeat({ ...tail, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
+  })
+
   it('films the glass and finds the windscreen for the wiper sweep', () => {
     const grime = new GrimeUniforms()
     const glass = new THREE.MeshPhysicalMaterial()
