@@ -2,9 +2,11 @@ import type { LucideIcon } from 'lucide-react'
 import {
   AudioLines,
   Camera,
+  CarFront,
   Check,
   ChevronDown,
   Link2,
+  Motorbike,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -32,6 +34,7 @@ import {
   swappable,
 } from '../game/engines'
 import type { ControllerStatus } from '../game/gamepad'
+import { type BikeId, bikeIds, bikeName, bikes, royalEnfield } from '../game/motorcycles'
 import { type SupercarModel, supercarModels, supercarTrims } from '../game/supercars'
 import { vehicleNames } from '../game/vehicles'
 import type { EngineId, Settings, Vehicle } from '../game/world'
@@ -954,6 +957,23 @@ function Dropdown({
 const ownEngine = 'own'
 const classKey = (vehicle: Vehicle) => `class:${vehicle}`
 const supercarKey = (model: SupercarModel) => `class:supercar:${model}`
+type Wheels = 'two' | 'four'
+const wheelTabs: { id: Wheels; label: string; icon: LucideIcon }[] = [
+  { id: 'four', label: 'Four-wheelers', icon: CarFront },
+  { id: 'two', label: 'Two-wheelers', icon: Motorbike },
+]
+const bikeKey = (bike: BikeId) => `bike:${bike}`
+const bikeChoice = (id: BikeId, icon?: LucideIcon) => {
+  const bike = bikes[id]
+  return {
+    key: bikeKey(id),
+    picture: `bike-${id}`,
+    icon,
+    title: bike.maker === royalEnfield ? bike.name : bikeName(id),
+    detail: `${bike.engine}, ${horsepower(bike.power)} hp. ${bike.tagline}`,
+    search: plain(`motorcycle bike ${bikeName(id)} ${bike.engine} ${bike.tagline}`),
+  }
+}
 const supercarPicture = (model: SupercarModel) =>
   model === 'classic' ? 'supercar' : `supercar-${model}`
 
@@ -969,6 +989,9 @@ export const vehicleBlurbs: Record<Vehicle, string> = {
 
 function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
   const vehicle = settings.vehicle
+  const riding = vehicle === 'motorcycle'
+  const [wheels, setWheels] = useState<Wheels>(riding ? 'two' : 'four')
+  useEffect(() => setWheels(riding ? 'two' : 'four'), [riding])
   const body = bodyFor(settings)
   const chosenCar = body ? engineCars.find((car) => car.name === body.name) : undefined
   const swaps = swappable(vehicle)
@@ -977,31 +1000,48 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
   const power = (id: EngineId) =>
     id === 'stock' ? horsepower(stockPower[vehicle]) : horsepower(engineCatalog[id].power)
   const makers = [...new Set(engineCars.map((car) => car.maker))].sort((a, b) => a.localeCompare(b))
+  const motorcycleIcon = vehicles.find((item) => item.id === 'motorcycle')?.icon
+  const bikeGroups: ChoiceGroup[] = [
+    {
+      label: `${royalEnfield} motorcycles`,
+      choices: bikeIds
+        .filter((id) => bikes[id].maker === royalEnfield)
+        .map((id) => bikeChoice(id, motorcycleIcon)),
+    },
+    {
+      label: 'More motorcycles',
+      choices: bikeIds
+        .filter((id) => bikes[id].maker !== royalEnfield)
+        .map((id) => bikeChoice(id, motorcycleIcon)),
+    },
+  ]
   const carGroups: ChoiceGroup[] = [
     {
       label: 'Easy picks',
       choices: vehicles.flatMap((item) =>
-        item.id === 'supercar'
-          ? supercarModels.map((model) => ({
-              key: supercarKey(model),
-              picture: supercarPicture(model),
-              icon: item.icon,
-              title: supercarTrims[model].name,
-              detail: `${supercarTrims[model].engine}. ${supercarTrims[model].tagline}`,
-              search: plain(
-                `supercar ${supercarTrims[model].name} ${supercarTrims[model].engine} ${supercarTrims[model].tagline}`,
-              ),
-            }))
-          : [
-              {
-                key: classKey(item.id),
-                picture: item.id,
+        item.id === 'motorcycle'
+          ? []
+          : item.id === 'supercar'
+            ? supercarModels.map((model) => ({
+                key: supercarKey(model),
+                picture: supercarPicture(model),
                 icon: item.icon,
-                title: vehicleNames[item.id],
-                detail: vehicleBlurbs[item.id],
-                search: plain(`${vehicleNames[item.id]} ${vehicleBlurbs[item.id]}`),
-              },
-            ],
+                title: supercarTrims[model].name,
+                detail: `${supercarTrims[model].engine}. ${supercarTrims[model].tagline}`,
+                search: plain(
+                  `supercar ${supercarTrims[model].name} ${supercarTrims[model].engine} ${supercarTrims[model].tagline}`,
+                ),
+              }))
+            : [
+                {
+                  key: classKey(item.id),
+                  picture: item.id,
+                  icon: item.icon,
+                  title: vehicleNames[item.id],
+                  detail: vehicleBlurbs[item.id],
+                  search: plain(`${vehicleNames[item.id]} ${vehicleBlurbs[item.id]}`),
+                },
+              ],
       ),
     },
     ...makers.map((maker) => ({
@@ -1018,6 +1058,15 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
     })),
   ]
   const pickCar = (key: string) => {
+    const bike = bikeIds.find((id) => bikeKey(id) === key)
+    if (bike)
+      return apply({
+        vehicle: 'motorcycle',
+        bike,
+        engine: 'stock',
+        engineCar: '',
+        color: bikes[bike].paint,
+      })
     const supercar = supercarModels.find((model) => supercarKey(model) === key)
     if (supercar)
       return apply({
@@ -1049,7 +1098,9 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
           title: 'Its own engine',
           detail: chosenCar
             ? `${engineCatalog[chosenCar.id].name} · ${power(chosenCar.id)} hp`
-            : `${engineSounds[vehicle].layout} · ${power('stock')} hp`,
+            : vehicle === 'motorcycle'
+              ? `${bikes[settings.bike].engine} · ${horsepower(bikes[settings.bike].power)} hp`
+              : `${engineSounds[vehicle].layout} · ${power('stock')} hp`,
           search: 'own original stock',
         },
       ],
@@ -1070,26 +1121,43 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
   ]
   const pickEngine = (key: string) =>
     apply({ engine: key === ownEngine ? native : (key as EngineId) })
-  const shownName = body?.name ?? vehicleNames[vehicle]
+  const shownName =
+    body?.name ?? (vehicle === 'motorcycle' ? bikeName(settings.bike) : vehicleNames[vehicle])
   const swapped = swaps && engine !== native
   const fitted = fitCar(settings)
   const speedUnit = settings.units === 'mi' ? 2.23694 : 3.6
   const figures = `Tops out near ${Math.round(fitted.metrics.maxSpeed * speedUnit)} ${settings.units === 'mi' ? 'mph' : 'km/h'} · ${brakeSpecs[fitted.brakes].name.toLowerCase()}.`
   return (
     <section className="setting-section">
-      <h3>Your car</h3>
+      <h3>Your ride</h3>
+      <div className="segmented wheel-tabs" role="tablist" aria-label="Vehicle type">
+        {wheelTabs.map((tab) => (
+          <button
+            type="button"
+            key={tab.id}
+            role="tab"
+            aria-selected={wheels === tab.id}
+            className={wheels === tab.id ? 'selected' : ''}
+            onClick={() => setWheels(tab.id)}
+          >
+            <tab.icon size={15} /> {tab.label}
+          </button>
+        ))}
+      </div>
       <div className="engine-pickers">
         <Dropdown
-          label="Car"
-          groups={carGroups}
+          label={wheels === 'two' ? 'Bike' : 'Car'}
+          groups={wheels === 'two' ? bikeGroups : carGroups}
           selected={
             body
               ? body.name
-              : vehicle === 'supercar'
-                ? supercarKey(settings.supercarModel)
-                : classKey(vehicle)
+              : vehicle === 'motorcycle'
+                ? bikeKey(settings.bike)
+                : vehicle === 'supercar'
+                  ? supercarKey(settings.supercarModel)
+                  : classKey(vehicle)
           }
-          placeholder="Choose a car"
+          placeholder={wheels === 'two' ? 'Choose a bike' : 'Choose a car'}
           paint={settings.color}
           onSelect={pickCar}
         />
@@ -1104,7 +1172,7 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
       </div>
       <p>
         {!swaps
-          ? 'The motorcycle keeps its own engine.'
+          ? `The ${shownName} keeps its own ${bikes[settings.bike].engine}. ${bikes[settings.bike].tagline}`
           : swapped
             ? `${shownName} with a ${engineCatalog[engine as SwapEngine].name} swapped in. ${engineCatalog[engine as SwapEngine].feel}`
             : body

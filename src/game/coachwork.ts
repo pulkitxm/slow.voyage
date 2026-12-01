@@ -11,6 +11,7 @@ import supercarTrackUrl from '../assets/models/cars/supercar-track.glb?url'
 import touringUrl from '../assets/models/cars/touring.glb?url'
 import { type BodyChoice, bodyFor, type CarBody, retireBody } from './car-bodies'
 import type { VehicleModel } from './model'
+import { MotorcycleModel } from './motorcycle'
 import { glassFace, reflectSkyline } from './skyline'
 import type { SupercarModel } from './supercars'
 import { vehicleMetrics } from './vehicles'
@@ -171,6 +172,10 @@ export function dressVehicle(
   onMissing?: () => void,
 ) {
   const vehicle = settings.vehicle
+  if (model instanceof MotorcycleModel) {
+    model.loaded.then(() => onReady?.())
+    return true
+  }
   const chosen = bodyFor(settings)
   if (chosen && !bodyUrl(chosen.id)) {
     retireBody(chosen.id)
