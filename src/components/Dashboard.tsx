@@ -89,7 +89,7 @@ export function Speed({
         {!quiet && <AidLamps store={store} aids={aids} />}
       </div>
       <div className="speed-reading">
-        <span className="speed-value">{String(speed).padStart(2, '0')}</span>
+        <span className="speed-value">{speed}</span>
         <span className="speed-side">
           <button
             type="button"

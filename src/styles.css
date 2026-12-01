@@ -738,9 +738,10 @@ svg {
   visibility: visible;
 }
 .cluster-speed {
-  font:
-    300 calc(var(--dial) * 0.34) / 0.9 "Manrope",
-    sans-serif;
+  font-family: "Manrope", sans-serif;
+  font-weight: 300;
+  font-size: calc(var(--dial) * 0.34);
+  line-height: 0.9;
   letter-spacing: -2px;
   font-variant-numeric: tabular-nums;
   display: inline-block;
@@ -810,9 +811,10 @@ svg {
   }
 }
 .speed-value {
-  font:
-    300 57px / 1 "Manrope",
-    sans-serif;
+  font-family: "Manrope", sans-serif;
+  font-weight: 300;
+  font-size: 57px;
+  line-height: 1;
   letter-spacing: -2px;
   font-variant-numeric: tabular-nums;
   min-width: 3ch;
@@ -961,9 +963,10 @@ kbd {
   white-space: nowrap;
 }
 .distance-value {
-  font:
-    300 36px / 1 "Manrope",
-    sans-serif;
+  font-family: "Manrope", sans-serif;
+  font-weight: 300;
+  font-size: 36px;
+  line-height: 1;
   letter-spacing: -1px;
   font-variant-numeric: tabular-nums;
 }
