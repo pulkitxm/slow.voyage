@@ -571,7 +571,10 @@ export class Workshop {
             load,
             shifts: box.shifts,
             pops: sound.pops,
-            sport: settings.exhaust === 'sport',
+            sport:
+              settings.vehicle === 'motorcycle'
+                ? settings.bikeExhaust !== 'stock'
+                : settings.exhaust === 'sport',
           })
         : 0
     if (strength > 0) {

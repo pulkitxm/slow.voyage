@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { type BikeExhaust, bikeExhaustCatalog, exhaustsFor } from '../game/bike-exhausts'
 import { brakeSpecs } from '../game/brakes'
 import { bodyFor, bodyNamed, carSlug } from '../game/car-bodies'
 import { assistanceLabels } from '../game/controls'
@@ -1119,6 +1120,21 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
         })),
     })),
   ]
+  const bikeExhaustChoices = exhaustsFor(settings.bike)
+  const fittedExhaust = bikeExhaustChoices.includes(settings.bikeExhaust)
+    ? settings.bikeExhaust
+    : 'stock'
+  const exhaustGroups: ChoiceGroup[] = [
+    {
+      label: '',
+      choices: bikeExhaustChoices.map((id) => ({
+        key: id,
+        title: bikeExhaustCatalog[id].name,
+        detail: bikeExhaustCatalog[id].description,
+        search: plain(`${bikeExhaustCatalog[id].name} ${bikeExhaustCatalog[id].description}`),
+      })),
+    },
+  ]
   const pickEngine = (key: string) =>
     apply({ engine: key === ownEngine ? native : (key as EngineId) })
   const shownName =
@@ -1161,18 +1177,28 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
           paint={settings.color}
           onSelect={pickCar}
         />
-        <Dropdown
-          label="Engine"
-          groups={engineGroups}
-          selected={swapped ? engine : ownEngine}
-          disabled={!swaps}
-          placeholder="Its own engine"
-          onSelect={pickEngine}
-        />
+        {riding ? (
+          <Dropdown
+            label="Exhaust"
+            groups={exhaustGroups}
+            selected={fittedExhaust}
+            placeholder="Stock"
+            onSelect={(key) => apply({ bikeExhaust: key as BikeExhaust })}
+          />
+        ) : (
+          <Dropdown
+            label="Engine"
+            groups={engineGroups}
+            selected={swapped ? engine : ownEngine}
+            disabled={!swaps}
+            placeholder="Its own engine"
+            onSelect={pickEngine}
+          />
+        )}
       </div>
       <p>
         {!swaps
-          ? `The ${shownName} keeps its own ${bikes[settings.bike].engine}. ${bikes[settings.bike].tagline}`
+          ? `The ${shownName} keeps its own ${bikes[settings.bike].engine}, breathing through the ${bikeExhaustCatalog[fittedExhaust].name.toLowerCase()} exhaust. ${bikes[settings.bike].tagline}`
           : swapped
             ? `${shownName} with a ${engineCatalog[engine as SwapEngine].name} swapped in. ${engineCatalog[engine as SwapEngine].feel}`
             : body

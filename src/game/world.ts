@@ -1,3 +1,4 @@
+import type { BikeExhaust } from './bike-exhausts'
 import type { ControllerBindings, ControllerMode } from './controller-bindings'
 import type { EngineId } from './engine-catalog'
 import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from './field'
@@ -58,6 +59,7 @@ export interface Settings {
   vehicle: Vehicle
   supercarModel: SupercarModel
   bike: BikeId
+  bikeExhaust: BikeExhaust
   wheelStyle: WheelStyle
   rimFinish: RimFinish
   exhaust: Exhaust
@@ -103,6 +105,7 @@ export const defaults: Settings = {
   vehicle: 'touring',
   supercarModel: 'classic',
   bike: defaultBike,
+  bikeExhaust: 'stock',
   wheelStyle: 'factory',
   rimFinish: 'silver',
   exhaust: 'sport',

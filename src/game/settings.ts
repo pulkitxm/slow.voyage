@@ -1,3 +1,4 @@
+import { bikeExhausts } from './bike-exhausts'
 import { decodeBindings } from './controller-bindings'
 import { cruiseLimits } from './cruise'
 import { engineCars } from './engine-catalog'
@@ -46,6 +47,7 @@ export function decodeSettings(stored: unknown): Settings {
       'vehicle',
       'supercarModel',
       'bike',
+      'bikeExhaust',
       'wheelStyle',
       'rimFinish',
       'exhaust',
@@ -72,6 +74,7 @@ export function decodeSettings(stored: unknown): Settings {
         vehicle: vehicles,
         supercarModel: supercarModels,
         bike: bikeIds,
+        bikeExhaust: bikeExhausts,
         wheelStyle: wheelStyles,
         rimFinish: rimFinishes,
         exhaust: exhausts,
