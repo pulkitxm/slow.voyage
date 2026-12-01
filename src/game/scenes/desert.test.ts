@@ -83,7 +83,7 @@ test('dune seas rise beyond the verge with long sandy faces a car can climb', ()
   let steep = 0
   for (const seed of seeds)
     country(seed, (world, x, s, away) => {
-      if (Math.abs(away) < dunes.clear + dunes.rise || duneSea(x, s, seed) < 0.95) return
+      if (Math.abs(away) < dunes.clear + dunes.rise || duneSea(x, s, world.shapeSeed) < 0.95) return
       inside++
       if (world.height(x, s) - world.road(s).y > dunes.height * 0.35) tall++
       const grade = Math.hypot(

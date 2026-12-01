@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { landscapeIds } from './landscapes'
 import { woodlandTrees } from './woodland'
-import { defaults, World } from './world'
+import { defaults, shoreHeight, World } from './world'
 
 test('road generation is deterministic at arbitrary distances and query orders', () => {
   const world = new World({ ...defaults })
@@ -51,6 +52,40 @@ test('distant road sections do not repeat the initial curve', () => {
   const initial = [0, 50, 100, 150].map((s) => world.road(s).dx)
   for (const offset of [3600, 10000, 50000, 100000])
     expect([0, 50, 100, 150].map((s) => world.road(s + offset).dx)).not.toEqual(initial)
+})
+
+test('the same seed lays a different road and land in every landscape', () => {
+  for (const seed of [42, 1234]) {
+    const roads = landscapeIds.map((landscape) => {
+      const world = new World({ ...defaults, landscape, seed })
+      return [0, 400, 5000].map((s) => world.road(s).x)
+    })
+    const slopes = landscapeIds.map((landscape) => {
+      const world = new World({ ...defaults, landscape, seed })
+      return [0, 5000].map((s) => {
+        const road = world.road(s)
+        return Math.sign(world.natural(road.x + 30, s) - world.natural(road.x - 30, s))
+      })
+    })
+    for (let a = 0; a < landscapeIds.length; a++)
+      for (let b = a + 1; b < landscapeIds.length; b++)
+        for (const [index, x] of (roads[a] ?? []).entries())
+          expect(Math.abs(x - (roads[b]?.[index] ?? x))).toBeGreaterThan(0.5)
+    expect(new Set(slopes.map((sides) => sides.join())).size).toBeGreaterThan(1)
+  }
+})
+
+test('a fresh drive opens on dry, gentle road whatever the seed', () => {
+  for (const landscape of landscapeIds)
+    for (let seed = 0; seed <= 99999; seed += 4999) {
+      const world = new World({ ...defaults, landscape, seed })
+      for (let s = 0; s <= 300; s += 20) {
+        const road = world.road(s)
+        expect(road.y).toBeGreaterThan(shoreHeight + 2)
+        expect(Math.abs(road.dy)).toBeLessThan(0.08)
+        expect(world.surface(road.x, s).onRoad).toBe(true)
+      }
+    }
 })
 
 test('the road, terrain and woodland never repeat', () => {

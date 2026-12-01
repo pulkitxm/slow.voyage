@@ -12,6 +12,11 @@ line `x = f(s)` that keeps going.
   waterfalls are all read from lattices indexed by position. No index wraps, so
   no stretch of road or countryside comes round again, along the road or away
   from it.
+- Every drive opens on a fresh random seed unless a shared link names one, and
+  New journey draws another. The road line, its hills and the land beside it
+  are shaped from that seed mixed with the landscape (`courseSeed` in
+  `src/game/landscapes.ts`), so one seed lays a different road and different
+  country in each landscape.
 - Landmarks are placed one per 1.5 km of road and waterfalls per 12 km stretch,
   each generated when that part of the road is first reached.
 - The patches of dry and lush ground, the gravel edge, the oil, seals and

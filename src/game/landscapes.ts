@@ -14,6 +14,12 @@ export type Landscape = keyof typeof landscapeProfiles
 
 export const landscapeIds = Object.keys(landscapeProfiles) as Landscape[]
 
+export const courseStride = 131072
+
+export function courseSeed(seed: number, landscape: Landscape) {
+  return seed + landscapeIds.indexOf(landscape) * courseStride
+}
+
 interface Chosen {
   landscape: Landscape
   season: Season

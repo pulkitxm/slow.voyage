@@ -25,7 +25,7 @@ for (const vehicle of ['touring', 'roadster', 'bus'] as const)
   test.each([450, 900])(
     `${vehicle} rendered tires rest on steep alpine terrain from start %i`,
     (startS) => {
-      const settings = { ...defaults, vehicle, landscape: 'alpine' as const, seed: 43 }
+      const settings = { ...defaults, vehicle, landscape: 'alpine' as const, seed: 23 }
       const world = new World(settings)
       const physics = new CarPhysics(world)
       physics.reset(startS)

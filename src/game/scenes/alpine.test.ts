@@ -20,14 +20,14 @@ function planted(season: Season, tiles = 100) {
 }
 
 test('the massif leaves the road corridor alone and lifts the far country into snow peaks', () => {
-  const shaped = new World({ ...defaults, landscape: 'alpine' })
+  const shaped = new World({ ...defaults, landscape: 'alpine', seed: 99 })
   const spots: [number, number][] = []
   for (let s = 200; s < 12000; s += 130)
     for (const across of [-1400, -900, -500, -250, -100, -40, -8, 0, 12, 60, 105, 300, 700, 1200])
       spots.push([shaped.road(s).x + across, s])
   const after = spots.map(([x, s]) => shaped.height(x, s))
   delete scene.landform
-  const plain = new World({ ...defaults, landscape: 'alpine' })
+  const plain = new World({ ...defaults, landscape: 'alpine', seed: 99 })
   let raised = 0
   let summit = 0
   let plainSummit = 0

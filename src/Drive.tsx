@@ -35,6 +35,7 @@ import { bodyFor } from './game/car-bodies'
 import { assistanceLabels } from './game/controls'
 import { fitCar } from './game/engines'
 import { mapReach } from './game/minimap'
+import { freshSeed } from './game/settings'
 import { vehicleNames } from './game/vehicles'
 import type { Vehicle } from './game/world'
 import { useDrive } from './useDrive'
@@ -367,7 +368,7 @@ export function Drive() {
           controller={state.controller}
           onClose={() => setPanel(false)}
           onNewJourney={() => {
-            update('seed', Math.floor(Math.random() * 99999))
+            update('seed', freshSeed())
             engine.current?.reset()
             announce('A new road, just for you.')
           }}

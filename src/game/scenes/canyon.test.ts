@@ -194,8 +194,8 @@ test('valley floors stay gentle beside the road and monuments keep their distanc
   for (const seed of [42, 7, 90210]) {
     const world = new World({ ...defaults, landscape: 'canyon', seed })
     let valley = 0
-    for (let s = 200; s < 30000; s += 60) {
-      if (rimCountry(s, seed) > 0.02) continue
+    for (let s = 200; s < 40000; s += 60) {
+      if (rimCountry(s, world.shapeSeed) > 0.02) continue
       valley++
       const road = world.road(s)
       for (const side of [-1, 1])
@@ -219,7 +219,7 @@ test('mesas, buttes and spires rise from the valley with flat tops and sheer wal
     let floor = 0
     let samples = 0
     for (let s = 0; s < 24000; s += 16) {
-      if (rimCountry(s, seed) > 0.05) continue
+      if (rimCountry(s, world.shapeSeed) > 0.05) continue
       const road = world.road(s)
       for (let across = -1400; across <= 1400; across += 16) {
         if (Math.abs(across) < 60) continue
@@ -281,6 +281,6 @@ test('the canyon knows the height of its road, so its lakes meet a cliff at the 
   for (const seed of [1, 42, 977]) {
     const world = new World({ ...defaults, landscape: 'canyon', seed })
     for (let s = 0; s < 20000; s += 137)
-      expect(canyonRoadLevel(s, seed)).toBeCloseTo(world.road(s).y, 6)
+      expect(canyonRoadLevel(s, world.shapeSeed)).toBeCloseTo(world.road(s).y, 6)
   }
 })
