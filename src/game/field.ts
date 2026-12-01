@@ -61,35 +61,54 @@ export const hillGrade = 2 / (hillLayout.span * (1 - 2 * hillLayout.wander))
 export const swellLayout = { span: 4000 } as const
 export const swellGrade = (2 * 1.875) / swellLayout.span
 
-function hillNode(index: number, seed: number) {
+function hillAt(index: number, seed: number) {
+  return (index + 0.5 + latticeValue(index, 1, seed) * hillLayout.wander) * hillLayout.span
+}
+
+function hillHeight(index: number, seed: number) {
   const lift = index % 2 === 0 ? -1 : 1
-  return {
-    at: (index + 0.5 + latticeValue(index, 1, seed) * hillLayout.wander) * hillLayout.span,
-    height: lift * (1 - hillLayout.shallow * (latticeValue(index, 2, seed) * 0.5 + 0.5)),
-  }
+  return lift * (1 - hillLayout.shallow * (latticeValue(index, 2, seed) * 0.5 + 0.5))
 }
 
 export function roadHills(s: number, seed: number) {
   let index = Math.floor(s / hillLayout.span - 0.5)
-  if (s < hillNode(index, seed).at) index--
-  else if (s >= hillNode(index + 1, seed).at) index++
-  const before = hillNode(index - 1, seed)
-  const from = hillNode(index, seed)
-  const to = hillNode(index + 1, seed)
-  const after = hillNode(index + 2, seed)
-  const climb = (to.height - from.height) / (to.at - from.at)
+  let fromAt = hillAt(index, seed)
+  let toAt: number
+  if (s < fromAt) {
+    toAt = fromAt
+    index--
+    fromAt = hillAt(index, seed)
+  } else {
+    toAt = hillAt(index + 1, seed)
+    if (s >= toAt) {
+      index++
+      fromAt = toAt
+      toAt = hillAt(index + 1, seed)
+    }
+  }
+  const fromHeight = hillHeight(index, seed)
+  const toHeight = hillHeight(index + 1, seed)
+  const climb = (toHeight - fromHeight) / (toAt - fromAt)
   const half = hillLayout.round / 2
-  const leaving = s - from.at < half
-  if (!leaving && to.at - s >= half)
-    return { value: from.height + climb * (s - from.at), derivative: climb }
-  const node = leaving ? from : to
-  const arriving = leaving ? (from.height - before.height) / (from.at - before.at) : climb
-  const departing = leaving ? climb : (after.height - to.height) / (after.at - to.at)
-  const offset = s - node.at
+  const leaving = s - fromAt < half
+  if (!leaving && toAt - s >= half)
+    return { value: fromHeight + climb * (s - fromAt), derivative: climb }
+  let arriving = climb
+  let departing = climb
+  if (leaving) {
+    const beforeAt = hillAt(index - 1, seed)
+    arriving = (fromHeight - hillHeight(index - 1, seed)) / (fromAt - beforeAt)
+  } else {
+    const afterAt = hillAt(index + 2, seed)
+    departing = (hillHeight(index + 2, seed) - toHeight) / (afterAt - toAt)
+  }
+  const nodeAt = leaving ? fromAt : toAt
+  const nodeHeight = leaving ? fromHeight : toHeight
+  const offset = s - nodeAt
   const bend = (departing - arriving) / hillLayout.round
   return {
     value:
-      node.height +
+      nodeHeight +
       ((arriving + departing) / 2) * offset +
       (bend / 2) * (offset * offset + half * half),
     derivative: (arriving + departing) / 2 + bend * offset,

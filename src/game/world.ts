@@ -165,9 +165,21 @@ export class World {
   get roadway() {
     return roadways[this.settings.roadWidth]
   }
+  private named: { from: Settings; key: string } | null = null
   get course() {
     const { landscape, roadMode, roadWidth, seed } = this.settings
-    return `${landscape}/${roadMode}/${roadWidth}/${seed}`
+    const named = this.named
+    if (
+      named &&
+      named.from.landscape === landscape &&
+      named.from.roadMode === roadMode &&
+      named.from.roadWidth === roadWidth &&
+      named.from.seed === seed
+    )
+      return named.key
+    const key = `${landscape}/${roadMode}/${roadWidth}/${seed}`
+    this.named = { from: { ...this.settings }, key }
+    return key
   }
   get shapeSeed() {
     return courseSeed(this.settings.seed, this.settings.landscape)
@@ -202,7 +214,7 @@ export class World {
     const offset = x - center.x
     const { halfWidth, widening } = this.roadway
     const corridor = 1 - smoothStep(clamp((Math.abs(offset) - 8 - widening) / 12, 0, 1))
-    const frame = corridor ? roadCoordinates(this, x, s) : null
+    const frame = corridor ? roadCoordinates(this, x, s, center) : null
     const road = frame?.road ?? center
     const level = center.y + (road.y - center.y) * corridor
     const d = offset + ((frame?.distance ?? offset) - offset) * corridor
