@@ -168,7 +168,7 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
   const list: Waterfall[] = []
   if (cached.stretches.size >= waterfallLayout.remembered) cached.stretches.clear()
   cached.stretches.set(stretch, list)
-  const wanted = landscapeProfiles[landscape].falls
+  const { falls: wanted, sheer } = landscapeProfiles[landscape]
   const rng = random(
     seed * 4253 + landscapeIds.indexOf(landscape) * 977 + 29 + Math.imul(stretch, 7919),
   )
@@ -213,6 +213,7 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
     if (Math.abs(seen.distance) < 24) continue
     const top = cliffTop(world, foot, facing)
     const cliff = top.rise >= lowest
+    if (!cliff && sheer !== undefined) continue
     const tall = cliff
       ? Math.min(waterfallLayout.sheerTallest, top.rise)
       : Math.min(tallest, height)
@@ -391,7 +392,9 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
         const u = column / (across - 1)
         const x = foot.x + sideX * ((u - 0.5) * spread + drift)
         const s = foot.s + sideS * ((u - 0.5) * spread + drift)
-        positions.push(x + facing.x * out, y, -(s + facing.s * out))
+        const atX = x + facing.x * out
+        const atS = s + facing.s * out
+        positions.push(atX, cliff ? Math.max(y, world.height(atX, atS) - 0.2) : y, -atS)
         uvs.push(u, fallen * height * (0.9 + layer * 0.35) + layer * 17)
         flow.push(cliff ? 1.4 : 1, cliff ? 1 : Math.min(1, row / 1.2), 0)
       }

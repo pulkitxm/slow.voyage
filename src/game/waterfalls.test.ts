@@ -43,6 +43,19 @@ test('mountain and jungle roads pass several waterfalls and the desert has none'
   expect(stretchWaterfalls(new World({ ...defaults, landscape: 'desert' }), 0)).toEqual([])
 })
 
+test('a landscape with sheer rock pours every waterfall over a cliff and others keep hillside falls', () => {
+  const fjord = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1, 2, 3, 4, 5].flatMap((stretch) => stretchWaterfalls(fjord, stretch))
+  expect(sheer.length).toBeGreaterThan(3)
+  for (const fall of sheer) expect(fall.cliff).toBe(true)
+  const hillside = (['alpine', 'jungle', 'highlands'] as const).flatMap((landscape) =>
+    [0, 1, 2, 3].flatMap((stretch) =>
+      stretchWaterfalls(new World({ ...defaults, landscape }), stretch),
+    ),
+  )
+  expect(hillside.some((fall) => !fall.cliff)).toBe(true)
+})
+
 test('waterfalls face the road and keep a clearing in front', () => {
   const world = new World({ ...defaults, landscape: 'jungle' })
   for (const fall of stretchWaterfalls(world, 0)) {
@@ -95,7 +108,9 @@ test('a fall down a sheer face pours over the rock itself', () => {
 
 test('a fall down a sheer face starts at its lip, fed by a stream from above, into a pool', () => {
   const world = new World({ ...defaults, landscape: 'fjord' })
-  const sheer = stretchWaterfalls(world, 0).filter((fall) => fall.cliff)
+  const sheer = [0, 1, 2, 3, 4, 5]
+    .flatMap((stretch) => stretchWaterfalls(world, stretch))
+    .filter((fall) => fall.cliff)
   expect(sheer.some((fall) => fall.height > 18)).toBe(true)
   for (const fall of sheer) {
     const { foot, facing } = fall
