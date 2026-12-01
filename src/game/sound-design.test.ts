@@ -15,6 +15,7 @@ import {
   impactVoice,
   listening,
   looseGround,
+  mixLevels,
   passing,
   roadLevel,
   scrapeLevel,
@@ -32,6 +33,7 @@ import {
   windLayers,
   windLevel,
 } from './sound-design'
+import type { Vehicle } from './world'
 
 describe('tire and road sounds', () => {
   it('squeals only past normal cornering slip and while moving on tarmac', () => {
@@ -188,17 +190,29 @@ describe('tyres on tarmac and gravel', () => {
 
 describe('wind', () => {
   it('adds a whistle and buffeting only at speed and sways with gusts', () => {
-    const town = windLayers(12, 0)
-    const fast = windLayers(45, 0)
+    const town = windLayers(12, 0, 'roadster')
+    const fast = windLayers(45, 0, 'roadster')
     expect(town.whistle).toBe(0)
     expect(town.buffet).toBe(0)
-    expect(fast.whistle).toBeGreaterThan(0.3)
-    expect(fast.buffet).toBeGreaterThan(0.5)
+    expect(fast.whistle).toBeGreaterThan(0.1)
+    expect(fast.buffet).toBeGreaterThan(1)
     expect(fast.rush).toBeGreaterThan(town.rush * 8)
     expect(fast.band).toBeGreaterThan(town.band)
     expect(fast.whistlePitch).toBeGreaterThan(town.whistlePitch)
     expect(windLayers(40, 1).rush).toBeGreaterThan(windLayers(40, -1).rush * 1.5)
     expect(windLayers(0, 1).rush).toBe(0)
+  })
+
+  it('blows hardest on open vehicles and stays a background hush in closed cabins', () => {
+    const rush = (vehicle: Vehicle) => windLayers(50, 0, vehicle).rush
+    expect(rush('motorcycle')).toBeGreaterThan(rush('touring') * 2)
+    expect(rush('roadster')).toBeGreaterThan(rush('touring') * 1.8)
+    expect(rush('touring')).toBeGreaterThan(rush('bus'))
+    expect(windLayers(50, 0, 'pickup').whistle).toBeGreaterThan(
+      windLayers(50, 0, 'touring').whistle,
+    )
+    expect(rush('touring') * mixLevels.wind).toBeLessThan(mixLevels.engine * 0.15)
+    expect(rush('motorcycle') * mixLevels.wind).toBeLessThan(mixLevels.engine * 0.3)
   })
 })
 

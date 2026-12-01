@@ -1,0 +1,177 @@
+import { describe, expect, test } from 'bun:test'
+import { CarPhysics } from './physics'
+import { judgement, Pilot, racecraft } from './pilot'
+import { roadCoordinates } from './road'
+import { angleDifference, defaults, type Settings, vehicles, World } from './world'
+
+const step = 1 / 120
+
+function race(settings: Settings, seconds: number, pilot = new Pilot(1)) {
+  const car = new CarPhysics(new World(settings))
+  let offroad = 0
+  let hard = 0
+  let braked = 0
+  let boosted = 0
+  const offsets: number[] = []
+  for (let i = 0; i < seconds / step; i++) {
+    const input = pilot.drive(car, step)
+    car.update(step, input, settings)
+    if (car.offroad) offroad += step
+    if (car.impact > 0.99) hard++
+    braked = Math.max(braked, input.brake)
+    if (input.boost) boosted += step
+    if (i % 60 === 0) offsets.push(roadCoordinates(car.world, car.x, car.s).distance)
+  }
+  return { car, pilot, offroad, hard, braked, boosted, offsets }
+}
+
+class Corner extends World {
+  override road(s: number) {
+    const arc = Math.max(0, Math.min(s, 360) - 300)
+    const x = (0.01 * arc * arc) / 2 + (s > 360 ? 0.6 * (s - 360) : 0)
+    const dx = 0.01 * arc
+    return { x, y: 0, dx, dy: 0, yaw: Math.atan2(-dx, 1) }
+  }
+}
+
+describe('pilot', () => {
+  test.each(vehicles)(
+    '%s races the winding road far quicker than cruise and stays on it',
+    (vehicle) => {
+      const settings: Settings = { ...defaults, vehicle }
+      const { car, offroad, hard } = race(settings, 90)
+      const follower = new CarPhysics(new World(settings))
+      for (let i = 0; i < 90 / step; i++)
+        follower.update(step, follower.autoInput(settings.cruiseSpeed), settings)
+      expect({ offroad: offroad > 0.5, hard }).toEqual({ offroad: false, hard: 0 })
+      expect(car.distance).toBeGreaterThan(follower.distance * 1.3)
+      expect(Number.isFinite(car.x + car.s + car.speed)).toBe(true)
+    },
+  )
+
+  test('takes a corner wide, clips the apex and runs out again', () => {
+    const car = new CarPhysics(new Corner({ ...defaults }))
+    car.reset(200)
+    car.speed = 30
+    const pilot = new Pilot(1)
+    pilot.plan(car, 200, 0, 0)
+    const at = (s: number) => pilot.line.offset[Math.round((s - 200) / racecraft.spacing)] as number
+    const room = car.world.roadway.halfWidth - 0.85 - racecraft.margin
+    expect(at(260)).toBeLessThan(-0.8)
+    expect(at(335)).toBeGreaterThan(room * 0.8)
+    expect(at(430)).toBeLessThan(-1.2)
+    const slowest = Math.min(...pilot.line.speed.subarray(0, pilot.line.count))
+    expect(slowest).toBeLessThan(42)
+    expect(slowest).toBeGreaterThan(30)
+  })
+
+  test('brakes hard for a bend it cannot take flat out', () => {
+    const car = new CarPhysics(new Corner({ ...defaults }))
+    car.reset(60)
+    car.speed = 45
+    const pilot = new Pilot(2)
+    let braked = 0
+    let offroad = false
+    let entry = 0
+    for (let i = 0; i < 12 / step; i++) {
+      const input = pilot.drive(car, step)
+      if (car.s < 300) braked = Math.max(braked, input.brake)
+      if (car.s < 330) entry = car.speed
+      car.update(step, input, car.world.settings)
+      offroad ||= car.offroad
+    }
+    expect(braked).toBeGreaterThan(0.3)
+    expect(entry).toBeLessThan(40)
+    expect(offroad).toBe(false)
+  })
+
+  test('every driver picks a slightly different line, and one driver repeats it', () => {
+    const settings = { ...defaults }
+    const one = race(settings, 40, new Pilot(1))
+    const again = race(settings, 40, new Pilot(1))
+    const other = race(settings, 40, new Pilot(77))
+    expect(again.offsets).toEqual(one.offsets)
+    const apart =
+      one.offsets.reduce((sum, offset, i) => sum + Math.abs(offset - (other.offsets[i] ?? 0)), 0) /
+      one.offsets.length
+    expect(apart).toBeGreaterThan(0.2)
+  })
+
+  test('uses the width of the road through bends', () => {
+    const { offsets } = race({ ...defaults }, 60)
+    const widest = Math.max(...offsets.map(Math.abs))
+    expect(widest).toBeGreaterThan(defaults.roadWidth === 'normal' ? 2.4 : 1.5)
+    expect(offsets.some((offset) => offset > 1.5)).toBe(true)
+    expect(offsets.some((offset) => offset < -1.5)).toBe(true)
+  })
+
+  test('backs off for rain, winter and slippery tyres', () => {
+    const pace = (extra: Partial<Settings>) => {
+      const { car, offroad } = race({ ...defaults, seed: 9, ...extra }, 60)
+      expect(offroad).toBeLessThan(0.5)
+      return car.distance
+    }
+    const dry = pace({})
+    expect(pace({ weather: 'rain' })).toBeLessThan(dry * 0.95)
+    expect(pace({ season: 'winter' })).toBeLessThan(dry * 0.95)
+    expect(pace({ grip: 0.2 })).toBeLessThan(dry * 0.6)
+  })
+
+  test('uses nitro on the straights', () => {
+    const { boosted } = race({ ...defaults, roadMode: 'calm', vehicle: 'supercar' }, 40)
+    expect(boosted).toBeGreaterThan(0.5)
+  })
+
+  test('holds nitro for a stretch instead of flicking it on and off', () => {
+    const settings: Settings = { ...defaults, vehicle: 'supercar' }
+    const car = new CarPhysics(new World(settings))
+    const pilot = new Pilot(7)
+    let pressed = false
+    let presses = 0
+    let since = Number.POSITIVE_INFINITY
+    let closest = Number.POSITIVE_INFINITY
+    for (let i = 0; i < 120 / step; i++) {
+      const input = pilot.drive(car, step)
+      car.update(step, input, settings)
+      since += step
+      if (input.boost && !pressed) {
+        presses++
+        closest = Math.min(closest, since)
+      }
+      if (!input.boost && pressed) since = 0
+      pressed = input.boost
+    }
+    expect(presses).toBeGreaterThan(2)
+    expect(presses).toBeLessThan(30)
+    expect(closest).toBeGreaterThan(racecraft.boost.rest)
+  })
+
+  test.each(vehicles)('%s turns around after a spin and drives on', (vehicle) => {
+    const settings = { ...defaults, vehicle }
+    const car = new CarPhysics(new World(settings))
+    car.reset(600)
+    car.yaw += Math.PI
+    const pilot = new Pilot(3)
+    for (let i = 0; i < 40 / step; i++) car.update(step, pilot.drive(car, step), settings)
+    const frame = roadCoordinates(car.world, car.x, car.s)
+    expect(Math.abs(angleDifference(car.yaw, frame.road.yaw))).toBeLessThan(0.3)
+    expect(frame.s - 600).toBeGreaterThan(150)
+  })
+
+  test('misjudges the odd corner and is shaken by a hit', () => {
+    const cells = 4000
+    let hot = 0
+    for (let cell = 0; cell < cells; cell++)
+      if (judgement(5, (cell + 0.5) * racecraft.judgementCell) > 1 + racecraft.misjudgement[0])
+        hot++
+    expect(hot / cells).toBeGreaterThan(racecraft.misjudgedEvery * 0.6)
+    expect(hot / cells).toBeLessThan(racecraft.misjudgedEvery * 1.4)
+    const car = new CarPhysics(new World({ ...defaults }))
+    const pilot = new Pilot(4)
+    pilot.drive(car, step)
+    car.hits++
+    pilot.drive(car, step)
+    expect(pilot.confidence).toBeLessThanOrEqual(racecraft.confidence.shaken)
+    expect(pilot.scares).toBe(1)
+  })
+})

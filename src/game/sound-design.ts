@@ -12,7 +12,7 @@ export const mixLevels = {
   road: 0.16,
   gravel: 0.22,
   rumble: 0.3,
-  wind: 0.12,
+  wind: 0.04,
   breeze: 0.084,
   horn: 0.16,
   thunder: 0.5,
@@ -29,8 +29,8 @@ export const mixLevels = {
   turbo: 0.09,
   scrub: 0.1,
   grains: 0.16,
-  whistle: 0.03,
-  buffet: 0.1,
+  whistle: 0.014,
+  buffet: 0.035,
   echo: 0.2,
   grass: 0.14,
   skid: 0.12,
@@ -113,16 +113,31 @@ export function windLevel(speed: number) {
 
 export const windVoice = { whistleFrom: 24, whistleSpan: 22, buffetFrom: 30, buffetSpan: 20 }
 
-export function windLayers(speed: number, gust: number) {
+export const vehicleWind: Record<Vehicle, { rush: number; whistle: number; buffet: number }> = {
+  touring: { rush: 0.7, whistle: 0.6, buffet: 0.5 },
+  hatchback: { rush: 0.85, whistle: 0.8, buffet: 0.7 },
+  roadster: { rush: 1.4, whistle: 0.4, buffet: 1.6 },
+  supercar: { rush: 0.75, whistle: 0.5, buffet: 0.6 },
+  pickup: { rush: 1.05, whistle: 1.3, buffet: 0.9 },
+  motorcycle: { rush: 1.7, whistle: 0.3, buffet: 1.8 },
+  bus: { rush: 0.55, whistle: 1, buffet: 0.45 },
+}
+
+export function windLayers(speed: number, gust: number, vehicle: Vehicle = 'touring') {
   const v = Math.abs(speed)
   const sway = 1 + 0.35 * clamp(gust, -1, 1)
+  const body = vehicleWind[vehicle]
   return {
-    rush: windLevel(v) * sway,
+    rush: windLevel(v) * sway * body.rush,
     band: 260 + v * 34,
     whistle:
-      smoothStep(clamp((v - windVoice.whistleFrom) / windVoice.whistleSpan, 0, 1)) * 0.5 * sway,
+      smoothStep(clamp((v - windVoice.whistleFrom) / windVoice.whistleSpan, 0, 1)) *
+      0.5 *
+      sway *
+      body.whistle,
     whistlePitch: 1900 + v * 38,
-    buffet: smoothStep(clamp((v - windVoice.buffetFrom) / windVoice.buffetSpan, 0, 1)),
+    buffet:
+      smoothStep(clamp((v - windVoice.buffetFrom) / windVoice.buffetSpan, 0, 1)) * body.buffet,
   }
 }
 
