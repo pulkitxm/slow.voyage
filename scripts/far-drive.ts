@@ -399,7 +399,40 @@ async function rebaseProbe(km: number) {
   }
 }
 
+async function pose(km: number) {
+  const { browser, page } = await openCapture(1280, 720, 1)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  try {
+    await start(page, km)
+    await page.keyboard.press('f')
+    await page.evaluate(
+      (s) => {
+        const { voyage } = window as unknown as {
+          voyage: { travelTo(s: number): void; physics: { speed: number } }
+        }
+        voyage.travelTo(s)
+        voyage.physics.speed = 0
+      },
+      km * 1000 + 400,
+    )
+    await advance(page, 360)
+    await page.screenshot({ path: join(folder, `${landscape}-${km}km-pose.png`) })
+    await page.screenshot({
+      path: join(folder, `${landscape}-${km}km-pose-road.png`),
+      clip: { x: 340, y: 430, width: 600, height: 290 },
+    })
+    return { km, errors }
+  } finally {
+    await browser.close()
+  }
+}
+
 await mkdir(folder, { recursive: true })
+if (process.argv.includes('--pose')) {
+  for (const km of spots) console.log(JSON.stringify(await pose(km)))
+  process.exit(0)
+}
 if (process.argv.includes('--probe')) {
   for (const km of spots) console.log(JSON.stringify(await rebaseProbe(km)))
   process.exit(0)

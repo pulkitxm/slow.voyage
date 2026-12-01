@@ -121,6 +121,51 @@ the intro shows. A software renderer still builds the whole corridor at once.
 The tyres read the same triangles that are drawn: the fitted grid inside the
 corridor and the 2 m grid outside it.
 
+## Far along the road
+
+A drive of hundreds of kilometres looks and handles as it does at the start.
+Graphics cards work in single precision, which 600 km out can only place a
+point to about 6 cm, so the world is drawn around an origin that moves with the
+car (`src/game/origin.ts`).
+
+- The scene is shifted back by an origin that is a whole number of 1024 m steps
+  along the road and moves to the nearest step once the car is more than a step
+  away from it. Every matrix, shadow lookup and world position the graphics card
+  sees is then a small number. Physics, the road, terrain and collisions stay in
+  double precision in road coordinates and never move.
+- Road sections, open ground, woodland chunks and roadside models store their
+  vertices and instance matrices relative to the start of their own stretch and
+  are placed by their group, so their buffers are as fine 600 km out as at the
+  start. Boulder pools and the roaming meadow step their own anchor along with
+  the car and shift what they hold.
+- Particles, skid marks, rain and garage spray keep world positions that a
+  rebase shifts in place. Walkers, the closure and the contact shadow are
+  written relative to a point beside them every frame. The garage session works
+  in the shifted world and converts the car, camera and ground at its edges.
+- Ground, road, marking, rail, grass and water patterns read the shifted
+  position and add back the exact fraction of each pattern cycle that the
+  origin removed, so asphalt grain, markings, cracks, gravel and ripples neither
+  move nor change when the origin steps. Grass and plant variation hash each
+  instance's turn, and cell hashes wrap at 1024 cells so their inputs stay as
+  small as near the start.
+
+`bun scripts/far-drive.ts --url http://localhost:3002/` drives on autodrive at
+0, 200 and 600 km (`--km 0,200,600`) and reports how far single precision moves
+the vertices near the camera, in pixels, and the shadow lookups, in shadow
+texels, the largest stored coordinate, how smoothly the car and camera move,
+the car's line and any lost wheel contact. Captures and numbers go to
+`.review/far-drive/<label>/`. `--probe` drives across a rebase and records how
+much each frame changed, then forces two rebases on a frozen frame and
+compares the pictures. `--pose` parks at a fixed spot 400 m past each distance
+for side-by-side captures of two builds.
+
+Before the moving origin, vertices near the camera were off by 4 px on average
+at 200 km and 15 px at 600 km, shadow lookups by up to two texels, and lane
+markings and fine asphalt broke into blotches by 200 km. Now all three
+distances measure under a hundredth of a pixel and a thousandth of a texel,
+and a forced rebase changes the average pixel of a frame by about a hundredth
+of a level. Physics was never affected.
+
 ## Leaving the road
 
 The car can be driven off the road to either side and onward for as long as the
