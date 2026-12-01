@@ -158,7 +158,7 @@ test('a fall down a sheer face runs off from its pool across the ground below', 
   for (const fall of sheer) {
     const first = fall.path[0]
     if (!first) continue
-    const centre = plungeCentre(fall, poolReach(fall, true))
+    const centre = plungeCentre(fall, poolReach(fall, true), true)
     expect(Math.hypot(first.x - centre.x, first.s - centre.s)).toBeLessThan(1e-6)
     expect(fall.path.length * waterfallLayout.step).toBeLessThanOrEqual(
       waterfallLayout.runoff + waterfallLayout.step * 2,
@@ -181,7 +181,7 @@ test('a fall over sheer rock knows which way its cliff faces so it can lie in th
     const flow = geometry.getAttribute('fallFlow')
     const facing = geometry.getAttribute('fallFacing')
     const position = geometry.getAttribute('position')
-    const centre = plungeCentre(fall, poolReach(fall, true))
+    const centre = plungeCentre(fall, poolReach(fall, true), true)
     let rim = 0
     for (let index = 0; index < flow.count; index++) {
       const stream = flow.getZ(index) === 0 && flow.getX(index) < 1.2

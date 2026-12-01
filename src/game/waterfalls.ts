@@ -25,6 +25,8 @@ export const waterfallLayout = {
   runoff: 40,
   poolReach: 1.8,
   sheerPool: 2.6,
+  bank: 0.6,
+  sunk: 1.5,
   poolRings: 3,
   poolSides: 20,
   calm: 0.6,
@@ -126,14 +128,20 @@ export function poolReach(fall: Pick<Waterfall, 'width' | 'cliff'>, sheer: boole
 export function plungeCentre(
   fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>,
   reach = fall.width * waterfallLayout.poolReach,
+  sheer = false,
 ) {
-  const ahead = waterfallLayout.standoff + reach * 0.75
+  const ahead = waterfallLayout.standoff + reach * (sheer ? 1 : 0.75)
   return { x: fall.foot.x + fall.facing.x * ahead, s: fall.foot.s + fall.facing.s * ahead }
 }
 
-function runoff(world: World, fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>, pool: number) {
+function runoff(
+  world: World,
+  fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>,
+  pool: number,
+  sheer: boolean,
+) {
   const { step, runoff: reach } = waterfallLayout
-  const start = plungeCentre(fall, pool)
+  const start = plungeCentre(fall, pool, sheer)
   let headX = start.x
   let headS = start.s
   let headY = world.height(headX, headS)
@@ -241,7 +249,12 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
       foot: { x: foot.x, y: foot.y, s: foot.s },
       facing,
       path: cliff
-        ? runoff(world, { foot, facing, width: size }, poolReach({ width: size, cliff }, !!sheer))
+        ? runoff(
+            world,
+            { foot, facing, width: size },
+            poolReach({ width: size, cliff }, !!sheer),
+            !!sheer,
+          )
         : path.slice(Math.min(path.length - 2, lip + 3)),
     })
   }
@@ -426,13 +439,18 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
   const pool = positions.length / 3
   const reach = poolReach(fall, sheer)
   const centre = cliff
-    ? plungeCentre(fall, reach)
+    ? plungeCentre(fall, reach, sheer)
     : { x: foot.x + facing.x * 3.4, s: foot.s + facing.s * 3.4 }
   const centreX = centre.x
   const centreS = centre.s
   const plunge = cliff ? 1 : 0
-  const level = (x: number, s: number) =>
-    (cliff ? Math.max(0, world.height(x, s)) : world.height(x, s)) + waterfallLayout.lift
+  const still = Math.max(0, world.height(centreX, centreS)) + waterfallLayout.lift
+  const level = (x: number, s: number) => {
+    const ground =
+      (cliff ? Math.max(0, world.height(x, s)) : world.height(x, s)) + waterfallLayout.lift
+    if (!backed || ground <= still + waterfallLayout.bank) return ground
+    return Math.max(waterfallLayout.lift, still - waterfallLayout.sunk)
+  }
   const rings = backed ? waterfallLayout.poolRings : 1
   const ring = backed ? waterfallLayout.poolSides : 14
   positions.push(centreX, level(centreX, centreS), -centreS)
@@ -570,6 +588,7 @@ if (dot(fallSide, fallSide) > 0.25) {
   float fallLit = smoothstep(-0.3, 0.15, dot(fallOut, directionalLights[0].direction));
   reflectedLight.directDiffuse *= fallLit;
   reflectedLight.directSpecular *= fallLit;
+  reflectedLight.indirectSpecular *= mix(0.45, 1.0, fallLit);
 }
 #endif`,
       )
