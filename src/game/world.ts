@@ -4,6 +4,7 @@ import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from './f
 import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
 import { type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
+import { type BikeId, defaultBike } from './motorcycles'
 import { openSurface } from './open-grid'
 import { type RoadWidth, roadCoordinates, roadLayout, roadways } from './road'
 import { potholeDepth, type RoadWear } from './road-condition'
@@ -56,6 +57,7 @@ export interface Settings {
   rocks: boolean
   vehicle: Vehicle
   supercarModel: SupercarModel
+  bike: BikeId
   wheelStyle: WheelStyle
   rimFinish: RimFinish
   exhaust: Exhaust
@@ -100,6 +102,7 @@ export const defaults: Settings = {
   rocks: true,
   vehicle: 'touring',
   supercarModel: 'classic',
+  bike: defaultBike,
   wheelStyle: 'factory',
   rimFinish: 'silver',
   exhaust: 'sport',

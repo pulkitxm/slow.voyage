@@ -2,6 +2,7 @@ import { decodeBindings } from './controller-bindings'
 import { cruiseLimits } from './cruise'
 import { engineCars } from './engine-catalog'
 import { landscapeIds } from './landscapes'
+import { bikeIds } from './motorcycles'
 import { roadWidths } from './road'
 import { roadWears } from './road-condition'
 import { exhausts, rimFinishes, wheelStyles } from './styling'
@@ -44,6 +45,7 @@ export function decodeSettings(stored: unknown): Settings {
       'life',
       'vehicle',
       'supercarModel',
+      'bike',
       'wheelStyle',
       'rimFinish',
       'exhaust',
@@ -69,6 +71,7 @@ export function decodeSettings(stored: unknown): Settings {
         life: lifeLevels,
         vehicle: vehicles,
         supercarModel: supercarModels,
+        bike: bikeIds,
         wheelStyle: wheelStyles,
         rimFinish: rimFinishes,
         exhaust: exhausts,

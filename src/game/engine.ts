@@ -926,7 +926,8 @@ export class RoadEngine {
     const vehicleChange =
       settings.vehicle !== this.settings.vehicle ||
       bodyFor(settings) !== bodyFor(this.settings) ||
-      (settings.vehicle === 'supercar' && settings.supercarModel !== this.settings.supercarModel)
+      (settings.vehicle === 'supercar' && settings.supercarModel !== this.settings.supercarModel) ||
+      (settings.vehicle === 'motorcycle' && settings.bike !== this.settings.bike)
     const wheelChange =
       settings.wheelStyle !== this.settings.wheelStyle ||
       settings.rimFinish !== this.settings.rimFinish

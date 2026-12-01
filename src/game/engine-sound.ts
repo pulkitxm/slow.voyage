@@ -1,4 +1,5 @@
 import { Biquad, Blocker, Drift, glide, limit, Noise, Pipe, Ringer } from './dsp'
+import { bikeIds, bikes, defaultBike } from './motorcycles'
 import type { SupercarModel } from './supercars'
 import type { Settings, Vehicle } from './world'
 
@@ -197,38 +198,7 @@ export const engineSounds: Record<Vehicle, EngineSound> = {
     pops: 0.2,
     volume: 1.5,
   },
-  motorcycle: {
-    layout: 'parallel twin with a 270 degree crank',
-    cylinders: 2,
-    firing: [0, 270],
-    banks: [0, 0],
-    pulse: [0.0046, 0.0021],
-    duration: 0.1,
-    imbalance: 0.15,
-    roughness: 0.12,
-    lope: 0.05,
-    header: [290, 290],
-    tail: [104, 104],
-    reflection: [0.45, 0.4],
-    damping: 6000,
-    body: [
-      [215, 2.4, 4],
-      [1150, 3, 6],
-      [2900, 2, 4],
-    ],
-    muffler: [2000, 8500],
-    rasp: 2,
-    flow: 0.5,
-    crossover: 1,
-    intake: { runner: 520, throat: 980, level: 0.9, hiss: 0.5 },
-    valvetrain: 0.6,
-    clatter: 0,
-    whine: 0.55,
-    rumble: 0.2,
-    turbo: null,
-    pops: 0.4,
-    volume: 1.6,
-  },
+  motorcycle: bikes[defaultBike].sound,
   bus: {
     layout: 'turbo-diesel inline-six',
     cylinders: 6,
@@ -377,15 +347,19 @@ export const engineVoices: readonly EngineSound[] = [
   supercarSounds.grand,
   supercarSounds.longtail,
   supercarSounds.track,
+  ...bikeIds.map((id) => bikes[id].sound),
 ]
 
-export function engineSoundFor(settings: Pick<Settings, 'vehicle' | 'supercarModel'>) {
+type VoiceChoice = Pick<Settings, 'vehicle' | 'supercarModel' | 'bike'>
+
+export function engineSoundFor(settings: VoiceChoice) {
+  if (settings.vehicle === 'motorcycle') return bikes[settings.bike].sound
   return settings.vehicle === 'supercar' && settings.supercarModel !== 'classic'
     ? supercarSounds[settings.supercarModel]
     : engineSounds[settings.vehicle]
 }
 
-export function engineVoiceIndex(settings: Pick<Settings, 'vehicle' | 'supercarModel'>) {
+export function engineVoiceIndex(settings: VoiceChoice) {
   return Math.max(0, engineVoices.indexOf(engineSoundFor(settings)))
 }
 

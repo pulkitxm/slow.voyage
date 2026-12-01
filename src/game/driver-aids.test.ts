@@ -211,7 +211,7 @@ describe('traction control', () => {
   test.each(['touring', 'roadster', 'motorcycle'] as Vehicle[])(
     '%s swings its tail wide under power in a bend without traction control, and is still caught',
     (vehicle) => {
-      const settings = { ...defaults, vehicle }
+      const settings: Settings = { ...defaults, vehicle, bike: 'panigalev4' }
       const power = { throttle: 1, steer: 0.5 }
       const controlled = corner(settings, 12, power, 3)
       const loose = corner({ ...settings, tractionControl: false }, 12, power, 3)
@@ -308,7 +308,13 @@ describe('brake force distribution', () => {
   test.each(overpoweredBrakes)(
     '%s locks the front wheels first on the fixed split when antilock is off too',
     (vehicle) => {
-      const fixed = stop({ ...defaults, vehicle, antilock: false, brakeDistribution: false })
+      const fixed = stop({
+        ...defaults,
+        vehicle,
+        bike: 'panigalev4',
+        antilock: false,
+        brakeDistribution: false,
+      })
       expect(fixed.skidding).toBeGreaterThan(60)
       expect(fixed.rearSkidding).toBe(0)
     },
