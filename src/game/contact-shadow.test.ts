@@ -28,7 +28,7 @@ test('the contact shadow drapes over rough ground instead of tilting with the bo
       for (let vertex = 0; vertex < vertices; vertex++) {
         const x = positions[vertex * 3] ?? 0
         const y = positions[vertex * 3 + 1] ?? 0
-        const s = -(positions[vertex * 3 + 2] ?? 0)
+        const s = car.s - (positions[vertex * 3 + 2] ?? 0)
         expect(Math.abs(y - contactShade.lift - world.surface(x, s).height)).toBeLessThan(0.02)
       }
       const reach = footprint.front * contactShade.margin
@@ -50,7 +50,7 @@ test('the patch spans the footprint with its margin, centred between the overhan
   const ss: number[] = []
   for (let vertex = 0; vertex < vertices; vertex++) {
     xs.push(positions[vertex * 3] ?? 0)
-    ss.push(-(positions[vertex * 3 + 2] ?? 0))
+    ss.push(100 - (positions[vertex * 3 + 2] ?? 0))
     expect(positions[vertex * 3 + 1]).toBeCloseTo(2 + contactShade.lift, 5)
   }
   expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(
@@ -92,7 +92,7 @@ test('the shadow stays on the ground and fades as the car leaves it', () => {
 
 test('the shade under a walker or animal lies along the slope it stands on', () => {
   const spot = { x: 14, y: 31, s: 220, yaw: 0.7, slopeX: 0.22, slopeS: -0.31 }
-  const matrix = layShade(new Matrix4(), spot, 2.3, 4.3)
+  const matrix = layShade(new Matrix4(), spot, 2.3, 4.3, 0)
   const at = (across: number, along: number) => new Vector3(across, 0, along).applyMatrix4(matrix)
   let tallest = 0
   for (const [across, along] of [
@@ -124,7 +124,19 @@ test('on level ground the shade sits exactly where the flat one did', () => {
   flat.rotation.set(0, spot.yaw, 0)
   flat.scale.set(1.4, 1, 2.7)
   flat.updateMatrix()
-  const laid = layShade(new Matrix4(), spot, 1.4, 2.7)
+  const laid = layShade(new Matrix4(), spot, 1.4, 2.7, 0)
   for (const [index, value] of flat.matrix.elements.entries())
     expect(laid.elements[index]).toBeCloseTo(value, 9)
+})
+
+test('shades and contact patches are stored relative to an anchor near them', () => {
+  const far = 600_000.25
+  const spot = { x: 3, y: 2, s: far + 4, yaw: 0.4, slopeX: 0, slopeS: 0 }
+  const laid = layShade(new Matrix4(), spot, 1, 1, Math.round(far))
+  expect(laid.elements[14]).toBeCloseTo(Math.round(far) - spot.s, 9)
+  const flat = { surface: () => ({ height: 1 }) }
+  const positions = new Float32Array(vertices * 3)
+  contactPatch(flat, { x: 1, s: far, y: 1, yaw: 0.3 }, footprints.touring, positions)
+  for (let vertex = 0; vertex < vertices; vertex++)
+    expect(Math.abs(positions[vertex * 3 + 2] ?? Number.NaN)).toBeLessThan(5)
 })

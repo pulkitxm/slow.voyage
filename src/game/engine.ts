@@ -65,6 +65,7 @@ import {
   vehicleArrival,
 } from './model'
 import { MouseControls } from './mouse'
+import { worldZ } from './origin'
 import { paintFinish, tintPaint } from './paint'
 import { CarPhysics, type Input, type Telemetry } from './physics'
 import { Precipitation } from './precipitation'
@@ -1264,7 +1265,7 @@ export class RoadEngine {
     for (const [index, wheel] of p.suspension.wheels.entries()) {
       const sliding =
         active && wheel.contact && wheel.onRoad && wheel.slip > trailLayout.markSlip && speed > 3
-      this.skids.trace(index, sliding, wheel.x, wheel.ground + 0.03, -wheel.s)
+      this.skids.trace(index, sliding, wheel.x, wheel.ground + 0.03, worldZ(wheel.s))
     }
     this.effects?.update(p, this.world, active, seconds, dt, this.workshop.dirt.tyres)
     if (this.wake) {
@@ -1520,6 +1521,7 @@ export class RoadEngine {
     const grounded = p.suspension.wheels.filter((wheel) => wheel.contact).length
     const outline = this.contact.geometry.getAttribute('position')
     const patch = contactPatch(this.world, p, footprint, outline.array as Float32Array)
+    this.contact.position.z = -p.s
     outline.needsUpdate = true
     this.contact.material.opacity =
       (contactShade.opacity * patch.strength * grounded) / Math.max(1, p.suspension.wheels.length)

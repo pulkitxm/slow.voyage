@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { bodyFootprint } from './car-bodies'
 import { dirtTone, groundCover } from './dirt'
 import { fieldTone, landscapeProfiles } from './landscapes'
+import { worldZ } from './origin'
 import { type EffectsLevel, Particles, particleKind } from './particles'
 import type { CarPhysics } from './physics'
 import { roadCoordinates, roadLayout } from './road'
@@ -202,7 +203,7 @@ export class RoadEffects {
     const moveZ = forwardZ * p.speed + rightZ * p.lateralSpeed
     const scale = particles.rate * dt
     const wheels = p.suspension.wheels
-    particles.light.carOrigin.value.set(p.x, p.y + effectsLayout.waist, -p.s)
+    particles.light.carOrigin.value.set(p.x, p.y + effectsLayout.waist, worldZ(p.s))
     particles.light.carAxis.value.set(forwardX, 0, forwardZ)
     const ground = this.ground
     ground.wet = this.wet
@@ -248,7 +249,7 @@ export class RoadEffects {
       }
       const outward = Math.sign(wheel.localX)
       const x = wheel.x + forwardX * -0.3
-      const z = -wheel.s + forwardZ * -0.3
+      const z = worldZ(wheel.s) + forwardZ * -0.3
       const y = wheel.ground
       let carry = this.carry[index] ?? 0
       const share = plume.kind === 'dust' && leading ? effectsLayout.frontDust : 1
@@ -336,7 +337,7 @@ export class RoadEffects {
     const throwing = 0.3 + pace * 0.7
     const heel = 0.16 / Math.max(speed, 1)
     const x = wheel.x - moveX * heel
-    const z = -wheel.s - moveZ * heel
+    const z = worldZ(wheel.s) - moveZ * heel
     const y = wheel.ground
     const outward = Math.sign(wheel.localX)
     const level = strength * share * particles.rate * dt
@@ -441,7 +442,7 @@ export class RoadEffects {
     if (!count) return
     const ember = grind.rock ? this.emberRock : this.emberRail
     const originX = p.x + grind.x + grind.outX * 0.12
-    const originZ = -(p.s + grind.s) + grind.outZ * 0.12
+    const originZ = worldZ(p.s + grind.s) + grind.outZ * 0.12
     for (let index = 0; index < count; index++) {
       const r1 = Math.random() - 0.5
       const r2 = Math.random() - 0.5

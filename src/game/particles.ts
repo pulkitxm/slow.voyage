@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { pinToWorld } from './origin'
 
 export const particleKind = { smoke: 0, dust: 1, mist: 2, drop: 3, spark: 4 } as const
 export type ParticleKind = (typeof particleKind)[keyof typeof particleKind]
@@ -320,6 +321,17 @@ export class Particles {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 2
     this.mesh.visible = false
+    pinToWorld(this.mesh)
+  }
+
+  rebase(shift: number) {
+    const data = this.data
+    for (let at = 2; at < data.length; at += stride) data[at] = (data[at] ?? 0) + shift
+    this.buffer.clearUpdateRanges()
+    this.buffer.addUpdateRange(0, this.capacity * stride)
+    this.buffer.needsUpdate = true
+    this.first = this.last = -1
+    this.wrapped = false
   }
 
   get light() {

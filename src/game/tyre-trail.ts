@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { pinToWorld } from './origin'
 
 export const trailLayout = {
   marks: 2400,
@@ -49,6 +50,14 @@ export class SkidMarks {
     )
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 1
+    pinToWorld(this.mesh)
+  }
+
+  rebase(shift: number) {
+    const values = this.position.array
+    for (let at = 2; at < values.length; at += 3) values[at] = (values[at] ?? 0) + shift
+    this.position.needsUpdate = true
+    for (const track of this.tracks) if (track) track.z += shift
   }
 
   trace(wheel: number, marking: boolean, x: number, y: number, z: number) {

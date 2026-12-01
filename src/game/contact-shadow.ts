@@ -46,7 +46,7 @@ export function contactPatch(
       total += height
       positions[index++] = x
       positions[index++] = height + lift
-      positions[index++] = -s
+      positions[index++] = pose.s - s
     }
   }
   const ground = total / ((rows + 1) * (columns + 1))
@@ -68,7 +68,13 @@ interface Resting {
 
 export const restingShade = { lift: 0.06 }
 
-export function layShade(matrix: Matrix4, spot: Resting, width: number, length: number) {
+export function layShade(
+  matrix: Matrix4,
+  spot: Resting,
+  width: number,
+  length: number,
+  anchor: number,
+) {
   const scale = 1 / Math.hypot(spot.slopeX, 1, spot.slopeS)
   const upX = -spot.slopeX * scale
   const upY = scale
@@ -98,7 +104,7 @@ export function layShade(matrix: Matrix4, spot: Resting, width: number, length: 
     sideZ * width,
     upZ,
     aheadZ * length,
-    -spot.s,
+    anchor - spot.s,
     0,
     0,
     0,
