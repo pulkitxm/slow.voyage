@@ -79,8 +79,12 @@ barriers and fog beyond them.
   and chunks ahead are built before chunks behind. Chunks are 64 m across with 2 m cells under the
   car and double in size four times with distance, up to 1 km across with 32 m
   cells. A chunk is replaced by finer or coarser ones only once those are
-  built, so the ground never shows a hole, and chunks that are no longer wanted
-  are dropped after a moment.
+  built, and finer ground that is already showing stays until the coarser chunk
+  replacing it is ready. Wherever nothing has been built yet, the 1 km chunk
+  over that spot is built before anything else, so when the car outruns the
+  builder, at 600 km/h or right after a jump down the road, the ground is
+  coarser for a moment but never has a hole, and nothing stands over empty
+  sky. Chunks that are no longer wanted are dropped after a moment.
 - Woodland uses the same scheme with 256 m chunks out to 1.5 km ahead and to
   the sides (`src/game/open-scenery.ts`), so forests cover every hillside and
   not only the roadside. Near chunks carry every tree, the next ring a third and the

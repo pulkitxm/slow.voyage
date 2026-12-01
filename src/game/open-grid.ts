@@ -130,6 +130,13 @@ export function openSurface(field: HeightField, x: number, s: number) {
 export interface Showing {
   show: Set<string>
   build: OpenNode[]
+  cover: OpenNode[]
+}
+
+function topAncestor(node: OpenNode, levels: number) {
+  let top = node
+  while (top.level < levels - 1) top = parentNode(top)
+  return top
 }
 
 export function chooseShown(
@@ -140,6 +147,7 @@ export function chooseShown(
 ): Showing {
   const show = new Set<string>()
   const build: OpenNode[] = []
+  const cover = new Map<string, OpenNode>()
   const holding: OpenNode[] = []
   for (const node of wanted) {
     const key = nodeKey(node)
@@ -148,6 +156,19 @@ export function chooseShown(
       continue
     }
     build.push(node)
+    const inside: string[] = []
+    let area = 0
+    for (const candidate of shown) {
+      const inner = built.get(candidate)
+      if (inner && nodeContains(node, inner)) {
+        inside.push(candidate)
+        area += 4 ** (inner.level - node.level)
+      }
+    }
+    if (area >= 1) {
+      for (const candidate of inside) show.add(candidate)
+      continue
+    }
     let ancestor = parentNode(node)
     let held = false
     while (ancestor.level < levels) {
@@ -160,15 +181,14 @@ export function chooseShown(
       ancestor = parentNode(ancestor)
     }
     if (held) continue
-    for (const candidate of shown) {
-      const inner = built.get(candidate)
-      if (inner && nodeContains(node, inner)) show.add(candidate)
-    }
+    for (const candidate of inside) show.add(candidate)
+    const top = topAncestor(node, levels)
+    cover.set(nodeKey(top), top)
   }
   if (holding.length)
     for (const key of [...show]) {
       const node = built.get(key)
       if (node && holding.some((outer) => nodeContains(outer, node))) show.delete(key)
     }
-  return { show, build }
+  return { show, build, cover: [...cover.values()] }
 }

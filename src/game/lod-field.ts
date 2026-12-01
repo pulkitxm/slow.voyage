@@ -53,17 +53,26 @@ export class LodField<T> {
 
   update(x: number, s: number, floor = Number.NEGATIVE_INFINITY) {
     const wanted = selectNodes(x, s, this.layout, floor, this.rear)
-    const { show, build } = chooseShown(wanted, this.nodes, this.shown, this.layout.levels)
+    const { show, build, cover } = chooseShown(wanted, this.nodes, this.shown, this.layout.levels)
     const wantedKeys = new Set(wanted.map(nodeKey))
+    const coverKeys = new Set(cover.map(nodeKey))
     for (const [key, tile] of this.tiles) {
       this.show(tile.item, show.has(key))
       if (show.has(key) || wantedKeys.has(key)) tile.idle = 0
       else if (++tile.idle > this.linger) this.remove(key, tile)
     }
-    for (const key of this.builds.keys()) if (!wantedKeys.has(key)) this.builds.delete(key)
+    for (const key of this.builds.keys())
+      if (!wantedKeys.has(key) && !coverKeys.has(key)) this.builds.delete(key)
     this.shown = show
     const leaf = this.layout.leaf
-    this.queue = build.sort((a, b) => buildUrgency(a, x, s, leaf) - buildUrgency(b, x, s, leaf))
+    const nearest = (a: OpenNode, b: OpenNode) =>
+      nodeDistance(a, x, s, leaf) - nodeDistance(b, x, s, leaf)
+    this.queue = [
+      ...cover.sort(nearest),
+      ...build
+        .filter((node) => !coverKeys.has(nodeKey(node)))
+        .sort((a, b) => buildUrgency(a, x, s, leaf) - buildUrgency(b, x, s, leaf)),
+    ]
   }
 
   work(deadline: number) {
