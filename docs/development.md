@@ -141,7 +141,8 @@ longer and louder; at night a short flame flickers at the supercar tailpipes on
 the biggest pops.
 
 The minimap shows the next 1.6 km of road, the terrain, landmarks to find, and an
-arrow back to the road when off it. Far from the road a pointer on screen shows
+arrow back to the road when off it. Its caption names the next bend and how far
+away it is, and stays empty when no bend is in reach. Far from the road a pointer on screen shows
 the way back. The Journey
 tab copies a link that reopens the same road at the same spot.
 
