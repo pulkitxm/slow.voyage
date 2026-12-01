@@ -85,6 +85,10 @@ barriers and fog beyond them.
   builder, at 600 km/h or right after a jump down the road, the ground is
   coarser for a moment but never has a hole, and nothing stands over empty
   sky. Chunks that are no longer wanted are dropped after a moment.
+  Every chunk hangs a 100 m skirt from its edges and the corridor hangs one from
+  both of its outer edges, and a coarse chunk is lowered wherever it would
+  otherwise rise over the corridor's banks, so a coarse chunk beside a fine one
+  or beside the road never leaves a gap to see the sky through.
 - Woodland uses the same scheme with 256 m chunks out to 1.5 km ahead and to
   the sides (`src/game/open-scenery.ts`), so forests cover every hillside and
   not only the roadside. Near chunks carry every tree, the next ring a third and the

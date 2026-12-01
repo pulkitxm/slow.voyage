@@ -22,6 +22,7 @@ import {
   vergeHeight,
 } from './grass'
 import {
+  edgeSkirt,
   groundGeometry,
   groundRows,
   groundTexture,
@@ -474,6 +475,7 @@ export class Terrain {
       this.grassMaterial,
     )
     ground.name = 'ground'
+    this.addMesh(group, edgeSkirt(ground.geometry, rows), this.grassMaterial).name = 'ground-skirt'
     group.userData.groundRows = rows
     const groundSurface = new GroundSampler(ground.geometry, start, rows, this.openAt)
     yield
@@ -914,6 +916,11 @@ export class Terrain {
             light,
             rows,
           )
+          const skirt = group.getObjectByName('ground-skirt')
+          if (skirt instanceof THREE.Mesh) {
+            skirt.geometry.dispose()
+            skirt.geometry = edgeSkirt(ground.geometry, rows)
+          }
           group.userData.groundRows = rows
           group.userData.sampler = undefined
           const sampler = new GroundSampler(

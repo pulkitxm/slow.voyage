@@ -12,6 +12,7 @@ export const openLayout = {
   detail: 1.2,
   reach: 2600,
   overlap: 3,
+  skirt: 100,
 } as const
 
 export const lightOpenLayout: GridLayout = { ...openLayout, detail: 1, reach: 1700 }
