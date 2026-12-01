@@ -97,6 +97,12 @@ export const grimeSeat = {
   soakDarken: 0.08,
   chalk: 0.4,
   earthy: 0.85,
+  wakeFrom: 1.2,
+  wakeLift: 3.2,
+  wake: 1,
+  cakeFrom: 0.45,
+  cakeFull: 0.9,
+  cakeWake: 0.3,
 } as const
 
 function f(value: number) {
@@ -126,6 +132,12 @@ export function dirtSeat(point: SeatPoint, top: number) {
   const tail = (point.rear * (1 - smooth(top * 0.05, top * grimeSeat.tailLift, point.above))) ** 2
   const seat = Math.max(low, fan * 0.95, tail * 0.8) * (1 - point.skyward)
   return Math.max(seat, grimeSeat.ceiling)
+}
+
+export function dustSeat(point: SeatPoint, top: number) {
+  const reach = 1 - smooth(top * grimeSeat.wakeFrom, top * grimeSeat.wakeLift, point.above)
+  const wake = point.rear * reach * grimeSeat.wake * (1 - point.skyward)
+  return Math.max(dirtSeat(point, top), wake)
 }
 
 export const grimeBounds = { reach: 50 } as const
@@ -282,9 +294,11 @@ float grimeTail = grimeRear * (1.0 - smoothstep(grimeTop * 0.05, grimeTop * ${f(
 grimeTail *= grimeTail * (0.55 + 0.45 * smoothstep(0.3, 0.7, grimeCloud(vec3(vGrimePosition.x * 4.0, vGrimePosition.y * 1.5, 2.7))));
 float grimeOpen = 1.0 - grimeSkyward;
 float grimeSeat = max(max(grimeLow, grimeArc), max(grimeFan * 0.95, grimeTail * 0.8)) * grimeOpen;
+float grimeWake = smoothstep(0.3, 0.8, grimeFacing.z) * (1.0 - smoothstep(grimeTop * ${f(grimeSeat.wakeFrom)}, grimeTop * ${f(grimeSeat.wakeLift)}, grimeHeight + grimeTailRag)) * ${f(grimeSeat.wake)} * grimeOpen;
+float grimeDustSeat = max(grimeSeat, grimeWake);
 float grimeDrift = grimeCloud(vec3(vGrimePosition.x * 3.0, vGrimePosition.y * 17.0, vGrimePosition.z * 1.1) + 5.3);
-float grimeDust = min(1.0, grimeLayers.x * 1.7);
-float grimeVeil = smoothstep(0.04, 0.85, grimeDust * grimeSeat * (0.55 + 0.5 * grimeBlotch + 0.35 * grimeDrift)) * ${f(grimeSeat.opaque)} * (0.76 + 0.24 * smoothstep(0.3, 0.7, grimeCloud(vGrimePosition * 6.5 + 3.3)));
+float grimeDust = min(1.0, grimeLayers.x * 2.0);
+float grimeVeil = smoothstep(0.04, 0.6, grimeDust * grimeDustSeat * (0.4 + 0.7 * grimeBlotch + 0.35 * grimeDrift)) * ${f(grimeSeat.opaque)} * (0.76 + 0.24 * smoothstep(0.3, 0.7, grimeCloud(vGrimePosition * 6.5 + 3.3)));
 float grimeHaze = ${f(grimeSeat.ceiling)} * min(1.0, grimeDust * 1.4) * (0.4 + 0.9 * grimeBlotch);
 float grimeFilmed = max(grimeVeil, grimeHaze);
 float grimeFlung = 0.0;
@@ -307,7 +321,7 @@ float grimePlate = 0.5;
 if (grimeCake > 0.002) {
   grimeCrusted = grimeLayers.w / grimeCake;
   float grimeLump = grimeCloud(vGrimePosition * 4.3 + 2.0);
-  float grimeMudSeat = max(max(pow(grimeLow, 1.2), grimeArc * 0.8), max(grimeFan * 0.5, grimeTail * 0.6)) * grimeOpen;
+  float grimeMudSeat = max(max(max(pow(grimeLow, 1.2), grimeArc * 0.8), max(grimeFan * 0.5, grimeTail * 0.6)) * grimeOpen, grimeWake * ${f(grimeSeat.cakeWake)} * smoothstep(${f(grimeSeat.cakeFrom)}, ${f(grimeSeat.cakeFull)}, grimeCake));
   grimeCaked = smoothstep(0.06, 0.4, min(1.0, grimeCake * 2.0) * grimeMudSeat * (0.75 + 0.5 * grimeLump));
   float grimeSplash = grimeDots(vGrimePosition * vec3(20.0, 20.0, 9.0) + 2.0, min(0.35, grimeCake * grimeSeat * 0.7));
   grimeCaked = max(grimeCaked, grimeSplash * grimeOpen * 0.6 * (1.0 - grimeCrusted));
@@ -354,7 +368,7 @@ const grimeColour = `
 diffuseColor.rgb = mix(diffuseColor.rgb, grimePaintNext, grimeSprayed);
 diffuseColor.rgb *= 1.0 - ${f(grimeSeat.soakDarken)} * grimeSoak;
 vec3 grimeDry = mix(vec3(dot(grimeTint, vec3(0.3, 0.55, 0.15))), grimeTint, ${f(grimeSeat.earthy)});
-vec3 grimeFilm = grimeDry * (0.9 + 0.16 * grimeBlotch + 0.08 * grimeDrift) * (0.95 + 0.1 * grimeFleck) * (1.0 - 0.3 * grimeSoak);
+vec3 grimeFilm = grimeDry * (0.7 + 0.3 * grimeBlotch + 0.1 * grimeDrift) * (0.95 + 0.1 * grimeFleck) * (1.0 - 0.3 * grimeSoak);
 vec3 grimeSpat = grimeDry * (0.8 + 0.15 * grimeFleck) * (1.0 - 0.3 * grimeSoak);
 vec3 grimeWetMud = mix(vec3(dot(grimeMudTint, vec3(0.3, 0.55, 0.15))), grimeMudTint, 0.6) * (0.8 + 0.16 * grimePlate) * (1.0 - 0.15 * grimeClump);
 vec3 grimeDryMud = mix(grimeDry, vec3(0.88, 0.85, 0.8), ${f(grimeSeat.chalk)}) * (1.02 + 0.08 * grimePlate) * (1.0 - 0.06 * grimeCrack);

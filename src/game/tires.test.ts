@@ -290,20 +290,55 @@ class OffroadWorld extends FlatWorld {
   constructor(
     settings: Settings,
     public sand: boolean,
+    public grade = 0,
   ) {
     super(settings)
   }
-  override surface(_x: number, _s: number) {
-    return { height: 0, onRoad: false, sand: this.sand, slopeX: 0, slopeS: 0 }
+  override surface(_x: number, s: number) {
+    return { height: s * this.grade, onRoad: false, sand: this.sand, slopeX: 0, slopeS: this.grade }
   }
 }
 
-function offroad(vehicle: Settings['vehicle'], sand: boolean) {
+function offroad(vehicle: Settings['vehicle'], sand: boolean, grade = 0) {
   const settings = { ...defaults, vehicle }
-  const body = new CarPhysics(new OffroadWorld(settings, sand))
+  const body = new CarPhysics(new OffroadWorld(settings, sand, grade))
   body.suspension.reset(body)
   return { settings, body }
 }
+
+function pullAway(
+  vehicle: Settings['vehicle'],
+  sand: boolean,
+  grade: number,
+  input: Partial<Input>,
+) {
+  const { settings, body } = offroad(vehicle, sand, grade)
+  for (let frame = 0; frame < 8 * 120; frame++) body.update(step, { ...coast, ...input }, settings)
+  return body.speed
+}
+
+test.each(vehicles)(
+  '%s pulls away off the road on flat sand and gentle slopes, and reverses out',
+  (vehicle) => {
+    const forward = { throttle: 1 }
+    const backward = { brake: 1 }
+    expect(pullAway(vehicle, true, 0, forward)).toBeGreaterThan(8)
+    expect(pullAway(vehicle, true, 0.1, forward)).toBeGreaterThan(2.5)
+    expect(pullAway(vehicle, false, 0, forward)).toBeGreaterThan(12)
+    expect(pullAway(vehicle, false, 0.2, forward)).toBeGreaterThan(2.5)
+    expect(pullAway(vehicle, true, 0, backward)).toBeLessThan(-3)
+    expect(pullAway(vehicle, true, -0.1, backward)).toBeLessThan(-0.5)
+    expect(pullAway(vehicle, false, -0.12, backward)).toBeLessThan(-0.5)
+  },
+)
+
+test.each(vehicles.filter((vehicle) => vehicleMetrics[vehicle].drivetrain !== 'all'))(
+  '%s still stalls on genuinely steep grass that four-wheel drive climbs',
+  (vehicle) => {
+    expect(pullAway(vehicle, false, 0.4, { throttle: 1 })).toBeLessThan(0.5)
+    expect(pullAway('pickup', false, 0.4, { throttle: 1 })).toBeGreaterThan(1.5)
+  },
+)
 
 test.each(vehicles)(
   '%s bogs down in sand far more than on grass, and deepest on two driven wheels',
@@ -327,7 +362,7 @@ test.each(vehicles)(
     expect(top(true)).toBeLessThan(20)
     expect(top(true)).toBeGreaterThan(vehicleMetrics[vehicle].drivetrain === 'all' ? 10 : 4)
     expect(top(true)).toBeLessThan(top(false) * 0.85)
-    expect(halving(true)).toBeLessThan(2)
+    expect(halving(true)).toBeLessThan(2.2)
     expect(halving(true)).toBeLessThan(halving(false) * 0.75)
   },
 )

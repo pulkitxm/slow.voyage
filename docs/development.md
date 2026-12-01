@@ -102,22 +102,26 @@ gearing and synthesized engine.
 
 Every car gathers dirt the way a real one does. Dry tarmac leaves only a slow,
 light road film, while driving off the road builds dust many times faster, more
-so at speed and when the wheels slip. Dust takes the colour of the ground: pale
-sand in the desert, red earth in the canyon, dark soil in the forest and jungle,
-and lush grass gives up little of it. Rain and storms wet the body and rinse
-loose dust away, faster at speed, and the body dries again in the airflow and
-under clear skies. While the body is wet, from rain, puddles or wading, dirt
-sticks several times faster and cakes on as dark mud. Mud dries into a paler
-crust that slowly sheds at speed on dry tarmac, and rain softens and removes it
-more slowly than dust. Wading washes the body but leaves it wet, so the far bank
-makes mud quickly. Spinning the wheels off the road throws flecks and streaks of
-dirt low on the body behind them. Winter roads leave a pale salt film. Dirt sits
-where it does on a real car: on the sills and lower doors, around the wheel
-arches, in a fan behind each wheel and across the tail, while the bonnet and roof
-never take more than a faint film. Wet mud is dark and glossy, dried crust is
-pale, matte and cracked, and the glass gathers a light film that the wipers keep
-clear in two arcs on the windscreen. Dirt dulls the clear coat, it is kept per
-vehicle on the device, and only the garage wash removes all of it.
+so at speed and when the wheels slip: half a minute across the desert at 50 km/h
+coats the lower body, the wheel arches and the whole tail in a clear layer of
+dust. Dust takes the colour of the ground: pale sand in the desert, red earth in
+the canyon, dark soil in the forest and jungle, and lush grass gives up little
+of it. Rain and storms wet the body and rinse loose dust away, faster at speed,
+and the body dries again in the airflow and under clear skies. While the body is
+wet, from rain, puddles or wading, dirt sticks several times faster and cakes on
+as dark mud. Falling rain keeps rinsing, so mud thrown up while it rains stays a
+low band near the wheels, but the still wet body that drives into dust after the
+rain cakes on thickly, right up the tail. Mud dries into a paler crust that
+slowly sheds at speed on dry tarmac, and rain softens and removes it more slowly
+than dust. Wading washes the body but leaves it wet, so the far bank makes mud
+quickly. Spinning the wheels off the road throws flecks and streaks of dirt low
+on the body behind them. Winter roads leave a pale salt film. Dirt sits where it
+does on a real car: on the sills and lower doors, around the wheel arches, in a
+fan behind each wheel and across the tail, while the bonnet and roof never take
+more than a faint film. Wet mud is dark and glossy, dried crust is pale, matte
+and cracked, and the glass gathers a light film that the wipers keep clear in
+two arcs on the windscreen. Dirt dulls the clear coat, it is kept per vehicle on
+the device, and only the garage wash removes all of it.
 
 Off the road the wheels raise a low plume of dust in the colour of the ground,
 denser when they spin, which thins around the car so the body stays readable.

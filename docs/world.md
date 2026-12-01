@@ -277,7 +277,11 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   and racing slicks, so a mid-engined car launches harder than a front-heavy
   muscle car. A two-wheel-drive car still runs out of traction sooner on a wet
   launch, in sand or on an icy climb, where it can stall on a pass a
-  four-wheel-drive climbs. At speed the driven tyres only carry the push beyond
+  four-wheel-drive climbs. The soft ground's own drag stays well inside what two
+  driven wheels can put down, so every car pulls away and keeps moving on flat
+  sand, climbs a 10 percent dune and a 20 percent grassy bank and reverses out of
+  both; only steep ground, from about 30 percent on grass, stops a two-wheel-drive
+  car. At speed the driven tyres only carry the push beyond
   the air's drag, so every car still reaches its real top speed.
 - Driver aids sit in the Controls settings and all start on. Antilock brakes keep
   every wheel just short of locking, so a full stop still steers. Brake force
