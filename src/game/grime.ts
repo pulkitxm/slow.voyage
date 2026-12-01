@@ -100,6 +100,9 @@ export const grimeSeat = {
   wakeFrom: 1.2,
   wakeLift: 3.2,
   wake: 1,
+  cakeFrom: 0.45,
+  cakeFull: 0.9,
+  cakeWake: 0.3,
 } as const
 
 function f(value: number) {
@@ -318,7 +321,7 @@ float grimePlate = 0.5;
 if (grimeCake > 0.002) {
   grimeCrusted = grimeLayers.w / grimeCake;
   float grimeLump = grimeCloud(vGrimePosition * 4.3 + 2.0);
-  float grimeMudSeat = max(max(pow(grimeLow, 1.2), grimeArc * 0.8), max(grimeFan * 0.5, grimeTail * 0.6)) * grimeOpen;
+  float grimeMudSeat = max(max(max(pow(grimeLow, 1.2), grimeArc * 0.8), max(grimeFan * 0.5, grimeTail * 0.6)) * grimeOpen, grimeWake * ${f(grimeSeat.cakeWake)} * smoothstep(${f(grimeSeat.cakeFrom)}, ${f(grimeSeat.cakeFull)}, grimeCake));
   grimeCaked = smoothstep(0.06, 0.4, min(1.0, grimeCake * 2.0) * grimeMudSeat * (0.75 + 0.5 * grimeLump));
   float grimeSplash = grimeDots(vGrimePosition * vec3(20.0, 20.0, 9.0) + 2.0, min(0.35, grimeCake * grimeSeat * 0.7));
   grimeCaked = max(grimeCaked, grimeSplash * grimeOpen * 0.6 * (1.0 - grimeCrusted));

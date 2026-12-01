@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'bun:test'
 import * as THREE from 'three'
-import { cleanDirt } from './dirt'
+import { cleanDirt, dirtRates } from './dirt'
 import {
   applyGlassFilm,
   applyGrime,
@@ -40,6 +40,7 @@ describe('grime', () => {
     for (const part of [
       'float grimeSeat',
       'grimeDust * grimeDustSeat',
+      'grimeWake * 0.300 * smoothstep',
       'float grimeFan',
       'float grimeTail',
       'float grimeFlung',
@@ -85,7 +86,7 @@ describe('grime', () => {
       expect(dirtSeat({ above: 0, behind, rear: 1, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
     expect(grimeSeat.ceiling).toBeLessThan(0.2)
   })
-  it('lets dust coat the whole tail in the wake while the sides and roof keep to the low band', () => {
+  it('lets dust, and mud caked on after the rain, coat the tail in the wake while the sides and roof keep to the low band', () => {
     const top = 0.5
     const tail = { above: top * 1.4, behind: -1, rear: 1, skyward: 0 }
     expect(dirtSeat(tail, top)).toBe(grimeSeat.ceiling)
@@ -96,6 +97,8 @@ describe('grime', () => {
     for (const above of [0, top * 0.5, top * 2])
       expect(dustSeat({ ...side, above }, top)).toBe(dirtSeat({ ...side, above }, top))
     expect(dustSeat({ ...tail, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
+    expect(grimeSeat.cakeFrom).toBeGreaterThan(dirtRates.rinse.held)
+    expect(grimeSeat.cakeFull).toBeLessThan(1)
   })
 
   it('films the glass and finds the windscreen for the wiper sweep', () => {

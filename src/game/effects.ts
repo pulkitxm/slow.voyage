@@ -13,7 +13,7 @@ export const effectsLayout = {
   smokeSlip: 0.38,
   smokeSpan: 0.35,
   dustStart: 2.5,
-  dustFull: 16,
+  dustFull: 24,
   frontDust: 0.5,
   roostSlip: 0.3,
   roostSpan: 0.6,

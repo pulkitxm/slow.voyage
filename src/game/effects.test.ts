@@ -39,8 +39,6 @@ test('dust grows with speed and thins on lush grass', () => {
   expect(grass.strength).toBeLessThan(fast.strength / 2)
   expect(sand.strength).toBeGreaterThan(fast.strength)
   expect(plume({ onRoad: false }, 1).kind).toBe(null)
-  const cruising = plume({ onRoad: false }, 15, { ...dry, cover: groundCovers.sand })
-  expect(cruising.strength).toBeGreaterThan(1)
 })
 
 test('wet ground off the road throws muddy spray instead of dust', () => {
