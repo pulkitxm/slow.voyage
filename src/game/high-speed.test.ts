@@ -428,6 +428,24 @@ describe('keyboard driving at 450 and 600 km/h', () => {
       car.update(1 / 120, { ...neutralInput, steer: 1, steeringSource: 'digital' }, settings)
     expect(Math.abs(car.yawRate * car.speed) / 9.81).toBeGreaterThan(1)
   })
+
+  test('the speed reading does not climb while the car spins in the air with the throttle down', () => {
+    const car = new CarPhysics(new FlatWorld(hyper))
+    car.reset(300)
+    car.y += 30
+    car.speed = 40
+    car.lateralSpeed = 20
+    car.yawRate = 2
+    car.suspension.updateOffsets(car)
+    let reading = car.telemetry().speed
+    for (let step = 0; step < 120; step++) {
+      car.update(1 / 120, { ...neutralInput, throttle: 1, boost: true }, hyper)
+      expect(car.suspension.wheels.some((wheel) => wheel.contact)).toBe(false)
+      expect(car.telemetry().speed).toBeLessThanOrEqual(reading + 1e-9)
+      reading = car.telemetry().speed
+    }
+    expect(reading).toBeGreaterThan(40)
+  })
 })
 
 class VergeWorld extends FlatWorld {

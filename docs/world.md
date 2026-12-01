@@ -289,6 +289,9 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   Autodrive feathers the throttle when a wheel spins. Stability control always
   stays on. Amber lamps above the speed flash ABS, TCS or ESC while an aid works
   and show OFF for an aid that is switched off.
+- The speed readout shows how fast the car travels over the ground, sideways
+  slides included, so it holds or falls while the car spins in the air instead
+  of climbing as the nose swings round.
 - The distance driven adds up across visits in the browser's local storage and
   shows under the trip distance as an all-time total.
 - Boost draws from a charge that burns for 7 seconds and refills in 22. While it
