@@ -242,7 +242,7 @@ function meadowNoiseTexture() {
   return texture
 }
 export const sheerLook = {
-  soft: 0.3,
+  soft: 0.42,
   rag: 0.36,
   ragScale: 0.9,
   farDrop: 0.18,
@@ -251,6 +251,15 @@ export const sheerLook = {
   near: 120,
   far: 450,
   bare: 0.999,
+  lift: 1.05,
+  fill: 2,
+  cliffGreen: 0.5,
+  gully: 0.4,
+  green: 240,
+  moss: 0.8,
+  cling: 0.7,
+  fold: 14,
+  dip: 0.17,
 } as const
 
 export function sheerSlope(degrees?: number) {
@@ -370,6 +379,15 @@ uniform sampler2D fieldRockMap;
 uniform sampler2D fieldRockColorMap;
 uniform float fieldRockLayers;
 ${meadowNoise}
+float sheerAt(vec2 q) {
+  return texture2D(fieldNoiseMap, q / ${fieldNoiseLayout.size.toFixed(1)}).r;
+}
+float sheerOn(vec3 point, vec2 scale, vec2 offset, float side) {
+  float value = 0.0;
+  if (side > 0.002) value += sheerAt(point.zy * scale + offset) * side;
+  if (side < 0.998) value += sheerAt(point.xy * scale + offset) * (1.0 - side);
+  return value;
+}
 uniform sampler2D fieldStoneMap;
 float stoneAt(vec2 uv) {
   return clamp(texture2D(fieldStoneMap, uv).g * ${(1 / stoneMean / 2).toFixed(3)}, 0.0, 1.0);
@@ -476,16 +494,13 @@ if (cutFace > 0.0) {
 rockBlend = max(rockBlend, cutFace);
 float sheerFace = 0.0;
 float sheerFar = 0.0;
-float sheerFlat = 0.0;
+vec3 sheerGround = diffuseColor.rgb;
 if (fieldSheer < 1.0) {
-  vec3 sheerWorld = vec3(fieldPosition.x, fieldHeight, fieldPosition.y);
-  float sheerFacet = clamp((1.0 - abs(normalize(cross(dFdx(sheerWorld), dFdy(sheerWorld))).y)) * 2.0, 0.0, 1.0);
   float sheerDistant = smoothstep(${sheerLook.near.toFixed(1)}, ${sheerLook.far.toFixed(1)}, fieldReach);
   float sheerEdge = fieldSheer - ${sheerLook.farDrop.toFixed(2)} * sheerDistant;
   float sheerRag = fieldVariationAt(fieldPosition * ${sheerLook.ragScale.toFixed(2)} + vec2(fieldHeight * 0.7, 5.3)) - 0.5;
-  sheerFace = smoothstep(sheerEdge - ${sheerLook.soft.toFixed(2)}, sheerEdge, max(fieldSlope, sheerFacet) + sheerRag * ${sheerLook.rag.toFixed(2)} * (1.0 - sheerDistant));
+  sheerFace = smoothstep(sheerEdge - ${sheerLook.soft.toFixed(2)}, sheerEdge, fieldSlope + sheerRag * ${sheerLook.rag.toFixed(2)} * (1.0 - sheerDistant));
   sheerFar = sheerFace * sheerDistant;
-  sheerFlat = sheerFace * (1.0 - sheerDistant);
 }
 rockBlend = max(rockBlend, sheerFace);
 vec3 rockWeights = pow(abs(normalize(fieldNormal)), vec3(${rockFacing.sharpness.toFixed(1)}));
@@ -500,6 +515,14 @@ if (rockBlend > 0.0) {
   rockUvX = vec2(fieldPosition.y, fieldHeight) / 3.6 + rockWarp;
   rockUvY = fieldPosition / 3.6 + rockWarp;
   rockUvZ = vec2(fieldPosition.x, fieldHeight) / 3.6 + rockWarp;
+  vec3 sheerPoint = vec3(fieldPosition.x, fieldHeight, fieldPosition.y);
+  if (fieldSheer < 1.0) {
+    float sheerDip = fieldHeight * ${sheerLook.dip.toFixed(2)};
+    float sheerFoldX = (sheerAt(sheerPoint.zy * 0.02 + vec2(91.0, 7.0)) - 0.5) * ${sheerLook.fold.toFixed(1)} + sheerDip;
+    float sheerFoldZ = (sheerAt(sheerPoint.xy * 0.02 + vec2(91.0, 7.0)) - 0.5) * ${sheerLook.fold.toFixed(1)} + sheerDip;
+    rockUvX = vec2(fieldHeight, fieldPosition.y + sheerFoldX) / 3.6 + rockWarp;
+    rockUvZ = vec2(fieldHeight, fieldPosition.x + sheerFoldZ) / 3.6 + rockWarp;
+  }
   vec3 rockAlbedo = vec3(0.2314, 0.1465, 0.0838);
   if (sheerFar < ${sheerLook.bare.toFixed(3)}) {
     vec3 rockTexture = rockMapAt(fieldRockColorMap, rockUvX) * rockWeights.x
@@ -510,19 +533,29 @@ if (rockBlend > 0.0) {
   float earthBlend = cutFace * (1.0 - smoothstep(0.3, 0.75, fieldSlope)) * bankPatch;
   vec3 rockColor = mix(fieldRock, fieldSoil, earthBlend) * rockAlbedo / vec3(0.2314, 0.1465, 0.0838) * (0.8 + rockGrain * 0.2);
   if (sheerFace > 0.0) {
-    float sheerAlong = fieldPosition.y * rockWeights.x + fieldPosition.x * rockWeights.z;
-    float sheerStreak = fieldVariationAt(vec2(sheerAlong * 5.0, fieldHeight * 0.6) + vec2(13.1, 71.7));
-    float sheerStain = fieldVariationAt(vec2(sheerAlong * 14.0, fieldHeight * 2.0) + vec2(41.0, 3.0));
-    rockColor *= mix(1.0, (0.7 + sheerStreak * 0.55) * (0.82 + sheerStain * 0.3), sheerFace);
+    float sheerSide = rockWeights.x;
+    float sheerSlab = sheerOn(sheerPoint, vec2(0.035), vec2(11.0, 5.0), sheerSide) * 0.55
+      + sheerOn(sheerPoint, vec2(0.12), vec2(37.0, 61.0), sheerSide) * 0.3
+      + sheerOn(sheerPoint, vec2(0.45), vec2(83.0, 19.0), sheerSide) * 0.15;
+    float sheerSeep = sheerOn(sheerPoint, vec2(0.07, 0.006), vec2(57.0, 23.0), sheerSide);
+    float sheerGully = smoothstep(0.56, 0.78, sheerSeep);
+    float sheerStreak = sheerOn(sheerPoint, vec2(0.45, 0.035), vec2(13.0, 71.0), sheerSide);
+    rockColor *= mix(1.0, (0.7 + sheerSlab * 0.6) * (0.9 + sheerStreak * 0.2) * (1.0 - sheerGully * ${sheerLook.gully.toFixed(2)}), sheerFace);
+    float sheerTuft = sheerOn(sheerPoint, vec2(0.09), vec2(71.0, 5.0), sheerSide) * 0.7 + sheerOn(sheerPoint, vec2(0.4), vec2(3.0, 41.0), sheerSide) * 0.3;
+    float sheerGreen = smoothstep(0.52, 0.64, sheerTuft + sheerGully * 0.25) * mix(${sheerLook.cliffGreen.toFixed(2)}, 1.0, 1.0 - smoothstep(0.86, 1.0, fieldSlope))
+      * (1.0 - smoothstep(${(sheerLook.green - 80).toFixed(1)}, ${sheerLook.green.toFixed(1)}, fieldHeight));
+    rockColor = mix(rockColor, sheerGround * ${sheerLook.moss.toFixed(2)} / max(sampledDiffuseColor.rgb, vec3(0.05)), sheerGreen * (1.0 - fieldFrost));
     if (sheerFar > 0.0) {
-      float sheerTone = fieldVariationAt(fieldPosition * 0.011 + vec2(fieldHeight * 0.006, 9.1));
       float sheerHue = fieldVariationAt(fieldPosition * 0.004 + vec2(27.0, fieldHeight * 0.003));
-      rockColor *= mix(vec3(1.0), (0.78 + sheerTone * 0.44) * mix(vec3(0.93, 0.97, 1.04), vec3(1.07, 1.0, 0.9), sheerHue), sheerFar);
+      rockColor *= mix(vec3(1.0), mix(vec3(0.96, 0.99, 1.03), vec3(1.03, 1.0, 0.95), sheerHue), sheerFar);
     }
+    rockColor *= mix(1.0, ${sheerLook.lift.toFixed(2)}, sheerFace);
     if (fieldFrost > 0.0) {
-      float sheerSnow = smoothstep(${sheerLook.snowFrom.toFixed(1)}, ${sheerLook.snowFull.toFixed(1)}, fieldHeight + (fieldVariationAt(fieldPosition * 0.02 + vec2(5.0, 61.0)) - 0.5) * 120.0)
-        * (1.0 - smoothstep(0.7, 0.98, fieldSlope)) * fieldFrost;
-      rockColor = mix(rockColor, fieldDryGrass, sheerSnow * sheerFace);
+      float sheerHigh = smoothstep(${sheerLook.snowFrom.toFixed(1)}, ${sheerLook.snowFull.toFixed(1)}, fieldHeight + (sheerSlab - 0.5) * 160.0);
+      float sheerHold = 1.0 - smoothstep(0.75, 1.0, fieldSlope - sheerTuft * 0.2);
+      float sheerCling = smoothstep(0.5, 0.66, sheerTuft + sheerStreak * 0.2 - sheerGully * 0.3) * ${sheerLook.cling.toFixed(2)};
+      float sheerSnow = max(sheerHigh * max(sheerHold, sheerCling * 1.4), smoothstep(${(sheerLook.snowFrom * 0.35).toFixed(1)}, ${sheerLook.snowFrom.toFixed(1)}, fieldHeight) * sheerCling) * fieldFrost;
+      rockColor = mix(rockColor, fieldDryGrass, clamp(sheerSnow, 0.0, 1.0) * sheerFace);
     }
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, rockColor * sampledDiffuseColor.rgb, rockBlend);
@@ -565,15 +598,15 @@ if (fieldHeight < 1.4) {
 }`,
       )
       shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+#if NUM_HEMI_LIGHTS > 0
+reflectedLight.indirectDiffuse += sheerFace * ${sheerLook.fill.toFixed(2)} * BRDF_Lambert(diffuseColor.rgb) * hemisphereLights[0].skyColor;
+#endif`,
+      )
+      shader.fragmentShader = shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
-        `if (fieldSheer < 1.0) {
-  vec3 sheerFacetNormal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-  if (sheerFlat > 0.0) {
-    normal = normalize(mix(normal, sheerFacetNormal, sheerFlat));
-    nonPerturbedNormal = normal;
-  }
-}
-#ifdef USE_BUMPMAP
+        `#ifdef USE_BUMPMAP
 normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);
 if (sandRelief > 0.0) {
   float sandHeight = sandRelief * ${sandLook.rippleHeight.toFixed(4)};
