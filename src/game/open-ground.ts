@@ -1,10 +1,16 @@
 import * as THREE from 'three'
-import { GroundWriter } from './ground'
-import { landscapeProfiles } from './landscapes'
+import { GroundWriter, sheerLook } from './ground'
+import { type Landscape, landscapeProfiles } from './landscapes'
 import { LodField } from './lod-field'
 import { type GridLayout, nodeSize, type OpenNode, openLayout } from './open-grid'
 import { StaticGroup } from './static-group'
 import type { World } from './world'
+
+export function normalSpan(landscape: Landscape, step: number) {
+  return landscapeProfiles[landscape].sheer === undefined
+    ? step / 2
+    : Math.max(step / 2, Math.min(step * sheerLook.span, sheerLook.reach))
+}
 
 export function* openGeometry(
   world: World,
@@ -13,14 +19,15 @@ export function* openGeometry(
   light: THREE.Color,
   batch: number,
 ): Generator<undefined, THREE.BufferGeometry, undefined> {
-  const finer = node.level > 0 ? (landscapeProfiles[world.settings.landscape].groundDetail ?? 1) : 1
+  const profile = landscapeProfiles[world.settings.landscape]
+  const finer = node.level > 0 ? (profile.groundDetail ?? 1) : 1
   const cells = Math.round(openLayout.cells * finer)
   const size = nodeSize(node.level)
   const step = size / cells
   const left = node.column * size
   const near = node.row * size
   const writer = new GroundWriter(world, base, light)
-  writer.span = Math.max(writer.span, step / 2)
+  writer.span = Math.max(writer.span, normalSpan(world.settings.landscape, step))
   const offsets: number[] = []
   const indices: number[] = []
   const line = cells + 1

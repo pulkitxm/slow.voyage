@@ -6,6 +6,7 @@ import {
   MeadowMaterial,
   rockFacing,
   rockShares,
+  sheerLook,
   verge,
   vergeReach,
   vergeStart,
@@ -121,7 +122,11 @@ test('rock, bank, gravel and shore lookups run only where they can show', () => 
   }
   inside('if (cutFace > 0.0) {', 'bankPatch = fieldVariationAt')
   inside('if (rockBlend > 0.0) {', 'rockMapAt(fieldRockColorMap, rockUvX)')
-  inside('if (rockBlend > 0.0) {\n  vec3 rockNormalX', 'rockMapAt(fieldRockMap, rockUvX)')
+  inside(
+    `if (rockBlend > 0.0 && sheerFar < ${sheerLook.bare.toFixed(3)}) {\n  vec3 rockNormalX`,
+    'rockMapAt(fieldRockMap, rockUvX)',
+  )
+  inside(`if (sheerFar < ${sheerLook.bare.toFixed(3)}) {`, 'rockMapAt(fieldRockColorMap, rockUvX)')
   inside('if (fieldHeight < 1.4) {', 'float foamWidth')
   const gate = /if \(fieldRoadDistance < ([\d.]+)\) \{/.exec(source)
   expect(Number(gate?.[1])).toBeGreaterThanOrEqual(0.85 + 0.175 + verge.rag / 2)
@@ -235,4 +240,32 @@ test('ground normals are measured across the span of the mesh they shade', () =>
   }
   expect(tilt(0.2)).toBeGreaterThan(0.2)
   expect(tilt(8)).toBeLessThan(0.02)
+})
+
+test('weathered rock, seeps, moss and sky fill shade only the sheer faces of a landscape that asks', () => {
+  Reflect.set(globalThis, 'document', {
+    createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }),
+  })
+  const material = new MeadowMaterial(new THREE.Texture(), defaults, false)
+  const shader = {
+    uniforms: {},
+    vertexShader: THREE.ShaderLib.standard.vertexShader,
+    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+  } as unknown as THREE.WebGLProgramParametersWithUniforms
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer)
+  const source = shader.fragmentShader
+  const face = source.indexOf('  if (sheerFace > 0.0) {\n    float sheerSide')
+  expect(face).toBeGreaterThan(-1)
+  expect(source.indexOf('sheerOn(sheerPoint')).toBeGreaterThan(face)
+  expect(source.indexOf('sheerAt(sheerPoint')).toBeGreaterThan(
+    source.indexOf('  if (fieldSheer < 1.0) {\n    float sheerDip'),
+  )
+  expect(source).toContain(
+    `reflectedLight.indirectDiffuse += sheerFace * ${sheerLook.fill.toFixed(2)} * BRDF_Lambert`,
+  )
+  expect(source).not.toContain('sheerFacet')
+  expect(material.fieldUniforms.fieldSheer.value).toBeGreaterThanOrEqual(1)
+  material.setAppearance({ ...defaults, landscape: 'fjord' })
+  expect(material.fieldUniforms.fieldSheer.value).toBeLessThan(1)
+  Reflect.deleteProperty(globalThis, 'document')
 })

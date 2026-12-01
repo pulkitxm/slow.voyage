@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test'
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
-import { stretchWaterfalls, waterfallClearing, waterfallLayout } from './waterfalls'
+import {
+  plungeCentre,
+  poolReach,
+  stretchWaterfalls,
+  waterfallClearing,
+  waterfallGeometry,
+  waterfallLayout,
+} from './waterfalls'
 import { defaults, shoreHeight, World } from './world'
 
 test.each(landscapeIds)(
@@ -12,7 +19,9 @@ test.each(landscapeIds)(
     expect(falls.length).toBeLessThanOrEqual(landscapeProfiles[landscape].falls)
     for (const fall of falls) {
       expect(fall.height).toBeGreaterThanOrEqual(waterfallLayout.lowest)
-      expect(fall.height).toBeLessThanOrEqual(waterfallLayout.tallest)
+      expect(fall.height).toBeLessThanOrEqual(
+        fall.cliff ? waterfallLayout.sheerTallest : waterfallLayout.tallest,
+      )
       expect(Math.hypot(fall.facing.x, fall.facing.s)).toBeCloseTo(1, 6)
       expect(fall.foot.y).toBeGreaterThan(shoreHeight)
       for (const point of [fall.foot, ...fall.path])
@@ -33,6 +42,19 @@ test('mountain and jungle roads pass several waterfalls and the desert has none'
     stretchWaterfalls(new World({ ...defaults, landscape: 'jungle' }), 0).length,
   ).toBeGreaterThan(2)
   expect(stretchWaterfalls(new World({ ...defaults, landscape: 'desert' }), 0)).toEqual([])
+})
+
+test('a landscape with sheer rock pours every waterfall over a cliff and others keep hillside falls', () => {
+  const fjord = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1, 2, 3, 4, 5].flatMap((stretch) => stretchWaterfalls(fjord, stretch))
+  expect(sheer.length).toBeGreaterThan(3)
+  for (const fall of sheer) expect(fall.cliff).toBe(true)
+  const hillside = (['alpine', 'jungle', 'highlands'] as const).flatMap((landscape) =>
+    [0, 1, 2, 3].flatMap((stretch) =>
+      stretchWaterfalls(new World({ ...defaults, landscape }), stretch),
+    ),
+  )
+  expect(hillside.some((fall) => !fall.cliff)).toBe(true)
 })
 
 test('waterfalls face the road and keep a clearing in front', () => {
@@ -62,4 +84,126 @@ test('each stretch of road has its own waterfalls and none sit too close togethe
     )
   const first = stretchWaterfalls(world, 0).map((fall) => fall.foot.x)
   expect(stretchWaterfalls(world, 1).map((fall) => fall.foot.x)).not.toEqual(first)
+})
+
+test('a fall down a sheer face pours over the rock itself', () => {
+  const world = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1]
+    .flatMap((stretch) => stretchWaterfalls(world, stretch))
+    .filter((fall) => fall.cliff)
+  expect(sheer.length).toBeGreaterThan(0)
+  for (const fall of sheer) {
+    const position = waterfallGeometry(world, fall).getAttribute('position')
+    for (let vertex = 0; vertex < 45; vertex++) {
+      const x = position.getX(vertex)
+      const y = position.getY(vertex)
+      const s = -position.getZ(vertex)
+      const behind = waterfallLayout.standoff + 2
+      expect(world.height(x, s)).toBeLessThan(y + 0.3)
+      expect(world.height(x - fall.facing.x * behind, s - fall.facing.s * behind)).toBeGreaterThan(
+        y - 4,
+      )
+    }
+  }
+})
+
+test('a fall down a sheer face starts at its lip, fed by a stream from above, into a pool', () => {
+  const world = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1, 2, 3, 4, 5]
+    .flatMap((stretch) => stretchWaterfalls(world, stretch))
+    .filter((fall) => fall.cliff)
+  expect(sheer.some((fall) => fall.height > 18)).toBe(true)
+  for (const fall of sheer) {
+    const { foot, facing } = fall
+    const beyond = waterfallLayout.bench
+    const above = (back: number) =>
+      world.height(foot.x - facing.x * back, foot.s - facing.s * back) - foot.y
+    expect(above(fall.lip)).toBeCloseTo(fall.height, 6)
+    if (fall.height < waterfallLayout.sheerTallest)
+      expect(above(fall.lip + beyond) - fall.height).toBeLessThan(beyond * waterfallLayout.sheer)
+    const geometry = waterfallGeometry(world, fall)
+    const position = geometry.getAttribute('position')
+    const flow = geometry.getAttribute('fallFlow')
+    const top = position.getY(2)
+    expect(top).toBeCloseTo(foot.y + fall.height, 4)
+    expect(flow.getY(2)).toBe(1)
+    const lipX = foot.x - facing.x * fall.lip
+    const lipS = foot.s - facing.s * fall.lip
+    const fed = Array.from({ length: position.count }, (_, index) => index).filter(
+      (index) =>
+        flow.getZ(index) === 0 &&
+        flow.getX(index) < 1 &&
+        Math.hypot(position.getX(index) - lipX, -position.getZ(index) - lipS) < fall.width &&
+        position.getY(index) > top - 1,
+    )
+    expect(fed.length).toBeGreaterThan(0)
+    const pool = Array.from({ length: position.count }, (_, index) => index).filter(
+      (index) => flow.getZ(index) === 2,
+    )
+    for (const index of pool) {
+      expect(flow.getX(index)).toBe(1)
+      expect(position.getY(index)).toBeGreaterThanOrEqual(waterfallLayout.lift - 1e-6)
+    }
+  }
+  for (const fall of stretchWaterfalls(new World({ ...defaults, landscape: 'alpine' }), 0))
+    expect(fall.cliff).toBe(false)
+})
+
+test('a fall down a sheer face runs off from its pool across the ground below', () => {
+  const world = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1]
+    .flatMap((stretch) => stretchWaterfalls(world, stretch))
+    .filter((fall) => fall.cliff)
+  expect(sheer.some((fall) => fall.path.length * waterfallLayout.step >= 20)).toBe(true)
+  for (const fall of sheer) {
+    const first = fall.path[0]
+    if (!first) continue
+    const centre = plungeCentre(fall, poolReach(fall, true), true)
+    expect(Math.hypot(first.x - centre.x, first.s - centre.s)).toBeLessThan(1e-6)
+    expect(fall.path.length * waterfallLayout.step).toBeLessThanOrEqual(
+      waterfallLayout.runoff + waterfallLayout.step * 2,
+    )
+    const geometry = waterfallGeometry(world, fall)
+    const flow = geometry.getAttribute('fallFlow')
+    const normal = geometry.getAttribute('normal')
+    for (let index = 0; index < flow.count; index++)
+      if (flow.getZ(index) === 2) expect(normal.getY(index)).toBe(1)
+      else if (flow.getZ(index) === 1) expect(flow.getX(index)).toBe(1)
+  }
+})
+
+test('a fall over sheer rock knows which way its cliff faces so it can lie in the cliff shade, and fills a wider pool', () => {
+  const world = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1].flatMap((stretch) => stretchWaterfalls(world, stretch))
+  expect(sheer.length).toBeGreaterThan(0)
+  for (const fall of sheer) {
+    const geometry = waterfallGeometry(world, fall)
+    const flow = geometry.getAttribute('fallFlow')
+    const facing = geometry.getAttribute('fallFacing')
+    const position = geometry.getAttribute('position')
+    const centre = plungeCentre(fall, poolReach(fall, true), true)
+    let rim = 0
+    for (let index = 0; index < flow.count; index++) {
+      const stream = flow.getZ(index) === 0 && flow.getX(index) < 1.2
+      expect(facing.getX(index)).toBeCloseTo(stream ? 0 : fall.facing.x, 6)
+      expect(facing.getY(index)).toBeCloseTo(stream ? 0 : fall.facing.s, 6)
+      if (flow.getZ(index) === 2)
+        rim = Math.max(
+          rim,
+          Math.hypot(position.getX(index) - centre.x, -position.getZ(index) - centre.s),
+        )
+    }
+    expect(rim).toBeGreaterThan(fall.width * waterfallLayout.poolReach)
+    expect(rim).toBeLessThanOrEqual(fall.width * waterfallLayout.sheerPool * 1.16)
+  }
+  for (const landscape of ['alpine', 'jungle'] as const) {
+    const other = new World({ ...defaults, landscape })
+    for (const fall of stretchWaterfalls(other, 0)) {
+      const facing = waterfallGeometry(other, fall).getAttribute('fallFacing')
+      for (let index = 0; index < facing.count; index++) {
+        expect(facing.getX(index)).toBe(0)
+        expect(facing.getY(index)).toBe(0)
+      }
+    }
+  }
 })

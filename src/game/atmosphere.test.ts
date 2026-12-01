@@ -8,12 +8,14 @@ import {
   dayCycle,
   fillColor,
   lightBalance,
+  phaseAir,
   reflectionLevel,
   reflectionSize,
   scatteredFog,
   scatterFor,
   sunElevation,
 } from './atmosphere'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { defaults } from './world'
 
 const level = (color: Color) => 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
@@ -183,4 +185,29 @@ test('a software renderer keeps its first reflection map and only scales its bri
   expect(reflectionLevel(0, 1)).toBe(0.05)
   expect(reflectionLevel(1, 0)).toBe(1)
   expect(reflectionSize.coarse * 4).toBeLessThanOrEqual(reflectionSize.full)
+})
+
+test('a landscape can soften its air while the sun is low and keeps it otherwise', () => {
+  const { air } = landscapeProfiles.fjord
+  expect(air?.low).toBeDefined()
+  for (const phase of ['dawn', 'sunset', 'dusk'] as const)
+    expect(phaseAir(air, phase)?.haze).toBe(air?.low?.haze)
+  for (const phase of ['day', 'night'] as const) expect(phaseAir(air, phase)).toBe(air)
+  for (const landscape of landscapeIds)
+    if (!landscapeProfiles[landscape].air?.low)
+      expect(phaseAir(landscapeProfiles[landscape].air, 'sunset')).toBe(
+        landscapeProfiles[landscape].air,
+      )
+  const sunset = atmosphereProfile({ ...defaults, landscape: 'fjord', daylight: 'sunset' })
+  const day = atmosphereProfile({ ...defaults, landscape: 'fjord', daylight: 'day' })
+  const warm = (color: string) => new Color(color).r - new Color(color).b
+  expect(warm(sunset.horizon)).toBeGreaterThan(warm(day.horizon))
+  const cycling = { ...defaults, landscape: 'fjord' as const, daylight: 'cycle' as const }
+  let before = atmosphereProfile(cycling, 0)
+  for (let clock = 0.5; clock <= dayCycle.seconds; clock += 0.5) {
+    const next = atmosphereProfile(cycling, clock)
+    expect(Math.abs(next.fog - before.fog)).toBeLessThan(0.00005)
+    expect(Math.abs(next.sunlight - before.sunlight)).toBeLessThan(0.05)
+    before = next
+  }
 })

@@ -32,6 +32,10 @@ export function groundTones(settings: Chosen): GroundTones | null {
   )
 }
 
+export function iced(settings: Chosen) {
+  return settings.season === 'winter' && landscapeProfiles[settings.landscape].ice !== false
+}
+
 export function fieldTone(
   settings: Chosen,
   tone: 'rock' | 'soil' | 'gravel',
