@@ -24,6 +24,9 @@ export const waterfallLayout = {
   source: 4,
   runoff: 40,
   poolReach: 1.8,
+  sheerPool: 2.6,
+  poolRings: 3,
+  poolSides: 20,
   calm: 0.6,
   rowHeight: 2.5,
   nightShade: 0.3,
@@ -113,14 +116,24 @@ export function cliffTop(
   return top
 }
 
-export function plungeCentre(fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>) {
-  const ahead = waterfallLayout.standoff + fall.width * waterfallLayout.poolReach * 0.75
+export function poolReach(fall: Pick<Waterfall, 'width' | 'cliff'>, sheer: boolean) {
+  return (
+    fall.width *
+    (fall.cliff ? (sheer ? waterfallLayout.sheerPool : waterfallLayout.poolReach) : 1.9)
+  )
+}
+
+export function plungeCentre(
+  fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>,
+  reach = fall.width * waterfallLayout.poolReach,
+) {
+  const ahead = waterfallLayout.standoff + reach * 0.75
   return { x: fall.foot.x + fall.facing.x * ahead, s: fall.foot.s + fall.facing.s * ahead }
 }
 
-function runoff(world: World, fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>) {
+function runoff(world: World, fall: Pick<Waterfall, 'foot' | 'facing' | 'width'>, pool: number) {
   const { step, runoff: reach } = waterfallLayout
-  const start = plungeCentre(fall)
+  const start = plungeCentre(fall, pool)
   let headX = start.x
   let headS = start.s
   let headY = world.height(headX, headS)
@@ -228,7 +241,7 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
       foot: { x: foot.x, y: foot.y, s: foot.s },
       facing,
       path: cliff
-        ? runoff(world, { foot, facing, width: size })
+        ? runoff(world, { foot, facing, width: size }, poolReach({ width: size, cliff }, !!sheer))
         : path.slice(Math.min(path.length - 2, lip + 3)),
     })
   }
@@ -370,9 +383,13 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
   const positions: number[] = []
   const uvs: number[] = []
   const flow: number[] = []
+  const sides: number[] = []
   const indices: number[] = []
   const across = 5
   const { path, foot, facing, height, cliff } = fall
+  const sheer = landscapeProfiles[world.settings.landscape].sheer !== undefined
+  const backed = cliff && sheer
+  const side = () => sides.push(backed ? facing.x : 0, backed ? facing.s : 0)
   const sideX = -facing.s
   const sideS = facing.x
   const sheet = cliff ? Math.max(9, Math.ceil(height / waterfallLayout.rowHeight)) : 9
@@ -397,6 +414,7 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
         positions.push(atX, cliff ? Math.max(y, world.height(atX, atS) - 0.2) : y, -atS)
         uvs.push(u, fallen * height * (0.9 + layer * 0.35) + layer * 17)
         flow.push(cliff ? 1.4 : 1, cliff ? 1 : Math.min(1, row / 1.2), 0)
+        side()
       }
       if (row < sheet)
         for (let column = 0; column < across - 1; column++) {
@@ -406,28 +424,39 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
     }
   }
   const pool = positions.length / 3
-  const ring = 14
-  const reach = fall.width * (cliff ? waterfallLayout.poolReach : 1.9)
+  const reach = poolReach(fall, sheer)
   const centre = cliff
-    ? plungeCentre(fall)
+    ? plungeCentre(fall, reach)
     : { x: foot.x + facing.x * 3.4, s: foot.s + facing.s * 3.4 }
   const centreX = centre.x
   const centreS = centre.s
   const plunge = cliff ? 1 : 0
   const level = (x: number, s: number) =>
     (cliff ? Math.max(0, world.height(x, s)) : world.height(x, s)) + waterfallLayout.lift
+  const rings = backed ? waterfallLayout.poolRings : 1
+  const ring = backed ? waterfallLayout.poolSides : 14
   positions.push(centreX, level(centreX, centreS), -centreS)
   uvs.push(0.5, 0.5)
   flow.push(plunge, 1, 2)
-  for (let index = 0; index < ring; index++) {
-    const angle = (index / ring) * Math.PI * 2
-    const x = centreX + Math.cos(angle) * reach
-    const s = centreS + Math.sin(angle) * reach
-    positions.push(x, level(x, s), -s)
-    uvs.push(0.5 + Math.cos(angle) * 0.5, 0.5 + Math.sin(angle) * 0.5)
-    flow.push(plunge, 1, 2)
-    indices.push(pool, pool + 1 + index, pool + 1 + ((index + 1) % ring))
-  }
+  side()
+  for (let band = 1; band <= rings; band++)
+    for (let index = 0; index < ring; index++) {
+      const angle = (index / ring) * Math.PI * 2
+      const ragged = backed ? 0.8 + wobble(index, fall.id, 13) * 0.35 : 1
+      const out = (band / rings) * (band === rings ? ragged : 1)
+      const x = centreX + Math.cos(angle) * reach * out
+      const s = centreS + Math.sin(angle) * reach * out
+      positions.push(x, level(x, s), -s)
+      const shown = band / rings
+      uvs.push(0.5 + Math.cos(angle) * 0.5 * shown, 0.5 + Math.sin(angle) * 0.5 * shown)
+      flow.push(plunge, 1, 2)
+      side()
+      const here = pool + 1 + (band - 1) * ring + index
+      const next = pool + 1 + (band - 1) * ring + ((index + 1) % ring)
+      if (band === 1) indices.push(pool, here, next)
+      else indices.push(here - ring, here, next, here - ring, next, next - ring)
+    }
+  const poolEnd = positions.length / 3
   const streams = cliff ? [path, sourcePath(world, fall)] : [path]
   for (const [which, course] of streams.entries()) {
     const stream = positions.length / 3
@@ -452,6 +481,7 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
           ends,
           0,
         )
+        sides.push(0, 0)
       }
       if (index < course.length - 1)
         for (let column = 0; column < across - 1; column++) {
@@ -480,6 +510,7 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
       )
       uvs.push(u, v)
       flow.push(plunge, 1, 1)
+      side()
     }
     indices.push(corner, corner + 1, corner + 2, corner + 1, corner + 3, corner + 2)
   }
@@ -487,11 +518,12 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   geometry.setAttribute('fallFlow', new THREE.Float32BufferAttribute(flow, 3))
+  geometry.setAttribute('fallFacing', new THREE.Float32BufferAttribute(sides, 2))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   if (cliff) {
     const normals = geometry.getAttribute('normal')
-    for (let index = pool; index <= pool + ring; index++) normals.setXYZ(index, 0, 1, 0)
+    for (let index = pool; index < poolEnd; index++) normals.setXYZ(index, 0, 1, 0)
   }
   return geometry
 }
@@ -518,21 +550,41 @@ export function waterfallMaterial(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec3 fallFlow;\nvarying vec2 fallUv;\nvarying vec3 fallShape;',
+        '#include <common>\nattribute vec3 fallFlow;\nattribute vec2 fallFacing;\nvarying vec2 fallUv;\nvarying vec3 fallShape;\nvarying vec2 fallSide;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nfallUv = uv;\nfallShape = fallFlow;',
+        '#include <begin_vertex>\nfallUv = uv;\nfallShape = fallFlow;\nfallSide = fallFacing;',
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform sampler2D fieldNoiseMap;\nuniform float fallTime;\nuniform float fallShade;\nvarying vec2 fallUv;\nvarying vec3 fallShape;',
+        '#include <common>\nuniform sampler2D fieldNoiseMap;\nuniform float fallTime;\nuniform float fallShade;\nvarying vec2 fallUv;\nvarying vec3 fallShape;\nvarying vec2 fallSide;',
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+if (dot(fallSide, fallSide) > 0.25) {
+  vec3 fallOut = normalize((viewMatrix * vec4(fallSide.x, 0.0, -fallSide.y, 0.0)).xyz);
+  float fallLit = smoothstep(-0.3, 0.15, dot(fallOut, directionalLights[0].direction));
+  reflectedLight.directDiffuse *= fallLit;
+  reflectedLight.directSpecular *= fallLit;
+}
+#endif`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-if (fallShape.z > 1.5) {
+if (fallShape.z > 1.5 && dot(fallSide, fallSide) > 0.25) {
+  float ringed = length(fallUv - 0.5) * 2.0;
+  float churn = texture2D(fieldNoiseMap, fallUv * 0.22 + vec2(fallTime * 0.012, -fallTime * 0.009)).r;
+  float froth = smoothstep(0.42, 0.08, ringed + (churn - 0.5) * 0.35);
+  float shallow = smoothstep(0.62, 0.98, ringed + (churn - 0.5) * 0.2);
+  diffuseColor.rgb = mix(mix(vec3(0.16, 0.27, 0.3), vec3(0.34, 0.4, 0.36), shallow), vec3(0.92), froth);
+  diffuseColor.a = (1.0 - smoothstep(0.9, 1.0, ringed)) * mix(0.94, 0.98, froth);
+  diffuseColor.rgb *= fallShade;
+} else if (fallShape.z > 1.5) {
   float ringed = length(fallUv - 0.5) * 2.0;
   float churn = texture2D(fieldNoiseMap, fallUv * 0.22 + vec2(fallTime * 0.012, -fallTime * 0.009)).r;
   float plunge = fallShape.x;

@@ -3,6 +3,7 @@ import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadCoordinates } from './road'
 import {
   plungeCentre,
+  poolReach,
   stretchWaterfalls,
   waterfallClearing,
   waterfallGeometry,
@@ -157,7 +158,7 @@ test('a fall down a sheer face runs off from its pool across the ground below', 
   for (const fall of sheer) {
     const first = fall.path[0]
     if (!first) continue
-    const centre = plungeCentre(fall)
+    const centre = plungeCentre(fall, poolReach(fall, true))
     expect(Math.hypot(first.x - centre.x, first.s - centre.s)).toBeLessThan(1e-6)
     expect(fall.path.length * waterfallLayout.step).toBeLessThanOrEqual(
       waterfallLayout.runoff + waterfallLayout.step * 2,
@@ -168,5 +169,41 @@ test('a fall down a sheer face runs off from its pool across the ground below', 
     for (let index = 0; index < flow.count; index++)
       if (flow.getZ(index) === 2) expect(normal.getY(index)).toBe(1)
       else if (flow.getZ(index) === 1) expect(flow.getX(index)).toBe(1)
+  }
+})
+
+test('a fall over sheer rock knows which way its cliff faces so it can lie in the cliff shade, and fills a wider pool', () => {
+  const world = new World({ ...defaults, landscape: 'fjord' })
+  const sheer = [0, 1].flatMap((stretch) => stretchWaterfalls(world, stretch))
+  expect(sheer.length).toBeGreaterThan(0)
+  for (const fall of sheer) {
+    const geometry = waterfallGeometry(world, fall)
+    const flow = geometry.getAttribute('fallFlow')
+    const facing = geometry.getAttribute('fallFacing')
+    const position = geometry.getAttribute('position')
+    const centre = plungeCentre(fall, poolReach(fall, true))
+    let rim = 0
+    for (let index = 0; index < flow.count; index++) {
+      const stream = flow.getZ(index) === 0 && flow.getX(index) < 1.2
+      expect(facing.getX(index)).toBeCloseTo(stream ? 0 : fall.facing.x, 6)
+      expect(facing.getY(index)).toBeCloseTo(stream ? 0 : fall.facing.s, 6)
+      if (flow.getZ(index) === 2)
+        rim = Math.max(
+          rim,
+          Math.hypot(position.getX(index) - centre.x, -position.getZ(index) - centre.s),
+        )
+    }
+    expect(rim).toBeGreaterThan(fall.width * waterfallLayout.poolReach)
+    expect(rim).toBeLessThanOrEqual(fall.width * waterfallLayout.sheerPool * 1.16)
+  }
+  for (const landscape of ['alpine', 'jungle'] as const) {
+    const other = new World({ ...defaults, landscape })
+    for (const fall of stretchWaterfalls(other, 0)) {
+      const facing = waterfallGeometry(other, fall).getAttribute('fallFacing')
+      for (let index = 0; index < facing.count; index++) {
+        expect(facing.getX(index)).toBe(0)
+        expect(facing.getY(index)).toBe(0)
+      }
+    }
   }
 })
