@@ -18,6 +18,8 @@ import {
 import { landscapeIds, landscapeProfiles } from './landscapes'
 import { defaults } from './world'
 
+const stock = { ...defaults, landscape: 'jungle' as const }
+
 const level = (color: Color) => 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b
 
 function keyToFill(settings: typeof defaults) {
@@ -28,33 +30,33 @@ function keyToFill(settings: typeof defaults) {
 }
 
 test('clear midday ground takes several times more light from the sun than from the sky', () => {
-  const ratio = keyToFill({ ...defaults, daylight: 'day', weather: 'clear' })
+  const ratio = keyToFill({ ...stock, daylight: 'day', weather: 'clear' })
   expect(ratio).toBeGreaterThan(4)
   expect(ratio).toBeLessThan(9)
 })
 
 test('cloud cover hands the lighting from the sun to the sky', () => {
   for (const weather of ['overcast', 'rain', 'storm', 'fog'] as const)
-    expect(keyToFill({ ...defaults, daylight: 'day', weather })).toBeLessThan(0.5)
+    expect(keyToFill({ ...stock, daylight: 'day', weather })).toBeLessThan(0.5)
 })
 
 test('moonlight is a cool key over a dimmer fill and stays far below daylight', () => {
-  const night = atmosphereProfile({ ...defaults, daylight: 'night' })
-  const day = atmosphereProfile({ ...defaults, daylight: 'day' })
+  const night = atmosphereProfile({ ...stock, daylight: 'night' })
+  const day = atmosphereProfile({ ...stock, daylight: 'day' })
   const moon = new Color(night.sun)
   expect(moon.b).toBeGreaterThan(moon.r)
   expect(night.moon).toBe(1)
   expect(day.moon).toBe(0)
   expect(night.sunlight).toBeLessThan(day.sunlight * 0.5)
-  const ratio = keyToFill({ ...defaults, daylight: 'night' })
+  const ratio = keyToFill({ ...stock, daylight: 'night' })
   expect(ratio).toBeGreaterThan(1.2)
   expect(ratio).toBeLessThan(5)
 })
 
 test('a low sun is warmer and lower than the midday sun', () => {
-  const day = atmosphereProfile({ ...defaults, daylight: 'day' })
+  const day = atmosphereProfile({ ...stock, daylight: 'day' })
   for (const daylight of ['dawn', 'sunset', 'dusk'] as const) {
-    const low = atmosphereProfile({ ...defaults, daylight })
+    const low = atmosphereProfile({ ...stock, daylight })
     const sun = new Color(low.sun)
     expect(sunElevation(low.sunHeight)).toBeLessThan(0.25)
     expect(sun.r / sun.b).toBeGreaterThan(new Color(day.sun).r / new Color(day.sun).b)
@@ -64,17 +66,17 @@ test('a low sun is warmer and lower than the midday sun', () => {
 test('sky fill keeps the hue of the sky at one brightness', () => {
   const tone = new Color()
   for (const daylight of ['dawn', 'day', 'sunset', 'dusk', 'night'] as const) {
-    const profile = atmosphereProfile({ ...defaults, daylight })
+    const profile = atmosphereProfile({ ...stock, daylight })
     fillColor(tone, profile.skyFill)
     expect(level(tone)).toBeCloseTo(lightBalance.fillLevel, 1)
   }
-  fillColor(tone, atmosphereProfile({ ...defaults, daylight: 'day' }).skyFill)
+  fillColor(tone, atmosphereProfile({ ...stock, daylight: 'day' }).skyFill)
   expect(tone.b).toBeGreaterThan(tone.r)
 })
 
 test('sunlit ground throws more light back up than shaded ground', () => {
-  const day = atmosphereProfile({ ...defaults, daylight: 'day' })
-  const overcast = atmosphereProfile({ ...defaults, daylight: 'day', weather: 'overcast' })
+  const day = atmosphereProfile({ ...stock, daylight: 'day' })
+  const overcast = atmosphereProfile({ ...stock, daylight: 'day', weather: 'overcast' })
   expect(bounceLevel(day)).toBeGreaterThan(bounceLevel(overcast) * 2)
   expect(bounceLevel(overcast)).toBeGreaterThan(lightBalance.bounce)
   expect(bounceLevel({ sunlight: 0, sunHeight: 100, fill: 1 })).toBeCloseTo(lightBalance.bounce, 9)
@@ -87,9 +89,10 @@ test('clear air scatters blue first and thick weather scatters every colour alik
   expect(clear).toEqual([...airScatter.clear])
   expect(clear[2]).toBeGreaterThan(clear[1])
   expect(clear[1]).toBeGreaterThan(clear[0])
-  const fog = scatterFor(atmosphereProfile({ ...defaults, weather: 'fog' }).fog)
+  const stock = { season: defaults.season, daylight: defaults.daylight }
+  const fog = scatterFor(atmosphereProfile({ ...stock, weather: 'fog' }).fog)
   expect(fog).toEqual([1, 1, 1])
-  const rain = scatterFor(atmosphereProfile({ ...defaults, weather: 'rain' }).fog)
+  const rain = scatterFor(atmosphereProfile({ ...stock, weather: 'rain' }).fog)
   expect(rain).toEqual([1, 1, 1])
 })
 
@@ -106,8 +109,8 @@ test('distance fog is patched once and leaves linear fog a single shade', () => 
 
 test('weather changes visibility and direct light rather than only recoloring the sky', () => {
   const clear = atmosphereProfile(defaults)
-  const fog = atmosphereProfile({ ...defaults, weather: 'fog' })
-  const rain = atmosphereProfile({ ...defaults, weather: 'rain' })
+  const fog = atmosphereProfile({ ...stock, weather: 'fog' })
+  const rain = atmosphereProfile({ ...stock, weather: 'rain' })
   expect(fog.fog).toBeGreaterThan(clear.fog * 5)
   expect(rain.sunlight).toBeLessThan(clear.sunlight)
   expect(rain.wet).toBe(true)
@@ -115,19 +118,19 @@ test('weather changes visibility and direct light rather than only recoloring th
 })
 
 test('winter precipitation becomes snow and night preserves reduced exposure', () => {
-  const snow = atmosphereProfile({ ...defaults, season: 'winter', weather: 'rain' })
+  const snow = atmosphereProfile({ ...stock, season: 'winter', weather: 'rain' })
   expect(snow.snow).toBe(true)
   expect(snow.wet).toBe(false)
-  expect(atmosphereProfile({ ...defaults, daylight: 'night' }).exposure).toBeLessThan(
+  expect(atmosphereProfile({ ...stock, daylight: 'night' }).exposure).toBeLessThan(
     atmosphereProfile(defaults).exposure,
   )
 })
 
 test('dawn and dusk sit between daylight and night', () => {
   const day = atmosphereProfile(defaults)
-  const dawn = atmosphereProfile({ ...defaults, daylight: 'dawn' })
-  const dusk = atmosphereProfile({ ...defaults, daylight: 'dusk' })
-  const night = atmosphereProfile({ ...defaults, daylight: 'night' })
+  const dawn = atmosphereProfile({ ...stock, daylight: 'dawn' })
+  const dusk = atmosphereProfile({ ...stock, daylight: 'dusk' })
+  const night = atmosphereProfile({ ...stock, daylight: 'night' })
   expect(dawn.sunlight).toBeLessThan(day.sunlight)
   expect(dawn.sunlight).toBeGreaterThan(dusk.sunlight)
   expect(dusk.ambient).toBeGreaterThan(night.ambient)
@@ -139,18 +142,18 @@ test('dawn and dusk sit between daylight and night', () => {
 })
 
 test('a storm is darker, wetter and foggier than rain', () => {
-  const rain = atmosphereProfile({ ...defaults, weather: 'rain' })
-  const storm = atmosphereProfile({ ...defaults, weather: 'storm' })
+  const rain = atmosphereProfile({ ...stock, weather: 'rain' })
+  const storm = atmosphereProfile({ ...stock, weather: 'storm' })
   expect(storm.sunlight).toBeLessThan(rain.sunlight)
   expect(storm.fog).toBeGreaterThan(rain.fog)
   expect(storm.wet).toBe(true)
   expect(storm.downpour).toBe(1)
   expect(rain.downpour).toBe(0)
-  expect(atmosphereProfile({ ...defaults, weather: 'storm', season: 'winter' }).snow).toBe(true)
+  expect(atmosphereProfile({ ...stock, weather: 'storm', season: 'winter' }).snow).toBe(true)
 })
 
 test('the live sky passes through every phase and never jumps', () => {
-  const settings = { ...defaults, daylight: 'cycle' as const }
+  const settings = { ...stock, daylight: 'cycle' as const }
   const seen = new Set<string>()
   let previous = atmosphereProfile(settings, 0)
   for (let clock = 0; clock <= dayCycle.seconds; clock += 0.5) {
@@ -175,8 +178,8 @@ test('a fixed time of day ignores the clock', () => {
 })
 
 test('a software renderer keeps its first reflection map and only scales its brightness', () => {
-  const day = atmosphereProfile({ ...defaults, daylight: 'day' }).ambient
-  const night = atmosphereProfile({ ...defaults, daylight: 'night' }).ambient
+  const day = atmosphereProfile({ ...stock, daylight: 'day' }).ambient
+  const night = atmosphereProfile({ ...stock, daylight: 'night' }).ambient
   expect(reflectionLevel(day, day)).toBe(1)
   expect(reflectionLevel(night, day)).toBeCloseTo(night / day, 9)
   expect(reflectionLevel(night, day)).toBeLessThan(0.6)
@@ -198,15 +201,41 @@ test('a landscape can soften its air while the sun is low and keeps it otherwise
       expect(phaseAir(landscapeProfiles[landscape].air, 'sunset')).toBe(
         landscapeProfiles[landscape].air,
       )
-  const sunset = atmosphereProfile({ ...defaults, landscape: 'fjord', daylight: 'sunset' })
-  const day = atmosphereProfile({ ...defaults, landscape: 'fjord', daylight: 'day' })
+  const sunset = atmosphereProfile({ ...stock, landscape: 'fjord', daylight: 'sunset' })
+  const day = atmosphereProfile({ ...stock, landscape: 'fjord', daylight: 'day' })
   const warm = (color: string) => new Color(color).r - new Color(color).b
   expect(warm(sunset.horizon)).toBeGreaterThan(warm(day.horizon))
-  const cycling = { ...defaults, landscape: 'fjord' as const, daylight: 'cycle' as const }
+  const cycling = { ...stock, landscape: 'fjord' as const, daylight: 'cycle' as const }
   let before = atmosphereProfile(cycling, 0)
   for (let clock = 0.5; clock <= dayCycle.seconds; clock += 0.5) {
     const next = atmosphereProfile(cycling, clock)
     expect(Math.abs(next.fog - before.fog)).toBeLessThan(0.00005)
+    expect(Math.abs(next.sunlight - before.sunlight)).toBeLessThan(0.05)
+    before = next
+  }
+})
+
+test('a landscape can lift its air at night only, and the night cycles in smoothly', () => {
+  const air = { ambient: 1.2, night: { ambient: 2, sunlight: 1.5 } }
+  expect(phaseAir(air, 'night')?.ambient).toBe(2)
+  for (const phase of ['dawn', 'day', 'sunset', 'dusk'] as const)
+    expect(phaseAir(air, phase)).toBe(air)
+  for (const landscape of landscapeIds)
+    if (!landscapeProfiles[landscape].air?.night)
+      expect(phaseAir(landscapeProfiles[landscape].air, 'night')).toBe(
+        landscapeProfiles[landscape].air,
+      )
+  const asking = landscapeIds.filter((landscape) => landscapeProfiles[landscape].air?.night)
+  expect(asking).toEqual(['highlands'])
+  const night = atmosphereProfile({ ...stock, landscape: 'highlands', daylight: 'night' })
+  const plain = atmosphereProfile({ ...stock, landscape: 'jungle', daylight: 'night' })
+  expect(night.fill).toBeGreaterThan(plain.fill)
+  const cycling = { ...stock, landscape: 'highlands' as const, daylight: 'cycle' as const }
+  let before = atmosphereProfile(cycling, 0)
+  for (let clock = 0.5; clock <= dayCycle.seconds; clock += 0.5) {
+    const next = atmosphereProfile(cycling, clock)
+    expect(Math.abs(next.fill - before.fill)).toBeLessThan(0.05)
+    expect(Math.abs(next.ambient - before.ambient)).toBeLessThan(0.05)
     expect(Math.abs(next.sunlight - before.sunlight)).toBeLessThan(0.05)
     before = next
   }

@@ -148,6 +148,7 @@ export function* groundRows(
 export const rockFacing = { sharpness: 12, farScale: 0.17, farShare: 0.8, farFrom: 25, farTo: 140 }
 export const stoneMean = 0.25
 export const sandLook = { rippleFrequency: 44, rippleHeight: 0.006, rippleNear: 14, rippleFar: 48 }
+export const shoreFoam: { open: number; peat: number } = { open: 0.4, peat: 0.06 }
 export const groundBreakup = {
   scrub: [0.62, 0.66, 0.52],
   pavement: [0.74, 0.7, 0.66],
@@ -286,6 +287,7 @@ function fieldUniforms(rock: ReturnType<typeof loadRockSurface>) {
     fieldSand: { value: 0 },
     fieldSheer: { value: sheerSlope() },
     fieldFrost: { value: 0 },
+    fieldFoam: { value: shoreFoam.open },
     fieldRockMap: { value: rock.normal },
     fieldRockColorMap: { value: rock.albedo },
     fieldRockLayers: { value: 2 },
@@ -382,6 +384,7 @@ uniform float fieldBreakup;
 uniform float fieldSand;
 uniform float fieldSheer;
 uniform float fieldFrost;
+uniform float fieldFoam;
 uniform sampler2D fieldRockMap;
 uniform sampler2D fieldRockColorMap;
 uniform float fieldRockLayers;
@@ -605,7 +608,7 @@ if (fieldHeight < 1.4) {
   float foamWidth = min(0.035, max(fieldHeightWidth * 1.5, 0.004) * (1.0 + fieldVariationAt(fieldPosition * 6.0 + vec2(2.9, 7.3), vec2(0.0, 6.0))));
   float foamLine = (1.0 - smoothstep(0.0, foamWidth, abs(fieldHeight - foamWidth * 0.5))) * step(-0.4, fieldHeight);
   if (fieldSheer < 1.0) foamLine *= min(1.0, foamWidth / max(fieldHeightWidth * 1.5, 0.0001)) * (1.0 - 0.6 * smoothstep(0.3, 0.8, fieldSlope));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), foamLine * 0.4);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.9), foamLine * fieldFoam);
 }`,
       )
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -676,6 +679,9 @@ if (rockBlend > 0.0 && sheerFar < ${sheerLook.bare.toFixed(3)}) {
     this.fieldUniforms.fieldSand.value = sand ? 1 : 0
     this.fieldUniforms.fieldSheer.value = sheerSlope(landscapeProfiles[settings.landscape].sheer)
     this.fieldUniforms.fieldFrost.value = winter ? 1 : 0
+    this.fieldUniforms.fieldFoam.value = landscapeProfiles[settings.landscape].peat
+      ? shoreFoam.peat
+      : shoreFoam.open
   }
   override customProgramCacheKey() {
     return `triplanar-rock-road-cuts-varied-shore-drift-patched-scree-stony-gravel-verge-far-rock-rippled-sand${this.open ? '-open' : ''}`

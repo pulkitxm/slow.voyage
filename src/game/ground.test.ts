@@ -224,8 +224,12 @@ test('only a landscape that asks for sheer rock turns its steepest faces to bare
   expect(fjord).toBeGreaterThan(0.6)
   expect(fjord).toBeLessThan(0.9)
   expect(sheerSlope(60)).toBeCloseTo(1, 6)
+  const highlands = sheerSlope(landscapeProfiles.highlands.sheer)
+  expect(highlands).toBeGreaterThan(fjord)
+  expect(highlands).toBeLessThan(1)
   for (const landscape of landscapeIds)
-    if (landscape !== 'fjord') expect(landscapeProfiles[landscape].sheer).toBeUndefined()
+    if (landscape !== 'fjord' && landscape !== 'highlands')
+      expect(landscapeProfiles[landscape].sheer).toBeUndefined()
 })
 
 test('sheer rock keeps gentle ledges and the lip of a cliff clear of rock, near and far', () => {

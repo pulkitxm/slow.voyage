@@ -1,36 +1,389 @@
-import type { Scene } from './scene'
-import { bush, scatteredRocks, shrub, smallBush, stockRocks, stump, wideShrub } from './stock'
+import birchScrubUrl from '../../assets/scenes/highlands/birch-scrub.webp'
+import bareBirchScrubUrl from '../../assets/scenes/highlands/birch-scrub-bare.webp'
+import brackenUrl from '../../assets/scenes/highlands/bracken.glb?url'
+import birchUrl from '../../assets/scenes/highlands/downy-birch.webp'
+import bareBirchUrl from '../../assets/scenes/highlands/downy-birch-bare.webp'
+import erraticUrl from '../../assets/scenes/highlands/erratic.glb?url'
+import fankUrl from '../../assets/scenes/highlands/fank.glb?url'
+import heatherUrl from '../../assets/scenes/highlands/heather.glb?url'
+import hagUrl from '../../assets/scenes/highlands/peat-hag.glb?url'
+import snowHagUrl from '../../assets/scenes/highlands/peat-hag-snow.glb?url'
+import pineUrl from '../../assets/scenes/highlands/scots-pine.webp'
+import silverBirchUrl from '../../assets/scenes/highlands/silver-birch.webp'
+import bareSilverBirchUrl from '../../assets/scenes/highlands/silver-birch-bare.webp'
+import tussockUrl from '../../assets/scenes/highlands/tussock.glb?url'
+import willowUrl from '../../assets/scenes/highlands/willow.webp'
+import bareWillowUrl from '../../assets/scenes/highlands/willow-bare.webp'
+import { latticeValue, roadCurve, roadHills, smoothStep, swellLayout, terrainField } from '../field'
+import type { FieldTones, FloraGroup, Landform, RoadsideKind, Scene } from './scene'
+import { smallBush, stockRocks } from './stock'
+
+type Span = RoadsideKind['size']
+
+const part = (url: string, name: string, size: Span, glow: number): RoadsideKind => ({
+  url,
+  part: name,
+  size,
+  solid: 0,
+  glow,
+})
+
+const bank = { size: [2.6, 4.4], solid: 0.4, rise: 0.39, glow: 1.3 } as const
+
+const kinds: Record<string, RoadsideKind> = {
+  ...stockRocks,
+  smallBush,
+  heather: {
+    ...part(heatherUrl, 'heather_bloom', [1.1, 2.2], 3),
+    looks: { autumn: 'heatherBrown', winter: 'heatherFrost' },
+  },
+  heatherDark: {
+    ...part(heatherUrl, 'heather_green', [1, 2], 2),
+    looks: { autumn: 'heatherBrown', winter: 'heatherFrost' },
+  },
+  heatherBrown: part(heatherUrl, 'heather_rust', [1.1, 2.2], 2),
+  heatherFrost: part(heatherUrl, 'heather_rust', [1.1, 2.2], 1.5),
+  deerGrass: {
+    ...part(tussockUrl, 'tussock_green', [0.7, 1.3], 2.2),
+    looks: { autumn: 'deerGrassTawny', winter: 'deerGrassStraw' },
+  },
+  deerGrassTawny: part(tussockUrl, 'tussock_gold', [0.7, 1.3], 2),
+  deerGrassStraw: part(tussockUrl, 'tussock_straw', [0.7, 1.3], 1.7),
+  bracken: {
+    ...part(brackenUrl, 'bracken_green', [2, 3.2], 2.6),
+    looks: { autumn: 'brackenRust' },
+  },
+  brackenRust: part(brackenUrl, 'bracken_rust', [2, 3.2], 2.2),
+  erratic: { url: erraticUrl, size: [2.2, 3.7], rock: true, solid: 0.42, rise: 0.52 },
+  hag: { url: hagUrl, ...bank, looks: { winter: 'snowyHag' } },
+  snowyHag: { url: snowHagUrl, ...bank },
+  fank: { url: fankUrl, size: [6.4, 7.6], solid: 0.5, rise: 0.2, glow: 1.6 },
+}
+
+const dry = { altitude: [1.8, 600] } as const
+
+const flora: FloraGroup[] = [
+  {
+    ...dry,
+    kinds: ['smallBush', 'deerGrass', 'deerGrass', 'heatherDark'],
+    count: 6,
+    band: [8, 50],
+    bias: 1.4,
+  },
+  {
+    ...dry,
+    kinds: ['heather', 'heather', 'heather', 'heatherDark', 'deerGrass', 'deerGrass'],
+    count: 180,
+    band: [6, 56],
+    bias: 1.8,
+  },
+  { ...dry, kinds: ['deerGrass'], count: 30, band: [6, 50], bias: 1.2, slope: 0.4 },
+  {
+    kinds: ['bracken'],
+    count: 24,
+    band: [9, 56],
+    bias: 1.3,
+    slope: 0.6,
+    altitude: [3, 90],
+    seasons: ['summer', 'autumn'],
+  },
+  {
+    ...dry,
+    kinds: ['erratic'],
+    count: 2.5,
+    band: [12, 70],
+    bias: 1,
+  },
+  {
+    ...dry,
+    kinds: ['hag'],
+    count: 1.6,
+    band: [12, 60],
+    bias: 1,
+    slope: 0.1,
+  },
+  { ...dry, kinds: ['fank'], count: 0.25, band: [18, 50], bias: 1, slope: 0.06 },
+]
+
+const share = (value: number) => smoothStep(Math.min(1, Math.max(0, value)))
+
+const road = [24, 5, 13.5] as const
+
+const golden = [-0.6, 0.1] as const
+
+export const glen = {
+  foot: 180,
+  footWander: 90,
+  spur: 70,
+  spurLength: 300,
+  far: 760,
+  farWander: 160,
+  coastFrom: 0.3,
+  coastSpan: 0.45,
+  open: 520,
+  openGate: 0.1,
+  moor: 0.35,
+  openSoft: 0.3,
+  height: 220,
+  heightWander: 110,
+  peak: 190,
+  peakLength: 560,
+  shoulder: 60,
+  shoulderLength: 230,
+  across: 40,
+  gap: -0.3,
+  gapSoft: 0.3,
+  apron: 60,
+  apronShare: 0.08,
+  slope: 0.62,
+  crag: 0.34,
+  cragLeast: 0,
+  cragMost: 110,
+  cragLength: 380,
+  steep: 2,
+  dome: 0.32,
+  round: 26,
+  gully: 26,
+  gullyLength: 240,
+  gullyWidth: 0.16,
+  notch: 0.14,
+  notchLength: 170,
+  rough: 0.2,
+  wave: 0.3,
+  plateau: 0.25,
+  bank: 1.2,
+  bankSoft: 1.2,
+  bankTop: 5,
+  drop: 2,
+  dropSoft: 1.2,
+  hummock: 2.4,
+  hummockReach: 6,
+  hummockSpan: 24,
+} as const
+
+interface Along {
+  s: number
+  seed: number
+  foot: number
+  top: number
+  crag: number
+  gully: number
+}
+
+const remembered: (Along | null)[] = [null, null]
+
+const roadLevel = (s: number, seed: number) =>
+  road[0] +
+  roadCurve(s, swellLayout.span, seed + 499).value * road[1] +
+  roadHills(s + 129, seed + 951).value * road[2]
+
+const lattice = (x: number, s: number, seed: number) => {
+  const column = Math.floor(x)
+  const row = Math.floor(s)
+  const across = smoothStep(x - column)
+  const along = smoothStep(s - row)
+  const near =
+    latticeValue(column, row, seed) +
+    (latticeValue(column + 1, row, seed) - latticeValue(column, row, seed)) * across
+  const far =
+    latticeValue(column, row + 1, seed) +
+    (latticeValue(column + 1, row + 1, seed) - latticeValue(column, row + 1, seed)) * across
+  return near + (far - near) * along
+}
+
+const hummocks = (x: number, s: number, seed: number) => {
+  const span = glen.hummockSpan
+  return (
+    lattice(x / span, s / span, seed) +
+    0.45 * lattice((x + 37) / (span / 2), (s - 19) / (span / 2), seed + 7)
+  )
+}
+
+const notch = (value: number, width: number) => Math.exp(-((value / width) ** 2))
+
+const corner = (value: number, width: number) =>
+  value <= -width / 2 ? 0 : value >= width / 2 ? value : (value + width / 2) ** 2 / (2 * width)
+
+const span = (value: number, length: number, width: number) =>
+  corner(value, width) - corner(value - length, width)
+
+const alongGlen = (s: number, side: number, seed: number): Along => {
+  const known = remembered[side]
+  if (known && known.s === s && known.seed === seed) return known
+  const sign = side === 0 ? -1 : 1
+  const coastward = Math.min(1, Math.max(0, 0.5 + roadCurve(s, 2600, seed + 1029).value * sign))
+  const across = share((coastward - glen.coastFrom) / glen.coastSpan)
+  const open = share(
+    (roadCurve(s + 900, 3400, seed + 3307 + side * 59).value - glen.openGate) / glen.openSoft,
+  )
+  const spur = roadCurve(s + 5, glen.spurLength, seed + 3203 + side * 7).value
+  const near =
+    glen.foot +
+    glen.footWander * (0.5 + 0.5 * roadCurve(s + 17, 900, seed + 3101 + side * 13).value) -
+    glen.spur * spur +
+    glen.open * open
+  const far = glen.far + glen.farWander * roadCurve(s + 41, 1300, seed + 3401 + side * 17).value
+  const standing = share(
+    (roadCurve(s + 300, 1100, seed + 3511 + side * 23).value - glen.gap) / glen.gapSoft,
+  )
+  const peak = Math.max(0, roadCurve(s + 50, glen.peakLength, seed + 3607 + side * 31).value)
+  const crest =
+    (glen.height +
+      glen.heightWander * roadCurve(s + 300, 1500, seed + 3701 + side * 37).value +
+      glen.peak * peak * peak +
+      glen.shoulder * roadCurve(s + 70, glen.shoulderLength, seed + 3709 + side * 41).value +
+      glen.across * across) *
+    (0.08 + 0.92 * standing) *
+    (1 - glen.moor * open) *
+    (1 - glen.notch * notch(roadCurve(s + 23, glen.notchLength, seed + 3803 + side).value, 0.1))
+  const crag =
+    glen.cragLeast +
+    (glen.crag - glen.cragLeast) *
+      share((roadCurve(s + 130, glen.cragLength, seed + 3851 + side * 43).value + 0.15) / 0.6)
+  const along: Along = {
+    s,
+    seed,
+    foot: near + (far - near) * across,
+    top: roadLevel(s, seed) + crest,
+    crag: crag * (0.4 + 0.6 * standing),
+    gully: notch(
+      roadCurve(s + 11, glen.gullyLength, seed + 3907 + side * 3).value,
+      glen.gullyWidth,
+    ),
+  }
+  remembered[side] = along
+  return along
+}
+
+const mountains: Landform = (ground, x, s, distance, seed) => {
+  const level = roadLevel(s, seed)
+  const near = 1 - share(Math.abs(level + ground) / glen.hummockReach)
+  const hummock = near > 0 ? glen.hummock * near * hummocks(x, s, seed + 4219) : 0
+  const raised = ground + hummock
+  const above = level + raised
+  const relief =
+    above <= 0
+      ? raised - glen.drop * share(-above / glen.dropSoft)
+      : raised + glen.bank * share(above / glen.bankSoft) * (1 - share(above / glen.bankTop))
+  const along = alongGlen(s, distance < 0 ? 0 : 1, seed)
+  const climb = Math.abs(distance) - along.foot
+  if (climb <= 0) return relief
+  const rise = along.top - level - relief
+  if (rise <= 0) return relief
+  const apron = rise * glen.apronShare
+  const crag = Math.min(rise * along.crag, glen.cragMost)
+  const lower = rise - apron - crag - rise * glen.dome * (1 - along.crag)
+  const dome = rise - apron - crag - lower
+  const round = glen.round
+  const cut = glen.gully * along.gully * share((climb - glen.apron) / 80)
+  const at1 = glen.apron
+  const at2 = at1 + lower / glen.slope
+  const at3 = at2 + crag / glen.steep
+  const rough = terrainField(x * 2.6 + 700, s * 2.6 - 300, seed + 4111)
+  const reach = climb - cut + glen.wave * rough
+  const lift =
+    (apron / glen.apron) * span(reach, glen.apron, round) +
+    glen.slope * span(reach - at1, at2 - at1, round * 2) +
+    glen.steep * span(reach - at2, at3 - at2, round) +
+    dome * share((reach - at3) / (dome / 0.3))
+  const crumpled = 1 + glen.rough * (rough / 160) * share(lift / 60)
+  const behind = share((reach - at3) / 300)
+  return relief + lift * crumpled + behind * glen.plateau * rise * (rough / 160)
+}
+
+const field: FieldTones = {
+  dry: '#5e3a5e',
+  dryness: 0.42,
+  shade: [0.6, 0.72, 0.54],
+  rock: '#4f5254',
+  soil: '#3f4128',
+  gravel: '#8e8c85',
+}
 
 export const highlands: Scene = {
   title: 'The Highlands',
-  subtitle: 'Rolling hills. Open horizons.',
-  swatch: 'linear-gradient(180deg, #bad3cf 0 43%, #9bad73 44% 70%, #687f58 71%)',
-  road: [24, 5, 13.5],
+  subtitle: 'Heather glens. Low cloud.',
+  swatch: 'linear-gradient(180deg, #ccd4d8 0 34%, #6e7478 35% 52%, #6b6a4a 53% 70%, #4d5a36 71%)',
+  road,
   relief: 1,
   terrace: 0,
   passSpacing: 0,
   coast: 'side',
   sand: false,
-  shore: true,
+  shore: false,
+  ice: false,
+  peat: { bed: '#2a2118', tint: '#a49a8a' },
   snowLine: null,
-  treeLine: null,
-  woodland: { threshold: 0.08, evergreen: 0.3, start: 60 },
-  roadside: { trees: 28, shrubs: 180, conifers: 0.3, narrow: 0.15 },
-  grass: 10000,
-  ground: null,
-  field: null,
-  reflection: null,
+  treeLine: 70,
+  woodland: { threshold: 0.3, evergreen: 0.55, start: 50 },
+  roadside: { trees: 4, shrubs: 12, conifers: 0.4, narrow: 0.2 },
+  grass: 6000,
+  ground: { base: '#465e30', light: '#7e9850' },
+  field,
+  seasons: {
+    autumn: {
+      ground: { base: '#3e4a2e', light: '#6e7442' },
+      field: {
+        ...field,
+        dry: '#5c3624',
+        dryness: 0.38,
+        shade: [0.72, 0.82, 0.7],
+        rock: '#4e4c4c',
+        soil: '#45402e',
+      },
+    },
+    winter: {
+      ground: { base: '#d9e0e4', light: '#f1f4f6' },
+      field: {
+        dry: '#c9c6ba',
+        dryness: 0.12,
+        shade: [0.86, 0.91, 0.96],
+        rock: '#959ba2',
+        soil: '#b8bcb8',
+        gravel: '#b7bcbc',
+      },
+    },
+  },
+  air: {
+    fog: 0.32,
+    haze: '#d6dde2',
+    sky: '#dde6ee',
+    sun: '#f6f2ea',
+    sunlight: 0.95,
+    ambient: 1.06,
+    low: {
+      fog: 0.3,
+      haze: '#a8b2d4',
+      sky: '#f2e2d6',
+      sun: '#f2eee8',
+      sunlight: 0.85,
+      ambient: 1.6,
+    },
+    night: { ambient: 6, sunlight: 1.25 },
+  },
+  landform: mountains,
+  sheer: 56,
+  reflection: '#3e4834',
+  mirrorWater: false,
   foliage: null,
   map: null,
-  falls: 3,
+  falls: 6,
   palms: 0,
-  kinds: { ...stockRocks, stump, shrub, wideShrub, bush, smallBush },
-  rocks: scatteredRocks(5),
-  flora: [{ kinds: ['stump', 'shrub', 'wideShrub', 'bush', 'smallBush', 'smallBush'], count: 7 }],
-  herds: { species: ['cow', 'sheep', 'horse', 'cow'] },
-  landmarks: ['lighthouse', 'barn', 'turbine', 'cabin', 'mast'],
-  dust: '#b0a07e',
-  grime: '#8f8068',
-  mud: '#3a2f21',
+  kinds,
+  rocks: { count: 7, large: 'erratic', small: ['stone', 'slab'] },
+  flora,
+  trees: {
+    broadleaf: { leafed: birchUrl, bare: bareBirchUrl, turn: golden },
+    spreading: { leafed: silverBirchUrl, bare: bareSilverBirchUrl, turn: golden },
+    bush: { leafed: birchScrubUrl, bare: bareBirchScrubUrl, turn: golden },
+    leafyBush: { leafed: willowUrl, bare: bareWillowUrl, turn: golden },
+    conifer: { leafed: pineUrl },
+    slender: { leafed: silverBirchUrl, bare: bareSilverBirchUrl, turn: golden },
+  },
+  herds: { species: ['deer', 'sheep', 'deer', 'cow', 'sheep'] },
+  landmarks: ['cairn', 'cabin', 'cairn', 'barn'],
+  dust: '#a09a86',
+  grime: '#857f70',
+  mud: '#33291f',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

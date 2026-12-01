@@ -24,8 +24,13 @@ export function bedDepth(height: number) {
   return lift <= 0 ? shoreMap.deepest : Math.min(shoreMap.deepest, -fordShelf * Math.log(lift))
 }
 
+export function waterMirror(landscape: Landscape) {
+  return landscapeProfiles[landscape].mirrorWater === false ? 0 : 1
+}
+
 export function bedTone(landscape: Landscape, winter: boolean) {
   const profile = landscapeProfiles[landscape]
+  if (profile.peat) return new THREE.Color(profile.peat.bed)
   const soil = new THREE.Color(winter ? '#969b8e' : (profile.field?.soil ?? '#807350'))
   const shore = new THREE.Color(
     profile.shore ? (winter ? '#dde3dc' : '#c5c1a3') : (profile.ground?.light ?? '#c5c1a3'),
@@ -113,6 +118,7 @@ export class Water {
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   shore: ShoreDepth | null
   private hue = { h: 0, s: 0, l: 0 }
+  private tint = new THREE.Color()
   constructor(scene: THREE.Scene, height?: (x: number, s: number) => number) {
     this.shore = height ? new ShoreDepth(height) : null
     const material = new THREE.ShaderMaterial({
@@ -132,6 +138,7 @@ export class Water {
             glitter: { value: 0 },
             bedColor: { value: new THREE.Color('#5a5546') },
             shoreReady: { value: 0 },
+            mirrorShare: { value: 1 },
           },
         ]),
         shoreDepthMap: { value: this.shore?.texture ?? null },
@@ -162,6 +169,7 @@ uniform vec3 bedColor;
 uniform sampler2D shoreDepthMap;
 uniform vec2 shoreCenter;
 uniform float shoreReady;
+uniform float mirrorShare;
 varying vec3 waterPosition;
 ${originShader}
 vec2 rippleHash(vec2 cell) {
@@ -231,7 +239,7 @@ void main() {
   vec3 color = mix(body, skyline, fresnel * mix(1.0, 0.86, frozen));
   float glint = clamp(dot(bounce, sunDirection), 0.0, 1.0);
   color += sunColor * (pow(glint, 400.0) * 3.0 + pow(glint, 40.0) * 0.12) * glitter * liquid * film;
-  float mirror = liquid * clamp(0.15 + fresnel * 0.85, 0.0, 0.92) * film;
+  float mirror = liquid * clamp(0.15 + fresnel * 0.85, 0.0, 0.92) * film * mirrorShare;
   gl_FragColor = vec4(color, 1.0 + mirror);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -265,7 +273,8 @@ void main() {
         1,
         Math.max(0.08, (profile.sunlight / 2.5) * 0.55 + (profile.ambient / 2.6) * 0.45),
       ) ** 1.4
-    const thawed = winter && !frozen
+    const peat = landscapeProfiles[landscape].peat
+    const thawed = winter && !frozen && !peat
     this.mesh.material.uniforms.bedColor?.value
       .copy(thawed ? new THREE.Color(openWinter.bed) : bedTone(landscape, winter))
       .multiplyScalar(light)
@@ -275,6 +284,7 @@ void main() {
       this.mesh.material.uniforms.glitter.value = profile.sunGlow * 1.5
     const deep: THREE.Color | undefined = this.mesh.material.uniforms.deepColor?.value
     deep?.set(frozen ? profile.frozenWater : profile.water)
+    if (deep && peat && !frozen) deep.multiply(this.tint.set(peat.tint))
     if (deep && thawed) {
       deep.getHSL(this.hue)
       deep.setHSL(this.hue.h, this.hue.s * openWinter.saturation, this.hue.l * openWinter.lightness)
@@ -284,6 +294,8 @@ void main() {
     this.mesh.material.uniforms.zenithColor?.value.set(profile.sky)
     if (this.mesh.material.uniforms.frozen)
       this.mesh.material.uniforms.frozen.value = frozen ? 1 : 0
+    if (this.mesh.material.uniforms.mirrorShare)
+      this.mesh.material.uniforms.mirrorShare.value = waterMirror(landscape)
   }
   dispose() {
     this.shore?.dispose()

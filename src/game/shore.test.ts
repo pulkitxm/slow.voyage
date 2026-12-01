@@ -7,10 +7,12 @@ import {
   rockFacing,
   rockShares,
   sheerLook,
+  shoreFoam,
   verge,
   vergeReach,
   vergeStart,
 } from './ground'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { roadways } from './road'
 import { defaults } from './world'
 
@@ -250,7 +252,11 @@ test('weathered rock, seeps, moss and sky fill shade only the sheer faces of a l
   Reflect.set(globalThis, 'document', {
     createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }),
   })
-  const material = new MeadowMaterial(new THREE.Texture(), defaults, false)
+  const material = new MeadowMaterial(
+    new THREE.Texture(),
+    { ...defaults, landscape: 'alpine' },
+    false,
+  )
   const shader = {
     uniforms: {},
     vertexShader: THREE.ShaderLib.standard.vertexShader,
@@ -271,5 +277,32 @@ test('weathered rock, seeps, moss and sky fill shade only the sheer faces of a l
   expect(material.fieldUniforms.fieldSheer.value).toBeGreaterThanOrEqual(1)
   material.setAppearance({ ...defaults, landscape: 'fjord' })
   expect(material.fieldUniforms.fieldSheer.value).toBeLessThan(1)
+  Reflect.deleteProperty(globalThis, 'document')
+})
+
+test('only a landscape with peat lochs dims the pale foam line along its shores', () => {
+  Reflect.set(globalThis, 'document', {
+    createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }),
+  })
+  const material = new MeadowMaterial(new THREE.Texture(), defaults, false)
+  const shader = {
+    uniforms: {},
+    vertexShader: THREE.ShaderLib.standard.vertexShader,
+    fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+  } as unknown as THREE.WebGLProgramParametersWithUniforms
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer)
+  expect(shader.fragmentShader).toContain('foamLine * fieldFoam')
+  expect(shoreFoam.open).toBe(0.4)
+  expect(shoreFoam.peat).toBeLessThan(shoreFoam.open / 3)
+  for (const landscape of landscapeIds) {
+    for (const season of ['summer', 'winter'] as const) {
+      material.setAppearance({ ...defaults, landscape, season })
+      expect(material.fieldUniforms.fieldFoam.value).toBe(
+        landscapeProfiles[landscape].peat ? shoreFoam.peat : shoreFoam.open,
+      )
+    }
+  }
+  expect(landscapeProfiles.jungle.peat).toBeUndefined()
+  expect(landscapeProfiles.highlands.peat).toBeDefined()
   Reflect.deleteProperty(globalThis, 'document')
 })

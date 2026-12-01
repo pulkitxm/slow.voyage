@@ -268,9 +268,9 @@ test('a tree picture can turn gold instead of rust and the stock range is unchan
   expect(autumnLeaf(70, 110, 40, -3)).toEqual(gold)
 })
 
-test('only the forest turns any leaves gold', () => {
+test('only the forest and the highlands turn any leaves gold', () => {
   for (const landscape of landscapeIds) {
-    if (landscape === 'forest') continue
+    if (landscape === 'forest' || landscape === 'highlands') continue
     for (const picture of Object.values(landscapeProfiles[landscape].trees ?? {}))
       expect(picture.turn).toBeUndefined()
   }
