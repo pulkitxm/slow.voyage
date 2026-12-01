@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { carPictureFor, warmCarPicture } from './components/CarPicture'
 import {
   Cluster,
   MouseBar,
@@ -126,6 +127,10 @@ export function Drive() {
     apply()
     return telemetry.subscribe(apply)
   }, [telemetry])
+  const shownPicture = carPictureFor(settings)
+  useEffect(() => {
+    if (started) warmCarPicture(shownPicture)
+  }, [started, shownPicture])
   return (
     <main
       ref={root}

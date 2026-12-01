@@ -2379,6 +2379,17 @@ html:has(.drive[data-daylight="night"]) {
   -webkit-mask-repeat: no-repeat;
   pointer-events: none;
 }
+.car-picture-wait {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--accent);
+  opacity: 0.55;
+}
+.car-picture[data-loaded="false"] > img,
+.car-picture[data-loaded="false"] > .car-picture-paint {
+  opacity: 0;
+}
 .car-picture.is-icon {
   display: grid;
   place-items: center;
