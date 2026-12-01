@@ -305,7 +305,61 @@ class GrassWorld extends FlatWorld {
   }
 }
 
+const hyper: Settings = {
+  ...defaults,
+  landscape: 'desert',
+  roadMode: 'straight',
+  vehicle: 'supercar',
+  engineCar: 'Bugatti Chiron Super Sport 300+',
+  power: 2,
+}
+
+class VergeWorld extends FlatWorld {
+  constructor(
+    settings: Settings,
+    public loose: boolean,
+  ) {
+    super(settings)
+  }
+  override surface(x: number, _s: number) {
+    const onRoad = Math.abs(x) < this.roadway.halfWidth + roadLayout.shoulder
+    return { height: 0, onRoad, sand: this.loose && !onRoad, slopeX: 0, slopeS: 0 }
+  }
+  override guardrail() {
+    return false
+  }
+}
+
 describe('rough ground and flight', () => {
+  test.each([450, 600])(
+    'running onto the verge at %i km/h scrubs speed without tipping the car over',
+    (kmh) => {
+      for (const sandy of [false, true]) {
+        const car = new CarPhysics(new VergeWorld(hyper, sandy))
+        car.reset(300)
+        car.x = 3
+        car.yaw = -0.03
+        car.speed = kmh / 3.6
+        car.suspension.reset(car)
+        let tipped = 0
+        let airborne = 0
+        let offroad = false
+        for (let step = 0; step < 4 * 120; step++) {
+          car.update(1 / 120, { ...neutralInput, throttle: 1 }, hyper)
+          tipped = Math.max(tipped, Math.abs(car.pitch), Math.abs(car.roll))
+          if (!car.suspension.wheels.some((wheel) => wheel.contact)) airborne++
+          offroad ||= car.offroad
+        }
+        expect(offroad).toBe(true)
+        expect(tipped).toBeLessThan(0.1)
+        expect(airborne).toBe(0)
+        expect(Math.abs(car.yaw)).toBeLessThan(0.1)
+        expect(car.telemetry().speed).toBeLessThan((kmh / 3.6) * 0.97)
+        expect(car.telemetry().speed).toBeGreaterThan((kmh / 3.6) * 0.5)
+      }
+    },
+  )
+
   test.each(vehicles)('%s full throttle on rough ground settles at a calm speed', (vehicle) => {
     const settings = { ...defaults, vehicle }
     const car = new CarPhysics(new GrassWorld(settings))
