@@ -33,11 +33,22 @@ export const racecraft = {
   confidence: { calm: 0.97, wander: 0.03, settle: 9, shaken: 0.84, regain: 0.012 },
   pursuit: { base: 4, perSpeed: 0.32, least: 6, most: 26 },
   wobble: { size: 0.12, settle: 0.7 },
-  boost: { gap: 6, straight: 0.004, slowest: 15 },
+  boost: {
+    gap: 6,
+    straight: 0.004,
+    slowest: 15,
+    keepGap: 1,
+    keepStraight: 0.012,
+    keepThrottle: 0.25,
+    rest: 1.5,
+    hold: 1.2,
+  },
   recovery: { facing: 1.9, aligned: 0.8, stuck: 1.6, longest: 8, shuffle: 2.5 },
 }
 
 const gravity = 9.81
+
+type Nitro = 'none' | 'keep' | 'press'
 const capacity = Math.floor(racecraft.farthest / racecraft.spacing) + 2
 
 function hash(seed: number, cell: number) {
@@ -118,6 +129,8 @@ export class Pilot {
   private seed: number
   private rng: () => number
   private wait = 0
+  private boosting = false
+  private boostClock = 0
   private wobble = 0
   private stuck = 0
   private hits = 0
@@ -147,6 +160,8 @@ export class Pilot {
     this.recovering = 0
     this.stuck = 0
     this.wobble = 0
+    this.boosting = false
+    this.boostClock = 0
     this.lastS = Number.NaN
     this.confidence = racecraft.confidence.calm
   }
@@ -168,9 +183,10 @@ export class Pilot {
     const metrics = fitCar(settings).metrics
     const v = Math.max(0, car.speed)
     const steer = this.steer(car, v, metrics.wheelbase)
-    const pedals = this.pedals(car, v, frame.s)
+    const { nitro, ...pedals } = this.pedals(car, v, frame.s)
     return {
       ...pedals,
+      boost: this.press(nitro, pedals.throttle, dt),
       steer: clamp(steer, -1, 1),
       steeringSource: 'automatic',
       handbrake: false,
@@ -506,11 +522,24 @@ export class Pilot {
     return Math.atan(wheelbase * curvature) / steeringLimit(car.speed, car.world.settings.vehicle)
   }
 
+  private press(nitro: Nitro, throttle: number, dt: number) {
+    this.boostClock += dt
+    const rules = racecraft.boost
+    const flip = this.boosting
+      ? nitro === 'none' && (throttle === 0 || this.boostClock > rules.hold)
+      : nitro === 'press' && this.boostClock > rules.rest
+    if (flip) {
+      this.boosting = !this.boosting
+      this.boostClock = 0
+    }
+    return this.boosting
+  }
+
   private pedals(
     car: CarPhysics,
     v: number,
     along: number,
-  ): Omit<Input, 'steer' | 'steeringSource' | 'handbrake'> {
+  ): Omit<Input, 'steer' | 'steeringSource' | 'handbrake' | 'boost'> & { nitro: Nitro } {
     const settings = car.world.settings
     const metrics = fitCar(settings).metrics
     const line = this.line
@@ -537,9 +566,9 @@ export class Pilot {
         throttle: 0,
         brake: clamp((needed * 1.08) / metrics.brake, 0.05, 1),
         regenBrake: 0,
-        boost: false,
+        nitro: 'none',
       }
-    if (needed > available * 0.45) return { throttle: 0, brake: 0, regenBrake: 0, boost: false }
+    if (needed > available * 0.45) return { throttle: 0, brake: 0, regenBrake: 0, nitro: 'none' }
     const grade = -Math.sin(car.yaw) * surface.slopeX + Math.cos(car.yaw) * surface.slopeS
     const pedals = cruisePedals(
       car.speed,
@@ -559,16 +588,23 @@ export class Pilot {
     const straight = Math.max(
       ...[0, 1, 2, 3, 4].map((k) => this.curvature[Math.min(line.count - 1, start + k)] as number),
     )
+    const press =
+      throttle > 0.95 &&
+      v > rules.slowest &&
+      target > v + rules.gap &&
+      straight < rules.straight &&
+      car.nitro.level > 0.25
+    const keep =
+      throttle > rules.keepThrottle &&
+      v > rules.slowest &&
+      target > v + rules.keepGap &&
+      straight < rules.keepStraight &&
+      car.nitro.level > 0
     return {
       throttle,
       brake: pedals.brake,
       regenBrake: pedals.regenBrake,
-      boost:
-        throttle > 0.95 &&
-        v > rules.slowest &&
-        target > v + rules.gap &&
-        straight < rules.straight &&
-        car.nitro.level > 0.25,
+      nitro: press ? 'press' : keep ? 'keep' : 'none',
     }
   }
 }

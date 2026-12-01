@@ -122,6 +122,30 @@ describe('pilot', () => {
     expect(boosted).toBeGreaterThan(0.5)
   })
 
+  test('holds nitro for a stretch instead of flicking it on and off', () => {
+    const settings: Settings = { ...defaults, vehicle: 'supercar' }
+    const car = new CarPhysics(new World(settings))
+    const pilot = new Pilot(7)
+    let pressed = false
+    let presses = 0
+    let since = Number.POSITIVE_INFINITY
+    let closest = Number.POSITIVE_INFINITY
+    for (let i = 0; i < 120 / step; i++) {
+      const input = pilot.drive(car, step)
+      car.update(step, input, settings)
+      since += step
+      if (input.boost && !pressed) {
+        presses++
+        closest = Math.min(closest, since)
+      }
+      if (!input.boost && pressed) since = 0
+      pressed = input.boost
+    }
+    expect(presses).toBeGreaterThan(2)
+    expect(presses).toBeLessThan(30)
+    expect(closest).toBeGreaterThan(racecraft.boost.rest)
+  })
+
   test.each(vehicles)('%s turns around after a spin and drives on', (vehicle) => {
     const settings = { ...defaults, vehicle }
     const car = new CarPhysics(new World(settings))
