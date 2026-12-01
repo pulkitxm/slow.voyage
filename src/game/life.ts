@@ -748,6 +748,8 @@ export class Life {
     const dt = Math.max(0, Math.min(0.1, time - this.clock))
     this.clock = time
     this.stage?.begin()
+    const anchor = Math.round(car.s)
+    this.group.position.z = -anchor
     const counts = new Map<Creature, number>()
     if (settings.life !== 'none') {
       const first = Math.max(
@@ -853,7 +855,7 @@ export class Life {
               this.pose.position.set(
                 spot.x - Math.sin(spot.yaw) * lie,
                 this.world.surface(spot.x, spot.s).height + 0.04,
-                -spot.s + Math.cos(spot.yaw) * lie,
+                anchor - spot.s + Math.cos(spot.yaw) * lie,
               )
               this.pose.rotation.set(0, member.phase * 9, 0)
               this.pose.scale.set(size, 1, size)
@@ -925,7 +927,7 @@ export class Life {
             this.stage?.place(spot, dt, near)
           } else counts.set(member.kind, index + 1)
           this.pose.rotation.order = 'YXZ'
-          this.pose.position.set(spot.x, spot.y + spot.tip * reach * 0.5, -spot.s)
+          this.pose.position.set(spot.x, spot.y + spot.tip * reach * 0.5, anchor - spot.s)
           this.pose.rotation.set((-Math.PI / 2) * spot.tip, spot.yaw, 0)
           this.pose.scale.setScalar(member.scale)
           this.pose.updateMatrix()
@@ -938,6 +940,7 @@ export class Life {
                 spot,
                 reach * (member.kind === 'person' ? 2.6 : 1.9),
                 reach * (member.kind === 'person' ? 2.6 : 3.6),
+                anchor,
               ),
             )
           }

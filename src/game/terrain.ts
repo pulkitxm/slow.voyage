@@ -37,6 +37,7 @@ import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
 import { OpenGround } from './open-ground'
 import { easySceneryLayout, lightSceneryLayout, OpenScenery, sceneryLayout } from './open-scenery'
+import { originAlong, originSteps } from './origin'
 import { fernGeometry, palmGeometry, palmLayout, palmMaterial } from './palms'
 import { carFrame, type Driver } from './reactions'
 import { roadCoordinates, roadLayout, roadPoint } from './road'
@@ -74,9 +75,9 @@ const poolReach = { behind: 1, ahead: 3 }
 const plantRootRecess = 0.1
 const bushBody = 0.7
 
-function placeGrassOnGround(matrix: THREE.Matrix4, ground: GroundSampler) {
+function placeGrassOnGround(matrix: THREE.Matrix4, ground: GroundSampler, anchor: number) {
   const values = matrix.elements
-  values[13] = ground.sample(values[12], -values[14]) - 0.025
+  values[13] = ground.sample(values[12], anchor - values[14]) - 0.025
   const xSlope = -ground.normal.x / ground.normal.y
   const zSlope = -ground.normal.z / ground.normal.y
   values[1] = xSlope * values[0] + zSlope * values[2]
@@ -312,8 +313,9 @@ export class Terrain {
       shader.uniforms.fieldDryness = this.grassMaterial.fieldUniforms.fieldDryness
       shader.uniforms.fieldMeadowShade = this.grassMaterial.fieldUniforms.fieldMeadowShade
       shader.uniforms.fieldNoiseMap = this.grassMaterial.fieldUniforms.fieldNoiseMap
+      shader.uniforms.originSteps = originSteps
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${grassVertexHead}\n${meadowNoise}`)
+        .replace('#include <common>', `#include <common>\n${meadowNoise}\n${grassVertexHead}`)
         .replace(
           '#include <defaultnormal_vertex>',
           `#include <defaultnormal_vertex>\n${grassVertexNormal}`,
@@ -459,9 +461,10 @@ export class Terrain {
       }
     return struck
   }
-  *buildTile(id: number, rows: number, group: THREE.Group): Generator<undefined, void, undefined> {
+  *buildTile(id: number, rows: number, group: StaticGroup): Generator<undefined, void, undefined> {
     const start = id * groundLayout.tileLength,
       settings = this.world.settings
+    group.anchorAlong(start)
     const rng = random(Math.imul(id, 967) + settings.seed * 137)
     const { base, light } = terrainColors(settings)
     const color = new THREE.Color()
@@ -475,7 +478,7 @@ export class Terrain {
     const groundSurface = new GroundSampler(ground.geometry, start, rows, this.openAt)
     yield
     const { halfWidth, edgeInset, widening } = this.world.roadway
-    const road = roadStrip(this.world, start, groundLayout.tileLength, -halfWidth, halfWidth)
+    const road = roadStrip(this.world, start, start, groundLayout.tileLength, -halfWidth, halfWidth)
     this.addMesh(group, road, this.roadMaterial)
     const markings: THREE.BufferGeometry[] = []
     for (const side of [-1, 1]) {
@@ -483,6 +486,7 @@ export class Terrain {
       markings.push(
         roadStrip(
           this.world,
+          start,
           start,
           groundLayout.tileLength,
           edge - roadLayout.edgeWidth / 2,
@@ -495,6 +499,7 @@ export class Terrain {
       markings.push(
         roadStrip(
           this.world,
+          start,
           s,
           roadLayout.dashLength,
           -roadLayout.centerWidth / 2,
@@ -548,7 +553,7 @@ export class Terrain {
               for (let vertex = index * count; vertex < index * count + count; vertex++) {
                 const dx = position.getX(vertex) - spot.x
                 const dy = position.getY(vertex) - spot.y
-                const dz = position.getZ(vertex) + spot.s
+                const dz = position.getZ(vertex) - (start - spot.s)
                 const along = dx * dirX - dz * dirS
                 const laid = along * Math.cos(1.46) + dy * Math.sin(1.46)
                 const height = dy * Math.cos(1.46) - along * Math.sin(1.46)
@@ -556,7 +561,7 @@ export class Terrain {
                   vertex,
                   spot.x + dx + (laid - along) * dirX,
                   spot.y + Math.max(0.03, height + 0.06),
-                  -spot.s + dz - (laid - along) * dirS,
+                  start - spot.s + dz - (laid - along) * dirS,
                 )
               }
               position.needsUpdate = true
@@ -568,18 +573,22 @@ export class Terrain {
     const falls = waterfallsNear(this.world, start + groundLayout.tileLength / 2)
     for (const fall of falls) {
       if (fall.s < start || fall.s >= start + groundLayout.tileLength) continue
-      const water = this.addMesh(group, waterfallGeometry(this.world, fall), this.fallMaterial)
+      const water = this.addMesh(
+        group,
+        waterfallGeometry(this.world, fall, start),
+        this.fallMaterial,
+      )
       water.renderOrder = 2
       if (fall.cliff) continue
       this.addMesh(
         group,
-        cragGeometry(this.world, fall, fieldTone(settings, 'rock', '#807d74')),
+        cragGeometry(this.world, fall, fieldTone(settings, 'rock', '#807d74'), start),
         this.landmarkMaterial,
       ).castShadow = true
       trunks.push(...cragFootprint(fall))
     }
     for (const landmark of landmarksBetween(this.world, start, start + groundLayout.tileLength)) {
-      const built = landmarkGeometry(landmark)
+      const built = landmarkGeometry(landmark, start)
       if (built.body) this.addMesh(group, built.body, this.landmarkMaterial).castShadow = true
       if (built.glow) this.addMesh(group, built.glow, this.glowMaterial)
       trunks.push({ x: landmark.x, s: landmark.s, radius: landmarkFootprints[landmark.kind] })
@@ -659,7 +668,7 @@ export class Terrain {
             garageClearing(this.world, point.x, point.s)
           )
             continue
-          pose.position.set(point.x, ground - 0.05, -point.s)
+          pose.position.set(point.x, ground - 0.05, start - point.s)
           pose.rotation.set(0, yaw, 0)
           pose.scale.setScalar(size)
           pose.updateMatrix()
@@ -719,7 +728,7 @@ export class Terrain {
         const elevation = roadsidePlantHeight(this.world, x, s)
         if (elevation === null) continue
         const h = shrub ? 2 + rng() * 4 : variant >= 4 ? 6 + rng() * 6 : 5 + rng() * 4
-        matrix.position.set(x, groundSurface.sample(x, s) - plantRootRecess, -s)
+        matrix.position.set(x, groundSurface.sample(x, s) - plantRootRecess, start - s)
         matrix.rotation.set(0, rng() * Math.PI, 0)
         const width =
           h *
@@ -764,7 +773,7 @@ export class Terrain {
         pool.makeScale(reach, 1, reach)
         pool.elements[1] = (-normal.x / normal.y) * reach
         pool.elements[9] = (-normal.z / normal.y) * reach
-        pool.setPosition(x, height + canopyShade.lift, -s)
+        pool.setPosition(x, height + canopyShade.lift, start - s)
         pools.setMatrixAt(index / 3, pool)
       }
       group.add(pools)
@@ -800,7 +809,7 @@ export class Terrain {
         const slope = Math.abs(groundSurface.normal.x / groundSurface.normal.y)
         if (rng() < clamp((slope - 0.55) / 0.4, 0, 1)) continue
       }
-      matrix.position.set(x, elevation, -s)
+      matrix.position.set(x, elevation, start - s)
       matrix.rotation.set(0, rng() * 6.28, 0)
       const roadsideScale = (roadsideDistance - halfWidth - 0.05) / this.bladeFootprint
       matrix.scale.set(
@@ -811,7 +820,7 @@ export class Terrain {
         Math.min(0.8 + rng() * 0.8, roadsideScale),
       )
       matrix.updateMatrix()
-      placeGrassOnGround(matrix.matrix, groundSurface)
+      placeGrassOnGround(matrix.matrix, groundSurface, start)
       grass.setMatrixAt(placedGrass, matrix.matrix)
       color
         .copy(base)
@@ -918,7 +927,7 @@ export class Terrain {
           if (grass instanceof THREE.InstancedMesh) {
             for (let index = 0; index < grass.count; index++) {
               grass.getMatrixAt(index, matrix)
-              placeGrassOnGround(matrix, sampler)
+              placeGrassOnGround(matrix, sampler, id * groundLayout.tileLength)
               grass.setMatrixAt(index, matrix)
             }
             grass.instanceMatrix.needsUpdate = true
@@ -932,7 +941,10 @@ export class Terrain {
             for (let index = 0; index < plant.count; index++) {
               plant.getMatrixAt(index, matrix)
               matrix.elements[13] =
-                sampler.sample(matrix.elements[12], -matrix.elements[14]) - plantRootRecess
+                sampler.sample(
+                  matrix.elements[12],
+                  id * groundLayout.tileLength - matrix.elements[14],
+                ) - plantRootRecess
               plant.setMatrixAt(index, matrix)
             }
             plant.instanceMatrix.needsUpdate = true
@@ -947,14 +959,15 @@ export class Terrain {
           (id + 1) * groundLayout.tileLength > cameraS - grassViewDistance.end
     }
     this.meadow?.update(x, s)
+    this.boulders?.follow(s)
     let from = current
     let to = current
     while (this.tiles.has(from - 1)) from--
     while (this.tiles.has(to + 1)) to++
     if (this.tiles.has(current))
       this.openMaterial.corridorSpan.value.set(
-        from * groundLayout.tileLength,
-        (to + 1) * groundLayout.tileLength,
+        from * groundLayout.tileLength - originAlong(),
+        (to + 1) * groundLayout.tileLength - originAlong(),
       )
     else this.openMaterial.corridorSpan.value.set(1, 0)
   }

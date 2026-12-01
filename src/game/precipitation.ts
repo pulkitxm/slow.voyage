@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { AtmosphereProfile } from './atmosphere'
+import { originAlong, pinToWorld } from './origin'
 import { random, type Settings } from './world'
 
 export const precipitationLayout = {
@@ -119,6 +120,8 @@ diffuseColor.a *= (1.0 - rainShape.x * rainShape.x) * (1.0 - rainShape.y) * (0.3
     this.snow = new THREE.Points(snowGeometry, snowMaterial)
     this.rain.frustumCulled = this.snow.frustumCulled = false
     this.rain.visible = this.snow.visible = false
+    pinToWorld(this.rain)
+    pinToWorld(this.snow)
     scene.add(this.rain, this.snow)
   }
   setAppearance(settings: Settings, profile: AtmosphereProfile) {
@@ -136,6 +139,7 @@ diffuseColor.a *= (1.0 - rainShape.x * rainShape.x) * (1.0 - rainShape.y) * (0.3
     const [fallX, fallY, fallZ] = precipitationLayout.fall
     this.origin.value.copy(camera.position)
     this.origin.value.y += 5
+    this.origin.value.z += originAlong()
     this.time.value = time
     this.streak.value
       .set(fallX - drift.x, fallY - drift.y, fallZ - drift.z)

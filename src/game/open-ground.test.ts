@@ -55,7 +55,7 @@ test('ground with sheer rock reads its slope over a few cells so cliff shading d
     const normal = geometry.getAttribute('normal')
     const index = openLayout.cells * 3 + 7
     const x = position.getX(index)
-    const s = -position.getZ(index)
+    const s = 4 * nodeSize(0) - position.getZ(index)
     const tilt = (world.height(x + span, s) - world.height(x - span, s)) / (span * 2)
     expect(-normal.getX(index) / normal.getY(index)).toBeCloseTo(tilt, 4)
   }

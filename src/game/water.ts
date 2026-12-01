@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { type AtmosphereProfile, sunDirection } from './atmosphere'
 import { iced, type Landscape, landscapeProfiles } from './landscapes'
+import { originAlong, originShader, originSteps } from './origin'
 import { fordDepth, fordShelf, type Settings } from './world'
 
 export const waterOptics = { waveLift: 0.22, sheen: 0.72, low: 0.02, high: 0.45 }
@@ -134,7 +135,8 @@ export class Water {
           },
         ]),
         shoreDepthMap: { value: this.shore?.texture ?? null },
-        shoreCenter: { value: this.shore?.center ?? new THREE.Vector2() },
+        shoreCenter: { value: new THREE.Vector2() },
+        originSteps,
       },
       vertexShader: `
 #include <fog_pars_vertex>
@@ -161,6 +163,7 @@ uniform sampler2D shoreDepthMap;
 uniform vec2 shoreCenter;
 uniform float shoreReady;
 varying vec3 waterPosition;
+${originShader}
 vec2 rippleHash(vec2 cell) {
   vec3 h = fract(vec3(mod(cell.xyx, 512.0)) * vec3(0.1031, 0.103, 0.0973));
   h += dot(h, h.yzx + 33.33);
@@ -187,14 +190,14 @@ vec3 rippleNoise(vec2 p) {
 vec2 rippleOctave(vec2 p, float scale, float angle, vec2 drift) {
   float c = cos(angle);
   float s = sin(angle);
-  vec2 q = mat2(c, -s, s, c) * p * scale + drift * mod(time, 2048.0);
+  vec2 q = mat2(c, -s, s, c) * p * scale + drift * mod(time, 2048.0) + 512.0 * originCarry(vec2(s, c) * scale / 512.0);
   float calm = 1.0 - smoothstep(0.35, 1.0, length(fwidth(q)));
   vec2 slope = rippleNoise(q).yz;
   return mat2(c, s, -s, c) * slope * calm;
 }
 float waterDepthAt(vec2 p) {
   vec2 spot = vec2(p.x, -p.y);
-  float stored = texture2D(shoreDepthMap, spot / ${(shoreMap.size * shoreMap.cell).toFixed(1)}).r;
+  float stored = texture2D(shoreDepthMap, spot / ${(shoreMap.size * shoreMap.cell).toFixed(1)} + originCarry(vec2(0.0, -1.0 / ${(shoreMap.size * shoreMap.cell).toFixed(1)}))).r;
   float reach = max(abs(spot.x - shoreCenter.x), abs(spot.y - shoreCenter.y));
   float known = (1.0 - smoothstep(${(shoreMap.size * shoreMap.cell * 0.4).toFixed(1)}, ${(shoreMap.size * shoreMap.cell * 0.48).toFixed(1)}, reach)) * shoreReady;
   return mix(${shoreMap.deepest.toFixed(1)}, stored * ${(shoreMap.deepest + shoreMap.land).toFixed(1)} - ${shoreMap.land.toFixed(1)}, known);
@@ -204,7 +207,7 @@ void main() {
   float liquid = 1.0 - frozen;
   float depth = max(waterDepthAt(p), 0.0);
   float clock = mod(time, 2048.0);
-  vec3 swell = rippleNoise(vec2(p.x * 0.008 + p.y * 0.004, p.y * 0.022 - p.x * 0.006) + vec2(0.021, -0.013) * clock);
+  vec3 swell = rippleNoise(vec2(p.x * 0.008 + p.y * 0.004, p.y * 0.022 - p.x * 0.006) + vec2(0.021, -0.013) * clock + 512.0 * originCarry(vec2(0.004, 0.022) / 512.0));
   float gust = mix(${waterBody.slick.toFixed(2)}, 1.2, smoothstep(-0.25, 0.25, swell.x));
   vec2 q = p + swell.yz * 2.5;
   vec2 tilt = rippleOctave(q, 0.09, 0.3, vec2(0.05, 0.03)) * 0.8
@@ -245,6 +248,10 @@ void main() {
     this.mesh.position.z = -s
     if (this.shore) {
       this.shore.update(x, s)
+      this.mesh.material.uniforms.shoreCenter?.value.set(
+        this.shore.center.x,
+        this.shore.center.y - originAlong(),
+      )
       if (this.mesh.material.uniforms.shoreReady) this.mesh.material.uniforms.shoreReady.value = 1
     }
     if (this.mesh.material.uniforms.time) this.mesh.material.uniforms.time.value = time

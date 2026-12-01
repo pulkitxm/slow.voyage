@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { atmosphereProfile } from './atmosphere'
+import { originLayout, originSteps } from './origin'
 import {
   bedDepth,
   bedTone,
@@ -135,13 +136,19 @@ test('shallow water shows its bed, loses red first and fades out at the waterlin
   expect(green).toBeGreaterThan(blue)
   expect(water.mesh.material.uniforms.shoreReady?.value).toBe(0)
   expect(water.mesh.material.uniforms.shoreDepthMap?.value).toBe(water.shore?.texture)
-  expect(water.mesh.material.uniforms.shoreCenter?.value).toBe(water.shore?.center)
   const uploads = water.shore?.texture.version ?? 0
   water.update(900, 2000, 0)
   expect(water.mesh.material.uniforms.shoreReady?.value).toBe(1)
   expect(water.mesh.material.uniforms.shoreCenter?.value.x).toBeCloseTo(900, -1)
   expect(water.mesh.material.uniforms.shoreCenter?.value.y).toBeCloseTo(2000, -1)
   expect(water.shore?.texture.version).toBeGreaterThan(uploads)
+  originSteps.value = 2
+  water.update(900, 2000, 0)
+  expect(water.mesh.material.uniforms.shoreCenter?.value.y).toBeCloseTo(
+    (water.shore?.center.y ?? 0) - 2 * originLayout.step,
+    6,
+  )
+  originSteps.value = 0
   const day = atmosphereProfile({ ...defaults, daylight: 'day' })
   const night = atmosphereProfile({ ...defaults, daylight: 'night' })
   const lit = (profile: typeof day) => {

@@ -14,7 +14,13 @@ for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
       const ray = new THREE.Raycaster()
       for (const start of [-120, 360, 999960]) {
-        const ground = groundGeometry(world, start, new THREE.Color(), new THREE.Color(), rows)
+        const ground = groundGeometry(
+          world,
+          start,
+          new THREE.Color(),
+          new THREE.Color(),
+          rows,
+        ).translate(0, 0, -start)
         const mesh = new THREE.Mesh(ground, material)
         const sampler = new GroundSampler(ground, start, rows)
         for (const fraction of [0, 0.004, 0.37, 0.503, 0.997, 1]) {
@@ -42,7 +48,11 @@ test('beyond the corridor the sampler reads the open ground that is drawn there'
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
   const ray = new THREE.Raycaster()
   const start = 360
-  const ground = groundGeometry(world, start, new THREE.Color(), new THREE.Color())
+  const ground = groundGeometry(world, start, new THREE.Color(), new THREE.Color()).translate(
+    0,
+    0,
+    -start,
+  )
   const sampler = new GroundSampler(ground, start, 96, (x, s) => openSurface(world, x, s))
   for (const fraction of [0.004, 0.37, 0.997])
     for (const offset of [-649, -143, -31, 31, 143, 649]) {

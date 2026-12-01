@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { meadowNoise } from './ground'
+import { originSteps } from './origin'
 import { guardrailAt, type RoadSample, type Roadway, roadLayout, roadPoint } from './road'
 
 export const railProfile: readonly (readonly [height: number, offset: number])[] = [
@@ -45,6 +46,7 @@ function beam(
   flare: number,
   sink: number,
   flip: boolean,
+  anchor: number,
 ) {
   const positions: number[] = []
   const colors: number[] = []
@@ -53,7 +55,7 @@ function beam(
   for (const [index, [height, recess]] of railProfile.entries()) {
     const a = roadPoint(near, nearS, offset + side * recess)
     const b = roadPoint(far, farS, offset + side * (recess + flare))
-    positions.push(a.x, near.y + height, -a.s, b.x, far.y + height - sink, -b.s)
+    positions.push(a.x, near.y + height, anchor - a.s, b.x, far.y + height - sink, anchor - b.s)
     const shade = 1 - (recess / deepest) * railLook.recessShade
     colors.push(shade, shade, shade, shade, shade, shade)
     if (index === railProfile.length - 1) continue
@@ -79,7 +81,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
       if (!guardrailAt(world, s, side)) continue
       const near = world.road(s)
       const far = world.road(s + span)
-      parts.push(beam(near, s, far, s + span, offset, side, 0, 0, side < 0))
+      parts.push(beam(near, s, far, s + span, offset, side, 0, 0, side < 0, start))
       for (const [open, anchor, along, reach] of [
         [!guardrailAt(world, s - span, side), near, s, -terminal.reach],
         [!guardrailAt(world, s + span, side), far, s + span, terminal.reach],
@@ -96,6 +98,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
             terminal.flare,
             terminal.sink,
             reach > 0 !== side > 0,
+            start,
           ),
         )
       }
@@ -107,7 +110,7 @@ export function guardRails(world: RailWorld, start: number, length: number) {
       upright.setAttribute('color', new THREE.Float32BufferAttribute(shades, 3))
       const point = roadPoint(near, s, offset + side * (0.085 + post.depth / 2))
       upright.rotateY(near.yaw)
-      upright.translate(point.x, near.y + post.height / 2 - 0.03, -point.s)
+      upright.translate(point.x, near.y + post.height / 2 - 0.03, start - point.s)
       parts.push(upright)
     }
   }
@@ -124,6 +127,7 @@ export function guardRailMaterial(noise: THREE.IUniform) {
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.fieldNoiseMap = noise
+    shader.uniforms.originSteps = originSteps
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
       '#include <common>\nvarying vec3 railPosition;',
@@ -142,11 +146,11 @@ ${meadowNoise}`,
       '#include <color_fragment>',
       `#include <color_fragment>
 float railAlong = railPosition.x * 0.6 + railPosition.z;
-float railSpangle = fieldGrainAt(vec2(railAlong * 19.0, railPosition.y * 23.0));
-float railCloud = fieldVariationAt(vec2(railAlong, railPosition.y * 2.0) * 21.0 + vec2(5.0, 31.0));
-float railStreak = fieldGrainAt(vec2(railAlong * 27.0, railPosition.y * 2.3));
+float railSpangle = fieldGrainAt(vec2(railAlong * 19.0, railPosition.y * 23.0), vec2(19.0, 0.0));
+float railCloud = fieldVariationAt(vec2(railAlong, railPosition.y * 2.0) * 21.0 + vec2(5.0, 31.0), vec2(21.0, 0.0));
+float railStreak = fieldGrainAt(vec2(railAlong * 27.0, railPosition.y * 2.3), vec2(27.0, 0.0));
 float railGrime = smoothstep(0.5, 0.95, railStreak * 0.6 + railCloud * 0.5) * 0.55;
-float railRust = smoothstep(0.74, 0.82, fieldVariationAt(vec2(railAlong, railPosition.y * 4.0) * 3.3 + vec2(71.0, 3.0))) * smoothstep(0.45, 0.8, railSpangle);
+float railRust = smoothstep(0.74, 0.82, fieldVariationAt(vec2(railAlong, railPosition.y * 4.0) * 3.3 + vec2(71.0, 3.0), vec2(3.3, 0.0))) * smoothstep(0.45, 0.8, railSpangle);
 diffuseColor.rgb *= 0.84 + railSpangle * 0.12 + railCloud * 0.14;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.21, 0.19, 0.16), railGrime);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.14, 0.07), railRust * 0.8);`,

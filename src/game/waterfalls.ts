@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { landscapeIds, landscapeProfiles } from './landscapes'
+import { anchored } from './origin'
 import { roadCoordinates, roadPoint } from './road'
 import { random, shoreHeight, type World } from './world'
 
@@ -266,7 +267,7 @@ function wobble(a: number, b: number, salt: number) {
   return value - Math.floor(value)
 }
 
-export function cragGeometry(world: World, fall: Waterfall, tone: string) {
+export function cragGeometry(world: World, fall: Waterfall, tone: string, anchor: number) {
   const { foot, facing, height, span } = fall
   const sideX = -facing.s
   const sideS = facing.x
@@ -326,7 +327,10 @@ export function cragGeometry(world: World, fall: Waterfall, tone: string) {
     if (a !== undefined && b !== undefined) indices.push(a, crown, b)
   }
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(anchored(positions, anchor), 3),
+  )
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   geometry.setIndex(indices)
   const flat = geometry.toNonIndexed()
@@ -392,7 +396,7 @@ function sourcePath(world: World, fall: Waterfall) {
   return path
 }
 
-export function waterfallGeometry(world: World, fall: Waterfall) {
+export function waterfallGeometry(world: World, fall: Waterfall, anchor: number) {
   const positions: number[] = []
   const uvs: number[] = []
   const flow: number[] = []
@@ -533,7 +537,10 @@ export function waterfallGeometry(world: World, fall: Waterfall) {
     indices.push(corner, corner + 1, corner + 2, corner + 1, corner + 3, corner + 2)
   }
   const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(anchored(positions, anchor), 3),
+  )
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
   geometry.setAttribute('fallFlow', new THREE.Float32BufferAttribute(flow, 3))
   geometry.setAttribute('fallFacing', new THREE.Float32BufferAttribute(sides, 2))

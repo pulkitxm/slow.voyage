@@ -4,6 +4,7 @@ import type { World } from './world'
 
 export function roadStrip(
   world: World,
+  anchor: number,
   start: number,
   length: number,
   left: number,
@@ -22,7 +23,7 @@ export function roadStrip(
       [1, right],
     ] as const) {
       const point = roadPoint(road, s, distance)
-      positions.push(point.x, point.y + lift, -point.s)
+      positions.push(point.x, point.y + lift, anchor - point.s)
       uv.push(u, i / steps)
     }
     if (i < steps) {

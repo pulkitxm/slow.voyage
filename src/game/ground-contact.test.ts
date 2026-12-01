@@ -70,7 +70,12 @@ test('off-road heights agree at shared edges and rounded distant rows', () => {
       const world = new World({ ...defaults, landscape: 'alpine', seed })
       for (const s of [-4194328.75, -120, 0, 360, 999960, 4194328.75]) {
         const start = Math.floor(s / 120) * 120
-        const geometry = groundGeometry(world, start, new THREE.Color(), new THREE.Color())
+        const geometry = groundGeometry(
+          world,
+          start,
+          new THREE.Color(),
+          new THREE.Color(),
+        ).translate(0, 0, -start)
         try {
           for (const distance of [-649, -143, 143, 649]) {
             const x = world.road(s).x + distance

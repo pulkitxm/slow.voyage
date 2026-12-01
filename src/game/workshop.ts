@@ -25,6 +25,7 @@ import { applyGlassFilm, applyGrime, coverKinds, GrimeUniforms, ScreenSpan } fro
 import { groundSurface } from './ground-grid'
 import { landscapeProfiles } from './landscapes'
 import type { VehicleModel } from './model'
+import { originAlong } from './origin'
 import { tintPaint } from './paint'
 import type { CarPhysics, Input } from './physics'
 import { engineProfileFor } from './powertrain'
@@ -180,6 +181,8 @@ export class Workshop {
   private blipAt = -1
   private blipStrength = 0
   private spot = new THREE.Vector3()
+  private eye = new THREE.Vector3()
+  private look = new THREE.Vector3()
   private turn = new THREE.Quaternion()
   private upright = new THREE.Quaternion()
   private euler = new THREE.Euler()
@@ -296,7 +299,10 @@ export class Workshop {
         return count
       },
       car: () => this.bayCar,
-      ground: (x, z) => groundSurface(this.world, x, -z)?.height ?? this.world.height(x, -z),
+      ground: (x, z) => {
+        const s = originAlong() - z
+        return groundSurface(this.world, x, s)?.height ?? this.world.height(x, s)
+      },
       slope: () => this.car().group.rotation.x,
       calm: () => this.settings().motion === 'calm' || this.reduced?.matches === true,
     })
@@ -503,12 +509,12 @@ export class Workshop {
       {
         x: group.position.x,
         y: group.position.y,
-        z: group.position.z,
+        z: group.position.z + originAlong(),
         yaw: physics.yaw,
       },
       Math.max(0, physics.speed),
-      eye,
-      look,
+      eye && this.eye.copy(eye).setZ(eye.z + originAlong()),
+      look && this.look.copy(look).setZ(look.z + originAlong()),
     )
     if (entered) {
       physics.speed = 0
@@ -639,7 +645,7 @@ export class Workshop {
     this.pose(car)
     session.update(dt, (pose, speed) => {
       this.gate.left(garage)
-      settle(pose.x, pose.z, pose.yaw, speed)
+      settle(pose.x, pose.z - originAlong(), pose.yaw, speed)
     })
     if (!session.active) {
       this.restoreWheels(car)
@@ -652,7 +658,7 @@ export class Workshop {
   }
   private pose(car: VehicleModel) {
     const { pose, lift, pitch, slope, lean } = this.session
-    car.group.position.set(pose.x, pose.y + lift, pose.z)
+    car.group.position.set(pose.x, pose.y + lift, pose.z - originAlong())
     car.group.rotation.set(pitch + slope, pose.yaw, lean, 'YXZ')
     car.group.updateMatrixWorld(true)
   }

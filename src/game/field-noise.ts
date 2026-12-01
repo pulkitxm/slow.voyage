@@ -1,3 +1,4 @@
+import { originShader } from './origin'
 import { random } from './world'
 
 export const fieldNoiseLayout = {
@@ -56,20 +57,22 @@ export function fieldVariation(pixels: Uint8Array, x: number, y: number, turn?: 
   return total
 }
 
+const size = fieldNoiseLayout.size.toFixed(1)
 const cos = Math.cos(fieldNoiseLayout.turn).toFixed(6)
 const sin = Math.sin(fieldNoiseLayout.turn).toFixed(6)
 
-export const fieldNoiseShader = `
+export const fieldNoiseShader = `${originShader}
 const mat2 fieldTurn = mat2(${cos}, ${sin}, -${sin}, ${cos});
-float fieldGrainAt(vec2 p) {
-  return texture2D(fieldNoiseMap, (fieldTurn * p + 0.5) / ${fieldNoiseLayout.size.toFixed(1)}).r;
+float fieldGrainAt(vec2 p, vec2 perMetre) {
+  return texture2D(fieldNoiseMap, (fieldTurn * p + 0.5) / ${size} + originCarry(fieldTurn * perMetre / ${size})).r;
 }
-float fieldVariationAt(vec2 p) {
+float fieldVariationAt(vec2 p, vec2 perMetre) {
   vec2 turned = fieldTurn * p;
+  vec2 drift = fieldTurn * perMetre / ${size};
   return ${fieldNoiseLayout.octaves
     .map(
       ([scale, weight]) =>
-        `texture2D(fieldNoiseMap, (turned * ${scale} + 0.5) / ${fieldNoiseLayout.size.toFixed(1)}).r * ${weight}`,
+        `texture2D(fieldNoiseMap, (turned * ${scale} + 0.5) / ${size} + originCarry(drift * ${scale})).r * ${weight}`,
     )
     .join('\n    + ')};
 }

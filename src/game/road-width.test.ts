@@ -108,7 +108,7 @@ describe('road width', () => {
         for (const part of guardRails(world, start, 120)) {
           const position = part.getAttribute('position')
           for (let index = 0; index < position.count; index++) {
-            const frame = roadCoordinates(world, position.getX(index), -position.getZ(index))
+            const frame = roadCoordinates(world, position.getX(index), start - position.getZ(index))
             expect(Math.abs(frame.distance)).toBeGreaterThan(railOffset - 0.01)
             expect(Math.abs(frame.distance)).toBeLessThan(railOffset + 0.45)
           }

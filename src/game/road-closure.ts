@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { originAlong } from './origin'
 import { type Roadway, roadLayout, roadways } from './road'
 import type { World } from './world'
 
@@ -421,7 +422,7 @@ export class RoadClosure {
     const { posts, tapes } = closureLine(this.world, wall, x)
     const pose = this.pose
     for (const [index, post] of posts.entries()) {
-      pose.position.set(post.x, post.y - 0.04, -wall + back)
+      pose.position.set(post.x, post.y - 0.04, back)
       pose.rotation.set(0, 0, 0)
       pose.updateMatrix()
       this.stakes.setMatrixAt(index, pose.matrix)
@@ -443,7 +444,7 @@ export class RoadClosure {
         0,
         0,
         1,
-        -wall + back,
+        back,
         0,
         0,
         0,
@@ -463,7 +464,13 @@ export class RoadClosure {
       return
     }
     const base = this.world.road(wall).y
-    closureVeil.value.set([wall, closureLayout.veil.ahead, closureLayout.veil.behind, 1])
+    closureVeil.value.set([
+      wall - originAlong(),
+      closureLayout.veil.ahead,
+      closureLayout.veil.behind,
+      1,
+    ])
+    this.row.position.z = -wall
     this.mist.position.set(car.x, base, -wall)
     const uniforms = this.mist.material.uniforms
     if (uniforms.mistTime) uniforms.mistTime.value = time
@@ -488,7 +495,7 @@ export class RoadClosure {
         (this.world.surface(spot.x + 1, wall).height -
           this.world.surface(spot.x - 1, wall).height) /
         2
-      pose.position.set(spot.x, spot.y - 0.02, -wall + 0.35)
+      pose.position.set(spot.x, spot.y - 0.02, 0.35)
       pose.rotation.set(0, turn, Math.atan(slope), 'YXZ')
       pose.updateMatrix()
       for (const mesh of this.meshes) mesh.setMatrixAt(index, pose.matrix)

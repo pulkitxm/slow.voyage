@@ -15,7 +15,7 @@ const light = new THREE.Color('#b2c76b')
 for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
   test(`${landscape} ground mesh follows the driving surface with unit normals`, () => {
     const world = new World({ ...defaults, landscape })
-    const ground = groundGeometry(world, 360, grass, light)
+    const ground = groundGeometry(world, 360, grass, light).translate(0, 0, -360)
     const position = ground.getAttribute('position')
     const normal = ground.getAttribute('normal')
     for (let index = 0; index < position.count; index++) {
@@ -44,8 +44,8 @@ for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
     `${landscape} adjacent ground tiles share boundary data with %i rows`,
     (rows) => {
       const world = new World({ ...defaults, landscape })
-      const a = groundGeometry(world, 360, grass, light)
-      const b = groundGeometry(world, 480, grass, light, rows)
+      const a = groundGeometry(world, 360, grass, light).translate(0, 0, -360)
+      const b = groundGeometry(world, 480, grass, light, rows).translate(0, 0, -480)
       const positions = a.getAttribute('position')
       let columns = 0
       while (columns < positions.count && positions.getZ(columns) === -360) columns++
@@ -61,10 +61,14 @@ for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
         const end = a.getAttribute(name)
         const start = b.getAttribute(name)
         for (let column = 0; column < columns; column++)
-          for (let component = 0; component < end.itemSize; component++)
-            expect(end.getComponent(positions.count - columns + column, component)).toBe(
-              start.getComponent(column, component),
-            )
+          for (let component = 0; component < end.itemSize; component++) {
+            const before = end.getComponent(positions.count - columns + column, component)
+            const after = start.getComponent(column, component)
+            if (name === 'uv' && component === 1) {
+              expect(Math.abs(after - before - Math.round(after - before))).toBeLessThan(1e-5)
+              expect(Math.abs(after)).toBeLessThan(20)
+            } else expect(before).toBe(after)
+          }
       }
       a.dispose()
       b.dispose()
@@ -105,7 +109,7 @@ test.each(['highlands', 'alpine', 'desert'] as const)(
     for (const seed of [42, 43, 99]) {
       const world = new World({ ...defaults, landscape, seed })
       for (const start of [-1200, -120, 0, 360, 480, 1200]) {
-        const ground = groundGeometry(world, start, grass, light)
+        const ground = groundGeometry(world, start, grass, light).translate(0, 0, -start)
         const positions = ground.getAttribute('position')
         const indices = ground.index
         if (!indices) throw new Error('Ground triangles missing')
@@ -153,7 +157,7 @@ for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
       for (const seed of [42, 43, 99]) {
         const world = new World({ ...defaults, landscape, seed })
         for (const start of [-1200, -120, 360, 1200]) {
-          const geometry = groundGeometry(world, start, grass, light, rows)
+          const geometry = groundGeometry(world, start, grass, light, rows).translate(0, 0, -start)
           const ground = new GroundSampler(geometry, start, rows)
           for (const fraction of [0.07, 0.31, 0.67, 0.93]) {
             const s = start + fraction * 120
