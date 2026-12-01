@@ -1,21 +1,65 @@
-import type { Scene } from './scene'
-import {
-  bush,
-  fernSmall,
-  fernTall,
-  fernWide,
-  scatteredRocks,
-  shrub,
-  smallBush,
-  stockRocks,
+import alderUrl from '../../assets/scenes/forest/alder.webp'
+import bareAlderUrl from '../../assets/scenes/forest/alder-bare.webp'
+import hemlockUrl from '../../assets/scenes/forest/hemlock.webp'
+import mapleUrl from '../../assets/scenes/forest/maple.webp'
+import bareMapleUrl from '../../assets/scenes/forest/maple-bare.webp'
+import tallMapleUrl from '../../assets/scenes/forest/maple-tall.webp'
+import bareTallMapleUrl from '../../assets/scenes/forest/maple-tall-bare.webp'
+import nurseLogUrl from '../../assets/scenes/forest/nurse-log.glb?url'
+import snowyNurseLogUrl from '../../assets/scenes/forest/nurse-log-snow.glb?url'
+import salalUrl from '../../assets/scenes/forest/salal.webp'
+import salmonberryUrl from '../../assets/scenes/forest/salmonberry.webp'
+import bareSalmonberryUrl from '../../assets/scenes/forest/salmonberry-bare.webp'
+import snagUrl from '../../assets/scenes/forest/snag.glb?url'
+import swordFernUrl from '../../assets/scenes/forest/sword-fern.glb?url'
+import type { FieldTones, RoadsideKind, Scene } from './scene'
+import { scatteredRocks, smallBush, stockRocks, stump } from './stock'
+
+const fern = { url: swordFernUrl, solid: 0, glow: 3.2 } as const
+
+const kinds: Record<string, RoadsideKind> = {
+  ...stockRocks,
   stump,
-  wideShrub,
-} from './stock'
+  smallBush,
+  swordLarge: { ...fern, part: 'sword_large', size: [1.8, 2.6] },
+  swordWide: { ...fern, part: 'sword_wide', size: [1.6, 2.3] },
+  swordSmall: { ...fern, part: 'sword_small', size: [1.0, 1.6] },
+  nurseLog: {
+    url: nurseLogUrl,
+    size: [3.4, 5.2],
+    solid: 0.3,
+    rise: 0.25,
+    glow: 1.8,
+    looks: { winter: 'snowyNurseLog' },
+  },
+  snowyNurseLog: { url: snowyNurseLogUrl, size: [3.4, 5.2], solid: 0.3, rise: 0.25, glow: 1.8 },
+  snag: { url: snagUrl, size: [1.9, 3], solid: 0.31, glow: 1.8 },
+}
+
+const ferns = [
+  'swordLarge',
+  'swordLarge',
+  'swordLarge',
+  'swordWide',
+  'swordWide',
+  'swordWide',
+  'swordSmall',
+  'swordSmall',
+]
+
+const field: FieldTones = {
+  dry: '#5f6a36',
+  dryness: 0.06,
+  shade: [0.6, 0.74, 0.56],
+  rock: '#5b6656',
+  soil: '#3a2e22',
+  gravel: '#76776e',
+}
 
 export const forest: Scene = {
   title: 'Old Forest',
-  subtitle: 'Tall pines. Soft light.',
-  swatch: 'linear-gradient(180deg, #c3d3cc 0 38%, #55724f 39% 70%, #3f5a40 71%)',
+  subtitle: 'Giant firs. Moss and mist.',
+  swatch: 'linear-gradient(180deg, #c9d0cf 0 38%, #3e5a3a 39% 70%, #2c4430 71%)',
   road: [34, 6, 13.5],
   relief: 1.15,
   terrace: 0,
@@ -25,47 +69,68 @@ export const forest: Scene = {
   shore: true,
   snowLine: null,
   treeLine: null,
-  woodland: { threshold: -0.42, evergreen: 0.82, start: 24 },
-  roadside: { trees: 44, shrubs: 220, conifers: 0.8, narrow: 0.1 },
-  grass: 9000,
-  ground: null,
-  field: null,
-  reflection: '#3f5536',
+  woodland: { threshold: -0.58, evergreen: 0.78, start: 12 },
+  roadside: { trees: 52, shrubs: 400, conifers: 0.7, narrow: 0.12 },
+  grass: 2400,
+  ground: { base: '#4b4a2e', light: '#61793a' },
+  field,
+  seasons: {
+    autumn: {
+      ground: { base: '#4b4a2e', light: '#6a7038' },
+      field: { ...field, dry: '#7e7440', dryness: 0.16, shade: [0.7, 0.72, 0.54] },
+    },
+    winter: {
+      ground: { base: '#c9d2d4', light: '#e9eef0' },
+      field: {
+        dry: '#5d6a52',
+        dryness: 0.18,
+        shade: [0.86, 0.9, 0.93],
+        rock: '#6a7068',
+        soil: '#5c5a52',
+        gravel: '#b2b8b6',
+      },
+    },
+  },
+  air: {
+    fog: 2.2,
+    haze: '#d8dcd4',
+    sky: '#ffd0a6',
+    sun: '#f4f2ea',
+    sunlight: 0.62,
+    ambient: 1.22,
+    low: { fog: 1.5, haze: '#f2e2d2', sky: '#e6dcd8', sun: '#f8dcc0', sunlight: 0.85 },
+  },
+  reflection: '#34463a',
   foliage: null,
-  map: null,
+  map: { low: [48, 74, 44], high: [86, 108, 64] },
   falls: 4,
   palms: 0,
-  kinds: {
-    ...stockRocks,
-    stump,
-    fernTall,
-    fernWide,
-    fernSmall,
-    shrub,
-    wideShrub,
-    bush,
-    smallBush,
-  },
+  kinds,
   rocks: scatteredRocks(4),
   flora: [
+    { kinds: ['swordLarge', 'swordWide', 'smallBush', 'stump'], count: 8 },
+    { kinds: ferns, count: 190, band: [4, 20], bias: 1.5, slope: 0.6 },
+    { kinds: ferns, count: 40, band: [18, 60], bias: 1, slope: 0.6 },
     {
-      kinds: [
-        'stump',
-        'fernTall',
-        'fernWide',
-        'fernSmall',
-        'shrub',
-        'wideShrub',
-        'bush',
-        'smallBush',
-      ],
-      count: 12,
+      kinds: ['nurseLog', 'nurseLog', 'nurseLog', 'snag'],
+      count: 6,
+      band: [9, 45],
+      bias: 1.3,
+      slope: 0.3,
     },
   ],
-  herds: { species: ['deer', 'deer', 'horse'] },
+  trees: {
+    conifer: { leafed: hemlockUrl },
+    broadleaf: { leafed: tallMapleUrl, bare: bareTallMapleUrl, turn: [-1, -0.5] },
+    spreading: { leafed: mapleUrl, bare: bareMapleUrl, turn: [-1, -0.4] },
+    slender: { leafed: alderUrl, bare: bareAlderUrl, turn: [-1, -0.7] },
+    bush: { leafed: salalUrl },
+    leafyBush: { leafed: salmonberryUrl, bare: bareSalmonberryUrl, turn: [-0.6, 0.3] },
+  },
+  herds: { species: ['deer'] },
   landmarks: ['lookout', 'cabin', 'cairn', 'mast'],
-  dust: '#8c7254',
-  grime: '#7a654d',
-  mud: '#2f251a',
+  dust: '#7d6a52',
+  grime: '#6c5c48',
+  mud: '#2a2118',
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

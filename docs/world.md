@@ -609,6 +609,14 @@ replacement should have the same outline: a 768 pixel square, trunk centred at
 the bottom. Without `bare` the tree keeps its leaves under snow in winter. The
 `conifer` slot never turns in autumn.
 
+In autumn a leafed picture turns from yellow to rust across its crown. `turn`
+sets that range for one picture: 0 is yellow and 1 rust, the stock `[0, 1]`, and
+values down to -1 turn it gold instead, as bigleaf maples do:
+
+```ts
+spreading: { leafed: mapleUrl, bare: bareMapleUrl, turn: [-1, -0.4] },
+```
+
 ### Ground and field palette per season
 
 `ground` and `field` are the palette for summer and autumn; winter uses the

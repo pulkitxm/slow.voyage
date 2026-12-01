@@ -72,6 +72,7 @@ export type TreeSlot = (typeof treeSlots)[number]
 export interface TreePicture {
   leafed: string
   bare?: string
+  turn?: readonly [least: number, most: number]
 }
 
 export interface Scene {

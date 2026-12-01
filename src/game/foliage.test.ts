@@ -18,12 +18,14 @@ import {
   leafy,
   plantTint,
   snowDusted,
+  stockTurn,
   treePhotos,
   treeShade,
   treeTint,
   treeVariety,
+  turnedWarmth,
 } from './foliage'
-import { landscapeProfiles } from './landscapes'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 
 const light = (colour: readonly number[]) =>
   0.3 * (colour[0] ?? 0) + 0.59 * (colour[1] ?? 0) + 0.11 * (colour[2] ?? 0)
@@ -249,4 +251,27 @@ test('every leaf shedding tree has a bare winter photo of its own and the conife
   expect(light(body)).toBeGreaterThan(light(twig))
   expect(light(edge)).toBeLessThan(170)
   expect(light(edge)).toBeLessThan(light(snowDusted(...twig, 1)))
+})
+
+test('a tree picture can turn gold instead of rust and the stock range is unchanged', () => {
+  for (const share of [0, 0.3, 1]) expect(turnedWarmth(share)).toBeCloseTo(share, 9)
+  expect(stockTurn).toEqual([0, 1])
+  expect(turnedWarmth(0, [-1, -0.4])).toBe(-1)
+  expect(turnedWarmth(1, [-1, -0.4])).toBeCloseTo(-0.4, 9)
+  const yellow = autumnLeaf(70, 110, 40, 0)
+  const gold = autumnLeaf(70, 110, 40, -1)
+  expect(gold[1] / gold[0]).toBeGreaterThan(yellow[1] / yellow[0])
+  expect(gold[0]).toBeGreaterThanOrEqual(gold[1])
+  expect(gold[2] / gold[0]).toBeLessThan(0.12)
+  expect(light(gold) / light(yellow)).toBeGreaterThan(0.95)
+  expect(light(gold) / light(yellow)).toBeLessThan(1.05)
+  expect(autumnLeaf(70, 110, 40, -3)).toEqual(gold)
+})
+
+test('only the forest turns any leaves gold', () => {
+  for (const landscape of landscapeIds) {
+    if (landscape === 'forest') continue
+    for (const picture of Object.values(landscapeProfiles[landscape].trees ?? {}))
+      expect(picture.turn).toBeUndefined()
+  }
 })
