@@ -193,8 +193,8 @@ export class DrivingCamera {
     if (mode === 'bonnet') {
       const eye = driverEye(vehicle, world.settings.bike)
       if (this.mount) {
-        this.mount.updateMatrixWorld()
-        this.rig.copy(this.mount.matrixWorld)
+        this.mount.updateMatrix()
+        this.rig.copy(this.mount.matrix)
       } else
         this.rig.compose(
           position,

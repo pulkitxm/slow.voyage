@@ -348,13 +348,16 @@ test.each(landscapeIds)(
 )
 
 test.each(vehicles)(
-  '%s bonnet eye stays fixed in the cabin through hard turns and leans',
+  '%s bonnet eye stays fixed in the cabin through turns, leans and origin shifts',
   (vehicle) => {
     const world = new World({ ...defaults, vehicle })
     const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
     const view = new DrivingCamera(camera)
+    const shifted = new THREE.Group()
+    shifted.position.z = 2048
     const mount = new THREE.Group()
     mount.rotation.order = 'YXZ'
+    shifted.add(mount)
     view.mount = mount
     const eye = driverEye(vehicle)
     const subject = { x: 0, y: 0, s: 0, yaw: 0, speed: 30 }
@@ -364,9 +367,9 @@ test.each(vehicles)(
       subject.x -= (subject.speed * Math.sin(subject.yaw)) / 60
       mount.position.set(subject.x, 0, -subject.s)
       mount.rotation.set(Math.sin(step / 9) * 0.06, subject.yaw, Math.sin(step / 13) * 0.5)
-      mount.updateMatrixWorld()
+      shifted.updateMatrixWorld(true)
       view.update(subject, world, 'bonnet', 1 / 60)
-      const seated = new THREE.Vector3(eye.x, eye.y, eye.z).applyMatrix4(mount.matrixWorld)
+      const seated = new THREE.Vector3(eye.x, eye.y, eye.z).applyMatrix4(mount.matrix)
       expect(camera.position.distanceTo(seated)).toBeLessThan(1e-6)
     }
   },
