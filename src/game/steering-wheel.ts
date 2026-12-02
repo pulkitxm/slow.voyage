@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { type BadgeSpec, createBadge } from './gauges'
+import { stitchLine, trimMaterial } from './trim'
+import { boxUv } from './trim-textures'
 
 export type SpokeLayout = 'three' | 'two' | 'four' | 'sport'
 
@@ -10,6 +12,7 @@ export interface WheelStyle {
   spokes: SpokeLayout
   rim: string
   rimFinish: 'leather' | 'wood' | 'suede'
+  stitch?: string
   spokeFinish: 'metal' | 'trim'
   hub: 'airbag' | 'horn'
   flatBottom?: boolean
@@ -54,20 +57,36 @@ export function createSteeringWheel(
   const group = new THREE.Group()
   group.name = 'steering-wheel'
   const { radius, grip } = style
-  const rim = new THREE.MeshStandardMaterial({
-    color: style.rim,
-    roughness: style.rimFinish === 'wood' ? 0.38 : style.rimFinish === 'suede' ? 0.98 : 0.72,
-    metalness: style.rimFinish === 'wood' ? 0.05 : 0,
-  })
+  const rim = trimMaterial({ color: style.rim, grain: style.rimFinish }, 0.25)
   const materials: THREE.Material[] = [rim]
   group.add(
     new THREE.Mesh(
-      style.flatBottom
-        ? flatBottomRim(radius, grip)
-        : new THREE.TorusGeometry(radius, grip, 12, 72),
+      boxUv(
+        style.flatBottom
+          ? flatBottomRim(radius, grip)
+          : new THREE.TorusGeometry(radius, grip, 12, 72),
+        rim.userData.tile,
+      ),
       rim,
     ),
   )
+  if (style.stitch && style.rimFinish !== 'wood') {
+    const thread = new THREE.MeshStandardMaterial({ color: style.stitch, roughness: 0.7 })
+    materials.push(thread)
+    const ring: THREE.Vector3[] = []
+    for (let i = 0; i <= 96; i++) {
+      const angle = (i / 96) * Math.PI * 2
+      const y = Math.cos(angle) * (radius - grip * 0.92)
+      ring.push(
+        new THREE.Vector3(
+          Math.sin(angle) * (radius - grip * 0.92),
+          style.flatBottom ? Math.max(y, -radius * 0.8 + grip * 0.92) : y,
+          grip * 0.35,
+        ),
+      )
+    }
+    group.add(stitchLine(ring, thread, 0.009))
+  }
   if (style.stripe) {
     const band = new THREE.MeshStandardMaterial({ color: style.stripe, roughness: 0.8 })
     materials.push(band)

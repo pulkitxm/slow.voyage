@@ -130,7 +130,15 @@ export function createInstrumentMaterials(palette: InstrumentPalette = instrumen
     emissiveIntensity: 0.06,
     roughness: 0.6,
   })
-  const materials = [face, ring, markings, pointer, warning, screen, lit, dim]
+  const lens = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    metalness: 1,
+    roughness: 0.04,
+    transparent: true,
+    opacity: 0.07,
+    depthWrite: false,
+  })
+  const materials = [face, ring, markings, pointer, warning, screen, lit, dim, lens]
   const printedMaterials: THREE.MeshStandardMaterial[] = []
   return {
     face,
@@ -141,6 +149,7 @@ export function createInstrumentMaterials(palette: InstrumentPalette = instrumen
     screen,
     lit,
     dim,
+    lens,
     materials,
     printed(texture: THREE.Texture) {
       const material = markings.clone()
@@ -364,6 +373,10 @@ export function createDial(spec: DialSpec, theme: InstrumentMaterials, raster = 
   hub.rotation.x = Math.PI / 2
   hub.position.z = 0.008
   group.add(hub)
+  const cover = new THREE.Mesh(new THREE.CircleGeometry(radius * 1.02, 40), theme.lens)
+  cover.name = 'lens'
+  cover.position.z = 0.012
+  group.add(cover)
   const maximum = spec.maximum ?? 1
   const point = (fraction: number) => {
     needle.rotation.z = -(start + clamp(fraction, 0, 1) * sweep)

@@ -2,6 +2,7 @@ import type { DialKind, PaletteName } from './gauges'
 import type { WheelStyle } from './steering-wheel'
 import type { SupercarModel } from './supercars'
 import { supercarTrims } from './supercars'
+import type { TrimFinish } from './trim'
 import type { Settings } from './world'
 
 export type CarCockpitVehicle = 'touring' | 'roadster' | 'hatchback' | 'pickup' | 'supercar'
@@ -35,11 +36,15 @@ export interface ClusterSpec {
 
 export interface CockpitStyle {
   marque: string
-  dash: string
-  upper: string
-  accent: string
-  accentFinish: 'wood' | 'metal' | 'carbon' | 'paint'
-  pillar: string
+  dash: TrimFinish
+  upper: TrimFinish
+  accent: TrimFinish | 'paint'
+  pillar: TrimFinish
+  door: TrimFinish
+  stitch?: string
+  ambient?: string
+  cage?: boolean
+  shifter: 'gated' | 'selector' | 'lever' | 'rugged' | 'sequential'
   stack: 'screen' | 'radio' | 'switches'
   vents: 'round' | 'slot'
   cluster: ClusterSpec
@@ -58,11 +63,13 @@ const twin = (radius: number, gap: number): GaugePlacement[] => [
 
 const touring: CockpitStyle = {
   marque: 'HALDEN',
-  dash: '#3d342e',
-  upper: '#2f2925',
-  accent: '#5b3119',
-  accentFinish: 'wood',
-  pillar: '#cfc6b6',
+  dash: { color: '#d9c9ad', grain: 'leather' },
+  upper: { color: '#3b2a20', grain: 'leather' },
+  accent: { color: '#6b3a1c', grain: 'wood' },
+  pillar: { color: '#d6ccba', grain: 'suede' },
+  door: { color: '#d9c9ad', grain: 'leather' },
+  stitch: '#efe3cc',
+  shifter: 'lever',
   stack: 'radio',
   vents: 'round',
   cluster: {
@@ -94,11 +101,13 @@ const touring: CockpitStyle = {
 
 const roadster: CockpitStyle = {
   marque: 'LISCA',
-  dash: '#2c2c2c',
-  upper: '#242424',
-  accent: '#000000',
-  accentFinish: 'paint',
-  pillar: '#c7ccd0',
+  dash: { color: '#1f1f20', grain: 'leather' },
+  upper: { color: '#1c1c1d', grain: 'leather' },
+  accent: 'paint',
+  pillar: { color: '#c7ccd0', grain: 'brushed' },
+  door: { color: '#7a2a22', grain: 'leather' },
+  stitch: '#c9443a',
+  shifter: 'lever',
   stack: 'switches',
   vents: 'round',
   cluster: {
@@ -131,11 +140,12 @@ const roadster: CockpitStyle = {
 
 const hatchback: CockpitStyle = {
   marque: 'PICO',
-  dash: '#3c4044',
-  upper: '#303336',
-  accent: '#9aa1a6',
-  accentFinish: 'metal',
-  pillar: '#8d9094',
+  dash: { color: '#3c4044', grain: 'plastic' },
+  upper: { color: '#2e3134', grain: 'plastic' },
+  accent: { color: '#9aa1a6', grain: 'brushed' },
+  pillar: { color: '#8d9094', grain: 'suede' },
+  door: { color: '#3c4044', grain: 'plastic' },
+  shifter: 'lever',
   stack: 'screen',
   vents: 'slot',
   cluster: {
@@ -164,11 +174,12 @@ const hatchback: CockpitStyle = {
 
 const pickup: CockpitStyle = {
   marque: 'KESTREL',
-  dash: '#47423c',
-  upper: '#3a3631',
-  accent: '#55524c',
-  accentFinish: 'metal',
-  pillar: '#77736b',
+  dash: { color: '#47423c', grain: 'plastic' },
+  upper: { color: '#38342f', grain: 'plastic' },
+  accent: { color: '#5d5a54', grain: 'brushed' },
+  pillar: { color: '#77736b', grain: 'suede' },
+  door: { color: '#47423c', grain: 'plastic' },
+  shifter: 'rugged',
   stack: 'screen',
   vents: 'slot',
   cluster: {
@@ -215,11 +226,6 @@ const supercarWheel = (letter: string, enamel: string, stripe: string): WheelSty
 })
 
 const supercarBase = {
-  dash: '#45474c',
-  upper: '#3a3c40',
-  accent: '#26282b',
-  accentFinish: 'carbon',
-  pillar: '#55575c',
   stack: 'switches',
   vents: 'round',
   wheelDrop: 0.31,
@@ -231,6 +237,13 @@ const supercarBase = {
 const supercars: Record<SupercarModel, Omit<CockpitStyle, keyof typeof supercarBase>> = {
   classic: {
     marque: supercarTrims.classic.name.toUpperCase(),
+    dash: { color: '#1e1e20', grain: 'leather' },
+    upper: { color: '#232325', grain: 'leather' },
+    accent: { color: '#b9bec2', grain: 'brushed' },
+    pillar: { color: '#2c2c2e', grain: 'suede' },
+    door: { color: '#232325', grain: 'leather' },
+    stitch: '#e0b81c',
+    shifter: 'gated',
     cluster: {
       palette: 'racing',
       width: 0.34,
@@ -247,6 +260,14 @@ const supercars: Record<SupercarModel, Omit<CockpitStyle, keyof typeof supercarB
   },
   grand: {
     marque: supercarTrims.grand.name.toUpperCase(),
+    dash: { color: '#9a6338', grain: 'leather' },
+    upper: { color: '#1d2836', grain: 'leather' },
+    accent: { color: '#c4c9cd', grain: 'brushed' },
+    pillar: { color: '#5a5d62', grain: 'suede' },
+    door: { color: '#9a6338', grain: 'leather' },
+    stitch: '#e6d6ba',
+    ambient: '#8fbfff',
+    shifter: 'selector',
     cluster: {
       palette: 'heritage',
       width: 0.36,
@@ -262,6 +283,14 @@ const supercars: Record<SupercarModel, Omit<CockpitStyle, keyof typeof supercarB
   },
   longtail: {
     marque: supercarTrims.longtail.name.toUpperCase(),
+    dash: { color: '#2a2b2e', grain: 'carbon' },
+    upper: { color: '#2d2e31', grain: 'suede' },
+    accent: { color: '#303134', grain: 'carbon' },
+    pillar: { color: '#3a3b3e', grain: 'suede' },
+    door: { color: '#2d2e31', grain: 'suede' },
+    stitch: '#f26a2e',
+    ambient: '#ff7a3a',
+    shifter: 'selector',
     cluster: {
       palette: 'modern',
       width: 0.34,
@@ -277,6 +306,14 @@ const supercars: Record<SupercarModel, Omit<CockpitStyle, keyof typeof supercarB
   },
   track: {
     marque: supercarTrims.track.name.toUpperCase(),
+    dash: { color: '#2a2b2e', grain: 'carbon' },
+    upper: { color: '#262729', grain: 'suede' },
+    accent: { color: '#2e2f32', grain: 'carbon' },
+    pillar: { color: '#303134', grain: 'suede' },
+    door: { color: '#2a2b2e', grain: 'carbon' },
+    stitch: '#ff3a26',
+    cage: true,
+    shifter: 'sequential',
     cluster: {
       palette: 'racing',
       width: 0.3,

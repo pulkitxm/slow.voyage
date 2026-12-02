@@ -6,7 +6,14 @@ export function batchUntexturedMeshes(root: THREE.Group, animated: THREE.Object3
   const inverse = root.matrixWorld.clone().invert()
   const materials = new Map<THREE.Material, THREE.Mesh[]>()
   root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) || Array.isArray(object.material)) return
+    if (
+      !(object instanceof THREE.Mesh) ||
+      object instanceof THREE.InstancedMesh ||
+      Array.isArray(object.material) ||
+      (object.material instanceof THREE.MeshStandardMaterial &&
+        (object.material.map || object.material.normalMap))
+    )
+      return
     let ancestor: THREE.Object3D | null = object
     while (ancestor && ancestor !== root) {
       if (animated.includes(ancestor)) return

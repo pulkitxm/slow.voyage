@@ -12,6 +12,8 @@ import {
 } from './gauges'
 import { batchUntexturedMeshes } from './mesh-batch'
 import { createSteeringWheel } from './steering-wheel'
+import { stitchLine, trimMaterial } from './trim'
+import { boxUv } from './trim-textures'
 
 type Point = readonly [number, number, number]
 
@@ -42,7 +44,8 @@ export interface CockpitParts {
   raster?: boolean
 }
 
-export const cabinGlow = { day: 0.9, night: 0.04 }
+export const cabinGlow = { day: 0.9, night: 0.04, accent: 0.15 }
+export const ambientGlow = { day: 0.6, night: 2.4 }
 
 export function gearLabel(gear: number, speed: number) {
   if (speed < -0.3) return 'r'
@@ -75,28 +78,23 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
   group.visible = false
   const { eye, base, top } = frame
   const theme = createInstrumentMaterials(instrumentPalettes[style.cluster.palette])
-  const lining = (color: string, roughness: number, side: THREE.Side = THREE.FrontSide) =>
-    new THREE.MeshStandardMaterial({
-      color,
-      roughness,
-      side,
-      emissive: color,
-      emissiveIntensity: cabinGlow.day,
-    })
-  const dash = lining(style.dash, 0.92, THREE.DoubleSide)
-  const upper = lining(style.upper, 0.97, THREE.DoubleSide)
-  const pillar = lining(style.pillar, 0.95, THREE.DoubleSide)
-  const glowing = [dash, upper, pillar]
-  const accent =
-    style.accentFinish === 'paint'
-      ? null
-      : new THREE.MeshStandardMaterial({
-          color: style.accent,
-          roughness:
-            style.accentFinish === 'wood' ? 0.32 : style.accentFinish === 'metal' ? 0.32 : 0.4,
-          metalness:
-            style.accentFinish === 'metal' ? 0.85 : style.accentFinish === 'carbon' ? 0.35 : 0.05,
-        })
+  const dash = trimMaterial(style.dash, cabinGlow.day, THREE.DoubleSide)
+  const upper = trimMaterial(style.upper, cabinGlow.day, THREE.DoubleSide)
+  const pillar = trimMaterial(style.pillar, cabinGlow.day, THREE.DoubleSide)
+  const door = trimMaterial(style.door, cabinGlow.day)
+  const glowing = [dash, upper, pillar, door]
+  const accent = style.accent === 'paint' ? null : trimMaterial(style.accent, cabinGlow.accent)
+  const thread = new THREE.MeshStandardMaterial({
+    color: style.stitch ?? '#000000',
+    roughness: 0.75,
+    emissive: style.stitch ?? '#000000',
+    emissiveIntensity: 0.2,
+  })
+  const ambience = new THREE.MeshStandardMaterial({
+    color: style.ambient ?? '#000000',
+    emissive: style.ambient ?? '#000000',
+    emissiveIntensity: ambientGlow.day,
+  })
   const metal = new THREE.MeshStandardMaterial({
     color: '#c4cacd',
     metalness: 0.9,
@@ -131,6 +129,9 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     mirror,
     black,
     tint,
+    door,
+    thread,
+    ambience,
     ...(accent ? [accent] : []),
     ...theme.materials,
   ]
@@ -353,7 +354,11 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
   mount.position.set(...wheelCentre)
   mount.rotation.x = -style.wheelTilt
   group.add(mount)
-  const steering = createSteeringWheel(wheel, black, metal)
+  const steering = createSteeringWheel(
+    { ...wheel, ...(style.stitch ? { stitch: style.stitch } : {}) },
+    black,
+    metal,
+  )
   mount.add(steering.group)
   materials.push(...steering.materials)
   animated.push(steering.group)
@@ -378,8 +383,25 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     const back = eye.z + 0.55
     const sill = side * (frame.door + 0.02)
     const card: Point = [side * frame.door, frame.belt - 0.22, (foot[2] + back) / 2]
-    box([0.05, 0.42, back - foot[2]], card, dash)
-    box([0.12, 0.045, back - foot[2]], [sill, frame.belt, card[2]], upper)
+    box([0.05, 0.42, back - foot[2]], card, door)
+    box([0.12, 0.045, back - foot[2]], [sill, frame.belt, card[2]], door)
+    if (style.stitch)
+      for (const edge of [-0.035, 0.035])
+        group.add(
+          stitchLine(
+            [
+              new THREE.Vector3(sill + edge, frame.belt + 0.023, foot[2] + 0.05),
+              new THREE.Vector3(sill + edge, frame.belt + 0.023, back - 0.05),
+            ],
+            thread,
+          ),
+        )
+    if (style.ambient)
+      box(
+        [0.006, 0.006, back - foot[2] - 0.1],
+        [sill - side * 0.062, frame.belt - 0.035, card[2]],
+        ambience,
+      )
     const sail = new THREE.Mesh(
       sheet([
         [foot, [sill, frame.belt + 0.02, foot[2] + 0.02]],
@@ -464,6 +486,92 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
   beam(foot, [-toward * 0.03, foot[1] - 0.045, foot[2] + 0.04], 0.016, 0.016, black)
   if (parts.bonnet) group.add(new THREE.Mesh(parts.bonnet, parts.paint))
 
+  if (style.stitch) {
+    const lip: THREE.Vector3[] = []
+    for (let i = 0; i < columns; i++) {
+      const u = (i / (columns - 1)) * 2 - 1
+      lip.push(
+        new THREE.Vector3(
+          u * (frame.door - 0.03),
+          lipY + 0.014 + 0.008 * (1 - u * u),
+          lipZ + 0.016,
+        ),
+      )
+    }
+    group.add(stitchLine(lip, thread))
+  }
+  if (style.ambient)
+    facing(box([frame.door * 2 - 0.12, 0.005, 0.005], onFace(0, 0.1, 0.008), ambience))
+  if (style.cage) {
+    const tube = (from: Point, to: Point) => {
+      const a = new THREE.Vector3(...from),
+        b = new THREE.Vector3(...to)
+      const mesh = add(new THREE.CylinderGeometry(0.017, 0.017, a.distanceTo(b), 14), satin)
+      mesh.position.copy(a).add(b).multiplyScalar(0.5)
+      mesh.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
+    }
+    for (const side of [-1, 1]) {
+      tube(
+        [side * (base.half - 0.05), base.y - 0.01, base.z + 0.06],
+        [side * (top.half - 0.06), top.y - 0.045, top.z + 0.06],
+      )
+      tube(
+        [side * (top.half - 0.06), top.y - 0.045, top.z + 0.06],
+        [side * (top.half - 0.06), top.y - 0.045, eye.z + 0.4],
+      )
+    }
+    tube(
+      [-(top.half - 0.06), top.y - 0.045, top.z + 0.06],
+      [top.half - 0.06, top.y - 0.045, top.z + 0.06],
+    )
+  }
+  const tunnelTop = eye.y - 0.56
+  const tunnelFront = faceBottom[1]
+  const tunnelBack = eye.z + 0.25
+  box(
+    [0.24, Math.max(0.1, tunnelTop - (eye.y - 0.95)), tunnelBack - tunnelFront],
+    [0, (tunnelTop + eye.y - 0.95) / 2, (tunnelFront + tunnelBack) / 2],
+    style.shifter === 'gated' || style.shifter === 'lever' ? door : dash,
+  )
+  const knob: Point = [0, tunnelTop + 0.01, eye.z - 0.12]
+  if (style.shifter === 'gated') {
+    box([0.11, 0.008, 0.15], knob, metal)
+    for (const x of [-0.035, 0, 0.035])
+      box([0.008, 0.01, 0.1], [x, knob[1] + 0.002, knob[2]], black)
+    box([0.078, 0.01, 0.008], [0, knob[1] + 0.002, knob[2]], black)
+  }
+  if (style.shifter === 'selector') {
+    box([0.07, 0.02, 0.1], knob, accent ?? metal)
+    for (let i = 0; i < 4; i++)
+      box([0.012, 0.008, 0.012], [0, knob[1] + 0.014, knob[2] - 0.036 + i * 0.024], metal)
+  } else {
+    const stick = add(
+      new THREE.CylinderGeometry(0.007, 0.009, style.shifter === 'rugged' ? 0.22 : 0.15, 10),
+      style.shifter === 'gated' ? metal : black,
+      [knob[0], knob[1] + (style.shifter === 'rugged' ? 0.11 : 0.075), knob[2]],
+    )
+    stick.rotation.x = style.shifter === 'sequential' ? -0.2 : 0
+    const ball = add(
+      style.shifter === 'sequential'
+        ? new THREE.CylinderGeometry(0.018, 0.018, 0.07, 14)
+        : new THREE.SphereGeometry(style.shifter === 'rugged' ? 0.03 : 0.022, 18, 12),
+      style.shifter === 'lever' && accent ? accent : black,
+      [knob[0], knob[1] + (style.shifter === 'rugged' ? 0.23 : 0.16), knob[2]],
+    )
+    ball.rotation.x = 0.2
+  }
+  if (style.shifter !== 'rugged' && style.shifter !== 'lever')
+    add(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 18), theme.warning, [
+      0.12,
+      tunnelTop + 0.01,
+      eye.z - 0.32,
+    ])
+  group.traverse((object) => {
+    if (!(object instanceof THREE.Mesh) || object instanceof THREE.InstancedMesh) return
+    const material = object.material
+    if (material instanceof THREE.MeshStandardMaterial && material.userData.tile)
+      boxUv(object.geometry, material.userData.tile)
+  })
   batchUntexturedMeshes(group, animated)
   group.traverse((object) => {
     if (object instanceof THREE.Mesh) object.receiveShadow = true
@@ -493,7 +601,9 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
       steering.group.rotation.z = reading.steering * steeringRatio
       theme.setNight(reading.night)
       for (const material of glowing)
-        material.emissiveIntensity = reading.night ? cabinGlow.night : cabinGlow.day
+        material.emissiveIntensity =
+          (reading.night ? cabinGlow.night : cabinGlow.day) * (material.userData.glowShare ?? 1)
+      ambience.emissiveIntensity = reading.night ? ambientGlow.night : ambientGlow.day
     },
   }
 }
