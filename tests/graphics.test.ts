@@ -246,13 +246,14 @@ test('software cockpit changes retain textures and avoid rebuilding world shader
     const samples: object[] = []
     for (let cycle = 0; cycle < 3; cycle++) {
       for (const quality of ['high', 'low']) {
-        for (const [vehicle, label] of [
-          ['bus', 'Wanderer bus'],
-          ['motorcycle', 'Motorcycle'],
-          ['touring', 'Grand tourer'],
+        for (const [vehicle, label, wheels] of [
+          ['bus', 'Wanderer bus', 'Four-wheelers'],
+          ['motorcycle', 'Hunter 350', 'Two-wheelers'],
+          ['touring', 'Grand tourer', 'Four-wheelers'],
         ] as const) {
           await page.getByRole('button', { name: 'Open settings' }).click()
           await page.getByRole('tab', { name: 'vehicle', exact: true }).click()
+          await page.getByRole('tab', { name: wheels }).click()
           const linksBefore = await page.evaluate(() =>
             (window as unknown as { graphicsLinks: () => number }).graphicsLinks(),
           )
@@ -314,4 +315,4 @@ test('software cockpit changes retain textures and avoid rebuilding world shader
     await browser.close()
     await fixture.stop()
   }
-}, 160000)
+}, 300000)
