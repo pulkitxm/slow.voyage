@@ -1,3 +1,4 @@
+import type { Presence } from './away'
 import { bodyNamed, carBodies } from './car-bodies'
 import { carPictureFor } from './car-pictures'
 import { bikeIds } from './motorcycles'
@@ -13,7 +14,21 @@ export type GarageStep =
   | { kind: 'picture'; picture: string }
   | { kind: 'vehicle'; key: string; choice: GarageChoice }
 
-export const garagePace = { picture: 0.05, vehicle: 0.25, patience: 120, strain: 0.5, keep: 30000 }
+export const garagePace = {
+  picture: 0.05,
+  vehicle: 0.25,
+  steady: 1.5,
+  patience: 120,
+  strain: 0.5,
+  keep: 30000,
+}
+
+export function inputShape(presence: Presence) {
+  const levels = [presence.throttle, presence.brake, presence.steer].map((value) =>
+    Math.round(value * 4),
+  )
+  return `${levels.join()}${presence.handbrake ? 'h' : ''}${presence.boost ? 'b' : ''}`
+}
 
 export function choiceKey(choice: GarageChoice) {
   const body = choice.engineCar ? bodyNamed(choice.engineCar) : null
@@ -123,12 +138,13 @@ export class GaragePrefetch<Step extends { kind: Lane }> {
     return `${this.done}/${this.steps.length}`
   }
 
-  frame(elapsed: number, quiet: boolean) {
+  frame(elapsed: number, quiet: boolean, steady = true) {
     if (this.stopped) return
     for (const kind of ['vehicle', 'picture'] as const) {
       const lane = this.lanes[kind]
       if (lane.running || !lane.queue.length) continue
-      lane.calm = quiet ? lane.calm + elapsed : 0
+      const ready = kind === 'vehicle' ? quiet && steady : quiet
+      lane.calm = ready ? lane.calm + elapsed : 0
       if (lane.calm < garagePace[kind]) continue
       const step = lane.queue.shift()
       if (!step) continue

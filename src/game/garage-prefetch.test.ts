@@ -8,6 +8,7 @@ import {
   garageChoices,
   garagePace,
   garagePlan,
+  inputShape,
   savingData,
   stored,
 } from './garage-prefetch'
@@ -128,6 +129,26 @@ test('waits for a calm spell before each step and yields to idle time', () => {
   expect(prefetch.working).toBe(true)
   flush()
   expect(started).toEqual([0])
+})
+
+test('holds vehicle builds while the player is changing the controls but keeps fetching pictures', () => {
+  const { prefetch, queued, flush, started } = harness(['vehicle', 'picture'])
+  prefetch.frame(garagePace.vehicle * 2, true, false)
+  expect(queued.length).toBe(1)
+  flush()
+  expect(started).toEqual([1])
+  prefetch.frame(garagePace.vehicle * 2, true, true)
+  expect(queued.length).toBe(1)
+  flush()
+  expect(started).toEqual([1, 0])
+})
+
+test('reads the held controls coarsely so small wobbles count as steady', () => {
+  const held = { throttle: 1, brake: 0, steer: 0.02, handbrake: false, boost: false }
+  expect(inputShape(held)).toBe(inputShape({ ...held, steer: -0.05 }))
+  expect(inputShape(held)).not.toBe(inputShape({ ...held, throttle: 0 }))
+  expect(inputShape(held)).not.toBe(inputShape({ ...held, brake: 1 }))
+  expect(inputShape(held)).not.toBe(inputShape({ ...held, boost: true }))
 })
 
 test('runs one vehicle at a time, in order, and goes on after a failure', async () => {

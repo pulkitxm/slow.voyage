@@ -43,6 +43,7 @@ import {
   garagePace,
   garagePlan,
   idle,
+  inputShape,
   savingData,
   stored,
 } from './garage-prefetch'
@@ -306,6 +307,8 @@ export class RoadEngine {
   prefetchOpen = false
   private prefetchShown = -1
   private prefetchLook = ''
+  private inputSteady = 0
+  private inputHeld = ''
   cockpitLooks = cockpitLooks()
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
@@ -1555,7 +1558,11 @@ export class RoadEngine {
     if (this.prefetch) {
       const arriving = this.arrival < vehicleArrival.duration
       const calm = !running || this.strainGauge.strain < cinemaRelief.patience * garagePace.strain
-      this.prefetch.frame(elapsed, this.prefetchOpen && !changing && !arriving && calm)
+      this.prefetch.frame(
+        elapsed,
+        this.prefetchOpen && !changing && !arriving && calm,
+        this.inputSteady >= garagePace.steady,
+      )
       if (this.prefetch.done !== this.prefetchShown) {
         this.prefetchShown = this.prefetch.done
         this.canvas.dataset.garagePrefetch = this.prefetch.progress
@@ -1618,6 +1625,9 @@ export class RoadEngine {
     this.lastTime = time
     this.pollController()
     const controls = this.manualInput()
+    const held = inputShape(controls)
+    this.inputSteady = held === this.inputHeld ? this.inputSteady + elapsed : 0
+    this.inputHeld = held
     let input = controls
     if (
       !this.paused &&
