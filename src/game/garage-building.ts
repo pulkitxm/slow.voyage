@@ -1,9 +1,15 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import type { Trunk } from './collision'
 import { bayRoom } from './garage-plan'
 import { buildBayRig } from './garage-rig'
-import { type Garage, type GarageFrame, garageFrame, garageLayout, garagePoint } from './garages'
+import {
+  type Garage,
+  type GarageFrame,
+  garageFrame,
+  garageLayout,
+  garagePoint,
+  garageSolids,
+} from './garages'
 import { groundSurface } from './ground-grid'
 import type { World } from './world'
 
@@ -347,19 +353,6 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   body.receiveShadow = true
   apron.receiveShadow = true
   glass.receiveShadow = true
-  const trunks: Trunk[] = []
-  const block = (u: number, v: number, radius: number) => {
-    const point = garagePoint(frame, u, v)
-    trunks.push({ x: point.x, s: point.s, radius })
-  }
-  for (let u = -half; u <= half; u += 1.6) {
-    block(u, front + 0.6, 0.9)
-    block(u, back - 0.6, 0.9)
-  }
-  for (let v = front + 0.6; v <= back; v += 1.6) {
-    block(-half + 0.6, v, 0.9)
-    block(half - 0.6, v, 0.9)
-  }
-  block(garageLayout.apron.u - 2.2, garageLayout.apron.v + 0.6, 0.2)
+  const trunks = garageSolids(frame)
   return { group, trunks, frame, rig }
 }

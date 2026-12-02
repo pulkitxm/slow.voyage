@@ -1,0 +1,378 @@
+import { planBoulders, planFlora } from './boulders'
+import { type Trunk, trunkRadius } from './collision'
+import { garageClearing, garageFrame, garageSolids, garagesNear } from './garages'
+import { groundLayout } from './ground-grid'
+import { landmarkFootprints, landmarksBetween } from './landmarks'
+import { CarPhysics } from './physics'
+import { Pilot } from './pilot'
+import { guardrailAt, roadCoordinates, roadPoint } from './road'
+import { cragFootprint, waterfallClearing, waterfallsNear } from './waterfalls'
+import { angleDifference, defaults, random, type Settings, World } from './world'
+
+const step = 1 / 120
+
+export function obstacleField(world: World) {
+  const tiles = new Map<number, Trunk[]>()
+  const build = (id: number) => {
+    const start = id * groundLayout.tileLength
+    const end = start + groundLayout.tileLength
+    const seed = world.settings.seed
+    const trunks: Trunk[] = []
+    const falls = waterfallsNear(world, start + groundLayout.tileLength / 2)
+    for (const fall of falls)
+      if (fall.s >= start && fall.s < end && !fall.cliff) trunks.push(...cragFootprint(fall))
+    for (const landmark of landmarksBetween(world, start, end))
+      trunks.push({ x: landmark.x, s: landmark.s, radius: landmarkFootprints[landmark.kind] })
+    const clear = (x: number, s: number) =>
+      !waterfallClearing(falls, x, s) && !garageClearing(world, x, s)
+    const scattered = planBoulders(
+      world,
+      start,
+      groundLayout.tileLength,
+      random(Math.imul(id, 613) + seed * 211 + 5),
+    ).filter((boulder) => clear(boulder.x, boulder.s))
+    const standing = (solid: { x: number; s: number; rise?: number }) =>
+      solid.rise === undefined
+        ? {}
+        : { rise: solid.rise, top: world.height(solid.x, solid.s) + solid.rise }
+    for (const boulder of scattered)
+      trunks.push({ x: boulder.x, s: boulder.s, radius: boulder.radius, ...standing(boulder) })
+    for (const plant of planFlora(world, start, groundLayout.tileLength, id))
+      if (plant.radius > 0 && clear(plant.x, plant.s))
+        trunks.push({ x: plant.x, s: plant.s, radius: plant.radius, ...standing(plant) })
+    const rng = random(Math.imul(id, 7351) + seed * 977 + 11)
+    for (let cluster = 0; cluster < 6; cluster++) {
+      const centreS = start + rng() * groundLayout.tileLength
+      const centreD = (rng() > 0.5 ? 1 : -1) * (12 + rng() ** 1.5 * 120)
+      for (let tree = 0; tree < 5; tree++) {
+        const s = centreS + (rng() - 0.5) * 38
+        const d = centreD + (rng() - 0.5) * 35
+        if (Math.abs(d) < 12 + world.roadway.widening) continue
+        const x = world.road(s).x + d
+        if (!clear(x, s)) continue
+        trunks.push({ x, s, radius: trunkRadius(5 + rng() * 6) })
+      }
+    }
+    for (const garage of garagesNear(world, start, groundLayout.tileLength))
+      if (garage.s >= start && garage.s < end)
+        trunks.push(...garageSolids(garageFrame(world, garage)))
+    return trunks
+  }
+  return function* (s: number) {
+    const tile = Math.floor(s / groundLayout.tileLength)
+    for (let id = tile - 1; id <= tile + 1; id++) {
+      let list = tiles.get(id)
+      if (!list) {
+        list = build(id)
+        tiles.set(id, list)
+      }
+      yield* list
+    }
+  }
+}
+
+export interface Placement {
+  x: number
+  s: number
+  yaw: number
+  speed?: number
+}
+
+export interface Trial {
+  name: string
+  settings?: Partial<Settings>
+  seconds?: number
+  extra?: Trunk[]
+  wall?: number
+  place(world: World): Placement
+}
+
+export interface Outcome {
+  name: string
+  rejoined: number
+  advanced: number
+  longestStall: number
+  hits: number
+  finalOffset: number
+  finalHeading: number
+  passed: boolean
+  trace: { t: number; x: number; s: number; offset: number; speed: number; yaw: number }[]
+}
+
+export const verdict = { rejoinBy: 30, advance: 120, stall: 6, stallDistance: 2 }
+
+export function place(car: CarPhysics, spot: Placement) {
+  car.reset(spot.s)
+  car.x = spot.x
+  car.s = spot.s
+  car.yaw = spot.yaw
+  car.suspension.reset(car)
+  car.speed = spot.speed ?? 0
+}
+
+export function sideSpot(world: World, s: number, across: number, facing: number): Placement {
+  const road = world.road(s)
+  const point = roadPoint(road, s, across)
+  return { x: point.x, s: point.s, yaw: road.yaw + facing }
+}
+
+export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
+  const settings: Settings = { ...defaults, ...trial.settings }
+  const world = new World(settings)
+  const car = new CarPhysics(world)
+  const field = obstacleField(world)
+  const extra = trial.extra ?? []
+  car.trunks = function* (s) {
+    yield* field(s)
+    yield* extra
+  }
+  const spot = trial.place(world)
+  place(car, spot)
+  car.wall = trial.wall ?? spot.s - 250
+  const seconds = trial.seconds ?? 70
+  let rejoined = Number.NaN
+  let rejoinS = 0
+  let longestStall = 0
+  const window: { t: number; x: number; s: number }[] = []
+  const trace: Outcome['trace'] = []
+  const startHits = car.hits
+  for (let i = 0; i < seconds / step; i++) {
+    const t = i * step
+    car.update(step, pilot.drive(car, step), settings)
+    const frame = roadCoordinates(world, car.x, car.s)
+    const aligned = Math.abs(angleDifference(car.yaw, frame.road.yaw)) < 0.5
+    if (
+      Number.isNaN(rejoined) &&
+      Math.abs(frame.distance) < world.roadway.halfWidth &&
+      aligned &&
+      car.speed > 3
+    ) {
+      rejoined = t
+      rejoinS = frame.s
+    }
+    if (!Number.isNaN(rejoined) && i % 12 === 0) {
+      window.push({ t, x: car.x, s: frame.s })
+      while (window.length > 1 && t - (window[0] as { t: number }).t > verdict.stall) window.shift()
+      const first = window[0] as { t: number; x: number; s: number }
+      if (t - first.t >= verdict.stall - 0.2 && frame.s - first.s < verdict.stallDistance)
+        longestStall = Math.max(longestStall, t - first.t)
+    }
+    if (i % 60 === 0)
+      trace.push({
+        t: Math.round(t * 10) / 10,
+        x: Math.round(car.x * 10) / 10,
+        s: Math.round(car.s * 10) / 10,
+        offset: Math.round(frame.distance * 10) / 10,
+        speed: Math.round(car.speed * 10) / 10,
+        yaw: Math.round(angleDifference(car.yaw, frame.road.yaw) * 100) / 100,
+      })
+  }
+  const frame = roadCoordinates(world, car.x, car.s)
+  const advanced = Number.isNaN(rejoined) ? 0 : frame.s - rejoinS
+  const passed =
+    !Number.isNaN(rejoined) &&
+    rejoined < verdict.rejoinBy &&
+    advanced > verdict.advance &&
+    longestStall === 0 &&
+    Number.isFinite(car.x + car.s)
+  return {
+    name: trial.name,
+    rejoined,
+    advanced,
+    longestStall,
+    hits: car.hits - startHits,
+    finalOffset: frame.distance,
+    finalHeading: angleDifference(car.yaw, frame.road.yaw),
+    passed,
+    trace,
+  }
+}
+
+function grade(world: World, x: number, s: number) {
+  const ground = world.surface(x, s)
+  return { ...ground, steepness: Math.hypot(ground.slopeX, ground.slopeS) }
+}
+
+export function findGarage(world: World, from: number) {
+  const garage = garagesNear(world, from, 6000)
+    .filter((candidate) => candidate.s > from)
+    .sort((a, b) => a.s - b.s)[0]
+  if (!garage) throw new Error('no garage')
+  return garage
+}
+
+export function findRail(world: World, from: number, length = 60) {
+  for (let s = from; s < from + 20000; s += 10)
+    for (const side of [-1, 1]) {
+      let run = 0
+      while (run < length && guardrailAt(world, s + run, side)) run += 5
+      if (run >= length) return { s, side, end: s + length }
+    }
+  throw new Error('no rail')
+}
+
+export function findSlope(world: World, from: number, steepness: number, across = 25) {
+  for (let s = from; s < from + 20000; s += 7)
+    for (const side of [-1, 1]) {
+      const road = world.road(s)
+      const point = roadPoint(road, s, side * (world.roadway.halfWidth + across))
+      const ground = grade(world, point.x, point.s)
+      if (ground.steepness > steepness && ground.steepness < 0.9 && ground.height > 1)
+        return { s, side, across: side * (world.roadway.halfWidth + across), ground }
+    }
+  throw new Error('no slope')
+}
+
+export function findWater(world: World, from: number) {
+  for (let s = from; s < from + 40000; s += 9)
+    for (const side of [-1, 1])
+      for (let across = 12; across < 70; across += 3) {
+        const road = world.road(s)
+        const point = roadPoint(road, s, side * (world.roadway.halfWidth + across))
+        const height = world.surface(point.x, point.s).height
+        if (height < -0.15 && height > -0.5)
+          return { s, side, across: side * (world.roadway.halfWidth + across) }
+      }
+  throw new Error('no water')
+}
+
+function downhillYaw(world: World, x: number, s: number) {
+  const ground = world.surface(x, s)
+  return Math.atan2(ground.slopeX, -ground.slopeS)
+}
+
+function towardRoadYaw(world: World, x: number, s: number) {
+  const frame = roadCoordinates(world, x, s)
+  return frame.road.yaw - (Math.sign(frame.distance) * Math.PI) / 2
+}
+
+const ring = (x: number, s: number, radius: number, gapYaw: number, count = 14): Trunk[] =>
+  Array.from({ length: count }, (_, index) => (index / count) * Math.PI * 2)
+    .filter((angle) => Math.abs(angleDifference(angle, gapYaw)) > 0.5)
+    .map((angle) => ({
+      x: x - Math.sin(angle) * radius,
+      s: s + Math.cos(angle) * radius,
+      radius: 1.1,
+    }))
+
+export const trials: Trial[] = [
+  {
+    name: 'behind a garage, facing the road',
+    place(world) {
+      const garage = findGarage(world, 300)
+      const spot = sideSpot(world, garage.s + 2, garage.side * 30, 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) }
+    },
+  },
+  {
+    name: 'behind a garage, facing away',
+    place(world) {
+      const garage = findGarage(world, 300)
+      const spot = sideSpot(world, garage.s - 3, garage.side * 27, 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) + Math.PI }
+    },
+  },
+  {
+    name: 'beside a garage wall, facing back',
+    place(world) {
+      const garage = findGarage(world, 300)
+      return sideSpot(world, garage.s + 13, garage.side * 17, Math.PI)
+    },
+  },
+  {
+    name: 'on a slope, facing downhill away from the road',
+    place(world) {
+      const slope = findSlope(world, 400, 0.35)
+      const spot = sideSpot(world, slope.s, slope.across, 0)
+      return { ...spot, yaw: downhillYaw(world, spot.x, spot.s) }
+    },
+  },
+  {
+    name: 'on a steep slope, facing uphill',
+    place(world) {
+      const slope = findSlope(world, 900, 0.55)
+      const spot = sideSpot(world, slope.s, slope.across, 0)
+      return { ...spot, yaw: downhillYaw(world, spot.x, spot.s) + Math.PI }
+    },
+  },
+  {
+    name: 'across a steep slope',
+    place(world) {
+      const slope = findSlope(world, 1600, 0.5, 15)
+      const spot = sideSpot(world, slope.s, slope.across, 0)
+      return { ...spot, yaw: downhillYaw(world, spot.x, spot.s) + Math.PI / 2 }
+    },
+  },
+  {
+    name: 'outside a guardrail',
+    place(world) {
+      const rail = findRail(world, 300, 80)
+      return sideSpot(world, rail.s + 40, rail.side * (world.roadway.railOffset + 3), 0)
+    },
+  },
+  {
+    name: 'outside a guardrail, facing it',
+    place(world) {
+      const rail = findRail(world, 2000, 120)
+      const spot = sideSpot(world, rail.s + 60, rail.side * (world.roadway.railOffset + 2.6), 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) }
+    },
+  },
+  {
+    name: 'ringed by rocks with one gap behind',
+    extra: [],
+    place(world) {
+      return sideSpot(world, 700, 22, 0)
+    },
+  },
+  {
+    name: 'nose into a tree',
+    place(world) {
+      const spot = sideSpot(world, 1100, -16, 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) }
+    },
+  },
+  {
+    name: 'spun round on the road at speed',
+    place(world) {
+      const spot = sideSpot(world, 1300, 1, Math.PI)
+      return { ...spot, speed: 8 }
+    },
+  },
+  {
+    name: 'across the road on the verge',
+    place(world) {
+      return sideSpot(world, 1500, 4.5, Math.PI / 2)
+    },
+  },
+  {
+    name: 'far out in a field',
+    place(world) {
+      const spot = sideSpot(world, 1800, 70, 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) + 2.4 }
+    },
+  },
+  {
+    name: 'facing the closure wall behind',
+    wall: 1950,
+    place(world) {
+      return sideSpot(world, 1956, 0, Math.PI)
+    },
+  },
+  {
+    name: 'in shallow water by the shore',
+    settings: { landscape: 'fjord' },
+    place(world) {
+      const water = findWater(world, 300)
+      const spot = sideSpot(world, water.s, water.across, 0)
+      return { ...spot, yaw: towardRoadYaw(world, spot.x, spot.s) + Math.PI }
+    },
+  },
+]
+
+const caged = trials.find((trial) => trial.name.startsWith('ringed'))
+if (caged) {
+  const world = new World({ ...defaults })
+  const spot = sideSpot(world, 700, 22, 0)
+  caged.extra = ring(spot.x, spot.s, 9, spot.yaw + Math.PI)
+}

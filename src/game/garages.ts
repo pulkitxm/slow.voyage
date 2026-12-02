@@ -1,3 +1,4 @@
+import type { Trunk } from './collision'
 import { smoothStep } from './field'
 import { landscapeIds } from './landscapes'
 import { guardrailAt, roadLayout, roadPoint, roadways } from './road'
@@ -100,6 +101,25 @@ export function garagePoint(frame: GarageFrame, u: number, v: number) {
     x: frame.x + Math.cos(frame.yaw) * across - Math.sin(frame.yaw) * u,
     s: along + Math.sin(frame.yaw) * across,
   }
+}
+
+export function garageSolids(frame: GarageFrame): Trunk[] {
+  const { front, back, half } = garageLayout
+  const trunks: Trunk[] = []
+  const block = (u: number, v: number, radius: number) => {
+    const point = garagePoint(frame, u, v)
+    trunks.push({ x: point.x, s: point.s, radius })
+  }
+  for (let u = -half; u <= half; u += 1.6) {
+    block(u, front + 0.6, 0.9)
+    block(u, back - 0.6, 0.9)
+  }
+  for (let v = front + 0.6; v <= back; v += 1.6) {
+    block(-half + 0.6, v, 0.9)
+    block(half - 0.6, v, 0.9)
+  }
+  block(garageLayout.apron.u - 2.2, garageLayout.apron.v + 0.6, 0.2)
+  return trunks
 }
 
 export function garageSpot(frame: GarageFrame, x: number, s: number) {
