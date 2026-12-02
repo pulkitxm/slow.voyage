@@ -617,6 +617,10 @@ all-wheel drive climbs much steeper ground.
   modelled wheels. See `assets.md`.
 - The camera leans into bends, dips under braking, and trembles at speed. The
   camera motion setting turns that off together with speed blur and lens drops.
+- On ground steeper than any road grade the chase and cinematic views lie
+  along the slope, so they keep their level framing behind and above the car
+  and look past it up or down the hill (`cameraSlope` in `src/game/camera.ts`).
+  Up to a 10 percent grade, and so everywhere on the road, they are unchanged.
 
 ## Designing a landscape
 
