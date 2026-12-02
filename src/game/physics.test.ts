@@ -603,6 +603,8 @@ describe('vehicle dynamics', () => {
     const forward = new CarPhysics(new GradeWorld(settings, 0.1))
     forward.yaw = Math.PI
     forward.suspension.reset(forward)
+    backward.speed = -1
+    forward.speed = 1
     simulate(backward, 20, coast, 1 / 120, settings)
     simulate(forward, 20, coast, 1 / 120, settings)
     expect(backward.speed).toBeLessThan(-5)
@@ -856,4 +858,48 @@ test('different vehicles reach distinct natural cruising limits', () => {
   expect(speeds[0]).toBeLessThan(50)
   expect(speeds[1]).toBeGreaterThan(27)
   expect(speeds[1]).toBeLessThan(35)
+})
+
+describe('standstill hold', () => {
+  test.each(vehicles)('%s left alone on a grade stays put and never reads reverse', (vehicle) => {
+    const settings = { ...defaults, vehicle }
+    for (const grade of [-0.08, -0.03, 0.015, 0.03, 0.08]) {
+      const car = new CarPhysics(new GradeWorld(settings, grade))
+      const parked = car.s
+      for (let step = 0; step < 60 * 120; step++) {
+        car.update(1 / 120, coast, settings)
+        expect(car.telemetry().gear).not.toBe('R')
+      }
+      expect(Math.abs(car.s - parked)).toBeLessThan(0.05)
+      expect(car.telemetry().speed).toBeLessThan(0.05)
+    }
+  })
+
+  test('a car released after braking on the desert straight comes to rest and stays there', () => {
+    const settings = { ...defaults, landscape: 'desert' as const, roadMode: 'straight' as const }
+    const car = new CarPhysics(new World(settings))
+    car.reset(1000)
+    simulate(car, 4, { ...coast, throttle: 1 }, 1 / 60, settings)
+    simulate(car, 4, { ...coast, brake: 1 }, 1 / 60, settings)
+    simulate(car, 30, coast, 1 / 60, settings)
+    expect(car.telemetry().speed).toBeLessThan(0.05)
+    const rested = car.s
+    simulate(car, 200, coast, 1 / 60, settings)
+    expect(Math.abs(car.s - rested)).toBeLessThan(0.05)
+    expect(car.telemetry().gear).toBe('N')
+  })
+
+  test.each(vehicles)('%s still pulls away, reverses and coasts downhill', (vehicle) => {
+    const settings = { ...defaults, vehicle }
+    const climb = new CarPhysics(new GradeWorld(settings, 0.05))
+    simulate(climb, 3, { ...coast, throttle: 1 }, 1 / 120, settings)
+    expect(climb.speed).toBeGreaterThan(2)
+    const back = new CarPhysics(new GradeWorld(settings, 0))
+    simulate(back, 3, { ...coast, brake: 1 }, 1 / 120, settings)
+    expect(back.speed).toBeLessThan(-0.5)
+    const rolling = new CarPhysics(new GradeWorld(settings, -0.05))
+    rolling.speed = 3
+    simulate(rolling, 5, coast, 1 / 120, settings)
+    expect(rolling.speed).toBeGreaterThan(3)
+  })
 })

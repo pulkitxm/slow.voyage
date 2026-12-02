@@ -71,6 +71,7 @@ const gripSteeringShare = 1.5
 const shudder = 0.12
 export const aidLamps = { hold: 0.3, stability: 0.6 }
 export const feathering = { ease: 3, recover: 0.4, floor: 0.3 }
+export const standstill = { speed: 0.5 }
 export const rocks = { brisk: 12, drag: 3, felt: 0.15, shake: 0.8, toss: 2, buck: 1.2, grind: 3 }
 
 export class CarPhysics {
@@ -280,10 +281,15 @@ export class CarPhysics {
     const forwardBraking =
       input.throttle > 0 && input.brake === 0 && this.speed < -directionChangeSpeed
     const reverseGovernor = reverseDriveFactor(this.speed, this.driveForce, vehicle)
+    const parked =
+      input.throttle === 0 &&
+      input.brake === 0 &&
+      Math.hypot(this.speed, this.lateralSpeed) < standstill.speed
     const brake = Math.max(
       reversing ? 0 : input.brake,
       forwardBraking ? input.throttle : 0,
       input.regenBrake,
+      parked ? 1 : 0,
     )
     this.boosting = this.nitro.step(
       input.boost && input.throttle > 0 && !brake && !neutral && this.speed >= 0,
