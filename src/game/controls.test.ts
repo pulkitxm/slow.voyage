@@ -46,13 +46,14 @@ test('boost combines independent driver inputs without creating pedal input', ()
   expect(mergeManualInput(neutralInput, neutralInput, neutralInput, null).boost).toBe(false)
 })
 
-test('only driver-owned speed can use boost', () => {
+test('whoever owns the speed decides on boost', () => {
   const driver = { ...manual, boost: true }
   const assisted = { ...automatic, boost: true }
   for (const mode of ['full', 'speed'] as const) {
     const input = resolveInput(driver, assisted, mode, false)
-    expect(input.boost).toBe(false)
+    expect(input.boost).toBe(true)
     expect(input.throttle).toBe(assisted.throttle)
+    expect(resolveInput(driver, automatic, mode, false).boost).toBe(false)
   }
   for (const mode of ['off', 'steer'] as const) {
     expect(resolveInput(driver, assisted, mode, false).boost).toBe(true)

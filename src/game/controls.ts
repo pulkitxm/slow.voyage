@@ -65,7 +65,7 @@ export function resolveInput(
     mode === 'steer' && manual.throttle > 0 && automatic.throttle === 0 && !manual.brake
   return {
     throttle: speed || cornerGuard ? automatic.throttle : manual.throttle,
-    boost: !speed && !cornerGuard && manual.boost,
+    boost: speed ? automatic.boost : !cornerGuard && manual.boost,
     brake: speed ? automatic.brake : manual.brake,
     steer: steer ? automatic.steer : manual.steer,
     steeringSource: steer ? automatic.steeringSource : manual.steeringSource,

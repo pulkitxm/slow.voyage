@@ -122,6 +122,24 @@ describe('pilot', () => {
     expect(boosted).toBeGreaterThan(0.5)
   })
 
+  test.each(vehicles)('%s fires nitro whenever the tank is ready', (vehicle) => {
+    const settings: Settings = { ...defaults, vehicle, seed: 7 }
+    const car = new CarPhysics(new World(settings))
+    const pilot = new Pilot(3)
+    let full = 0
+    let boosted = 0
+    let offroad = 0
+    for (let i = 0; i < 120 / step; i++) {
+      car.update(step, pilot.drive(car, step), settings)
+      if (car.nitro.level >= 0.999) full += step
+      if (car.boosting) boosted += step
+      if (car.offroad) offroad += step
+    }
+    expect(full).toBeLessThan(120 * 0.08)
+    expect(boosted).toBeGreaterThan(120 * 0.2)
+    expect(offroad).toBeLessThan(0.5)
+  })
+
   test('holds nitro for a stretch instead of flicking it on and off', () => {
     const settings: Settings = { ...defaults, vehicle: 'supercar' }
     const car = new CarPhysics(new World(settings))
