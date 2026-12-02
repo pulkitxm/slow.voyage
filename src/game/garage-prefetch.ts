@@ -68,7 +68,7 @@ export function savingData(browser: Partial<Navigator> = navigator) {
 
 export function stored(url: string, workers = navigator.serviceWorker) {
   const worker = workers?.controller
-  if (!worker) return Promise.resolve(true)
+  if (!worker || !url.startsWith('/')) return Promise.resolve(true)
   return new Promise<boolean>((resolve) => {
     const channel = new MessageChannel()
     const timer = setTimeout(() => resolve(false), garagePace.keep)

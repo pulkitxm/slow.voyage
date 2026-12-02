@@ -218,5 +218,6 @@ test('asks the offline worker to keep each download and trusts the page without 
     }) as unknown as ServiceWorkerContainer
   expect(await stored('/assets/b.glb', workers(true))).toBe(true)
   expect(await stored('/assets/c.glb', workers(false))).toBe(false)
+  expect(await stored('data:image/webp;base64,UklGR', workers(false))).toBe(true)
   expect(asked).toEqual([{ keep: '/assets/b.glb' }, { keep: '/assets/c.glb' }])
 })
