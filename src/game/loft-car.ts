@@ -4,7 +4,12 @@ import { bonnetGeometry, createBonnet } from './bonnet'
 import { type CarBody, wheelGeometry } from './car-bodies'
 import { createCarWheel } from './car-wheel'
 import { createLoftBody, type LoftMaterial, projectOntoHull } from './loft-body'
-import { type DetailMaterial, isLoftVehicle, loftVehicles } from './loft-vehicles'
+import {
+  type DetailMaterial,
+  isLoftVehicle,
+  type LoftVehicleId,
+  loftVehicles,
+} from './loft-vehicles'
 import { batchUntexturedMeshes } from './mesh-batch'
 import { createPaint } from './paint'
 import { glassFace, reflectSkyline } from './skyline'
@@ -12,6 +17,42 @@ import type { WheelState } from './suspension'
 import { textured } from './trim'
 import { vehicleMetrics } from './vehicles'
 import type { Settings } from './world'
+
+interface LoftShell {
+  surfaces: { geometry: THREE.BufferGeometry; material: LoftMaterial }[]
+  decals: { geometry: THREE.BufferGeometry; material: DetailMaterial }[]
+  cowl: THREE.BufferGeometry
+}
+
+const shells = new Map<LoftVehicleId, LoftShell>()
+
+export function loftShell(id: LoftVehicleId) {
+  const kept = shells.get(id)
+  if (kept) return kept
+  const spec = loftVehicles[id]
+  const loft = createLoftBody(spec.body)
+  const paint = loft.surfaces.find((surface) => surface.material === 'paint')
+  if (!paint) throw new Error('Lofted body has no paint')
+  const shell: LoftShell = {
+    surfaces: loft.surfaces.map(({ geometry, material }) => ({ geometry, material })),
+    decals: spec.decals.flatMap((decal) =>
+      (decal.mirror ? [1, -1] : [1]).map((side) => ({
+        geometry: projectOntoHull(
+          loft.hull,
+          decal.axis === 'z' ? decal.outline.map(([x, y]) => [x * side, y]) : decal.outline,
+          decal.axis,
+          decal.axis === 'x' ? decal.direction * side : decal.direction,
+          decal.lift,
+        ),
+        material: decal.material,
+      })),
+    ),
+    cowl: bonnetGeometry(paint.geometry, spec.cowl),
+  }
+  loft.hull.dispose()
+  shells.set(id, shell)
+  return shell
+}
 
 export class LoftCarModel {
   group = new THREE.Group()
@@ -94,35 +135,14 @@ export class LoftCarModel {
       spec.headlights[1],
       spec.headlights[2],
     ])
-    const loft = createLoftBody(spec.body)
-    const paint = loft.surfaces.find((surface) => surface.material === 'paint')
-    if (!paint) throw new Error('Lofted body has no paint')
-    this.cabin = createBonnet(
-      settings,
-      this.body,
-      black,
-      software,
-      bonnetGeometry(paint.geometry, spec.cowl),
-    )
+    const shell = loftShell(id)
+    this.cabin = createBonnet(settings, this.body, black, software, shell.cowl.clone())
     this.materials.push(...this.cabin.materials)
     this.firstPerson = this.cabin.group
-    for (const surface of loft.surfaces)
-      this.exterior.add(new THREE.Mesh(surface.geometry, surfaces[surface.material]))
-    for (const decal of spec.decals)
-      for (const side of decal.mirror ? [1, -1] : [1])
-        this.exterior.add(
-          new THREE.Mesh(
-            projectOntoHull(
-              loft.hull,
-              decal.axis === 'z' ? decal.outline.map(([x, y]) => [x * side, y]) : decal.outline,
-              decal.axis,
-              decal.axis === 'x' ? decal.direction * side : decal.direction,
-              decal.lift,
-            ),
-            details[decal.material],
-          ),
-        )
-    loft.hull.dispose()
+    for (const surface of shell.surfaces)
+      this.exterior.add(new THREE.Mesh(surface.geometry.clone(), surfaces[surface.material]))
+    for (const decal of shell.decals)
+      this.exterior.add(new THREE.Mesh(decal.geometry.clone(), details[decal.material]))
     for (const part of spec.parts)
       for (const side of part.mirror ? [1, -1] : [1]) {
         const mesh = new THREE.Mesh(
