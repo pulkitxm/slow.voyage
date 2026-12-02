@@ -17,8 +17,8 @@ export const steeringAssist: Record<
   light: { tapShare: 0.26, holdSpan: 1, speedDelay: 1, gripReach: 1 },
   strong: { tapShare: 0.16, holdSpan: 1.3, speedDelay: 1, gripReach: 1 },
 }
-export const motorcycleAssist = { tapShare: 0.7, holdSpan: 0.4, speedDelay: 1, gripReach: 1 }
-export const motorcycleFree = { tapShare: 1, holdSpan: 0.4, speedDelay: 0, gripReach: 3 }
+export const motorcycleAssist = { tapShare: 0.7, holdSpan: 0.4, speedDelay: 1, gripReach: 0.85 }
+export const motorcycleFree = { tapShare: 1, holdSpan: 0.4, speedDelay: 0, gripReach: 0.85 }
 export const digitalResponse = { settle: 0.45, speedDelay: 0.25, centering: 0.5 }
 export const fastKeyboard = { from: 45, span: 80, slower: 1.5, reach: 1 }
 
@@ -82,11 +82,10 @@ export class Steering {
     if (dt <= 0) return this.angle
     const metrics = vehicleMetrics[vehicle]
     const limit = steeringLimit(speed, vehicle)
-    const highway = clamp(
-      (Math.abs(speed) - keyboardSoftening.startSpeed) / keyboardSoftening.span,
-      0,
-      1,
-    )
+    const highway =
+      vehicle === 'motorcycle'
+        ? 1
+        : clamp((Math.abs(speed) - keyboardSoftening.startSpeed) / keyboardSoftening.span, 0, 1)
     const side = Math.sign(command)
     this.held = side && side === this.heldSide ? this.held + dt : 0
     this.heldSide = side
@@ -114,7 +113,7 @@ export class Steering {
         vehicle === 'motorcycle'
           ? 1 + ratio * ratio * speedDelay
           : 1 + digitalResponse.speedDelay * ratio * speedDelay
-      const centering = target === 0 && vehicle !== 'motorcycle' ? digitalResponse.centering : 1
+      const centering = target === 0 ? digitalResponse.centering : 1
       const unhurried = target === 0 ? 1 : 1 + fastKeyboard.slower * fast
       this.track(
         dt,

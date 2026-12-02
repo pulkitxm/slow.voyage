@@ -22,9 +22,7 @@ for (const vehicle of vehicles) {
     const rack = new Steering()
     rack.angle = vehicleMetrics[vehicle].maxSteering
     const expected =
-      digitalResponse.settle *
-      vehicleMetrics[vehicle].steeringInterval *
-      (vehicle === 'motorcycle' ? 1 : digitalResponse.centering)
+      digitalResponse.settle * vehicleMetrics[vehicle].steeringInterval * digitalResponse.centering
     let elapsed = 0
     while (rack.angle > vehicleMetrics[vehicle].maxSteering * 0.1 && elapsed < 4) {
       rack.update(1 / 120, 0, null, 0, vehicle)
