@@ -775,6 +775,8 @@ export class RoadEngine {
     const url =
       settings.vehicle === 'motorcycle' ? bikeUrl(settings.bike) : coachworkFor(settings)?.url
     if (url && !(await stored(url))) return false
+    await this.steadyHands()
+    if (this.disposed) return
     const model = createVehicleModel(settings)
     try {
       this.workshop.outfit(model)
@@ -790,7 +792,7 @@ export class RoadEngine {
           resolve(true)
       })
       if (!dressed || this.disposed) return
-      await idle()
+      await this.steadyHands()
       if (this.disposed) return
       this.workshop.finish(model, settings)
       this.reflect(model.group, this.scene.environment)
@@ -803,6 +805,10 @@ export class RoadEngine {
     } finally {
       model.dispose()
     }
+  }
+  async steadyHands() {
+    do await idle()
+    while (!this.disposed && this.inputSteady < garagePace.steady)
   }
   bodyMissing = (body: CarBody) => {
     retireBody(body.id)
