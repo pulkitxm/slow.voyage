@@ -304,6 +304,7 @@ export class RoadEngine {
   prefetch: GaragePrefetch<GarageStep> | null = null
   prefetchOpen = false
   private prefetchShown = -1
+  private prefetchLook = ''
   cockpitLooks = cockpitLooks()
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
@@ -737,8 +738,21 @@ export class RoadEngine {
   openPrefetch() {
     this.prefetchOpen = true
   }
+  lookKey() {
+    const pipeline = this.ultra
+      ? 'ultra'
+      : this.cinema
+        ? this.cinemaBlocked
+          ? 'bare'
+          : 'cinema'
+        : 'plain'
+    return `${this.settings.quality}|${pipeline}`
+  }
   startPrefetch() {
     if (this.software || savingData()) return
+    this.prefetch?.stop()
+    this.prefetchLook = this.lookKey()
+    this.prefetchShown = -1
     this.prefetch = new GaragePrefetch(garagePlan(this.settings, carPictureIds()), (step) =>
       step.kind === 'picture' ? warmCarPicture(step.picture) : this.warmVehicle(step.choice),
     )
@@ -766,7 +780,11 @@ export class RoadEngine {
       if (this.disposed) return
       this.workshop.finish(model, settings)
       this.reflect(model.group, this.scene.environment)
-      await this.compileAside(model.group)
+      const exhaust = specimens(
+        settings.vehicle === 'supercar' ? this.workshop.exhaustSpecimens() : [],
+      )
+      model.group.add(exhaust.group)
+      await this.compileAside(model.group).finally(() => exhaust.dispose())
       if (!this.disposed) this.keeper.hold(model.group)
     } finally {
       model.dispose()
@@ -1521,12 +1539,11 @@ export class RoadEngine {
     const running = !this.paused && !this.photo
     const changing = this.terrain.rebuilding || this.crossfade.active || this.incoming !== null
     const busy = changing || (this.prefetch?.working ?? false)
+    if (this.prefetch && !this.prefetch.working && this.lookKey() !== this.prefetchLook)
+      this.startPrefetch()
     if (this.prefetch) {
       const arriving = this.arrival < vehicleArrival.duration
-      const calm =
-        !running ||
-        (elapsed < this.framePace * garagePace.spike &&
-          this.strainGauge.strain < cinemaRelief.patience * garagePace.strain)
+      const calm = !running || this.strainGauge.strain < cinemaRelief.patience * garagePace.strain
       this.prefetch.frame(elapsed, this.prefetchOpen && !changing && !arriving && calm)
       if (this.prefetch.done !== this.prefetchShown) {
         this.prefetchShown = this.prefetch.done

@@ -13,7 +13,7 @@ export type GarageStep =
   | { kind: 'picture'; picture: string }
   | { kind: 'vehicle'; key: string; choice: GarageChoice }
 
-export const garagePace = { picture: 0.05, vehicle: 0.25, patience: 120, spike: 1.3, strain: 0.5 }
+export const garagePace = { picture: 0.05, vehicle: 0.25, patience: 120, strain: 0.5 }
 
 export function choiceKey(choice: GarageChoice) {
   const body = choice.engineCar ? bodyNamed(choice.engineCar) : null

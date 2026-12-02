@@ -354,8 +354,11 @@ export class Workshop {
     applyGrime(model.body, this.grime)
     grimeVehicle(model.exterior ?? model.group, this.grime)
   }
+  exhaustSpecimens(): Specimen[] {
+    return [{ material: this.flameMaterial }]
+  }
   specimens(): Specimen[] {
-    return [...this.sites.specimens(), { material: this.flameMaterial }]
+    return [...this.sites.specimens(), ...this.exhaustSpecimens()]
   }
   finish(model: VehicleModel, settings: Settings) {
     styleWheels(model, settings.vehicle, settings.wheelStyle, settings.rimFinish)
