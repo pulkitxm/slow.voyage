@@ -12,6 +12,7 @@ import { createPaint } from './paint'
 import { glassFace, reflectSkyline } from './skyline'
 import { subdividePlanarSurface } from './surface-subdivide'
 import type { WheelState } from './suspension'
+import { textured } from './trim'
 import { vehicleMetrics } from './vehicles'
 import type { Settings } from './world'
 
@@ -112,7 +113,14 @@ export class CarModel {
       this.exterior.add(
         createCarBody(this.wheelbase, this.wheelRadius, this.body, black, wheelWell),
       )
-      const cabin = createCarCabin(isRoadster, this.body, glass, black, upholstery)
+      const cabin = createCarCabin(
+        isRoadster,
+        this.body,
+        glass,
+        black,
+        upholstery,
+        settings.rightHandDrive,
+      )
       this.exterior.add(cabin)
       this.cabinSteering = cabin.getObjectByName('exterior-steering-wheel')
     }
@@ -265,14 +273,16 @@ export class CarModel {
       ...this.wheelPivots,
       ...(this.cabinSteering ? [this.cabinSteering] : []),
     ])
-    this.bonnet = createBonnet(settings.vehicle, this.body, black, software)
+    this.bonnet = createBonnet(settings, this.body, black, software)
     this.materials.push(...this.bonnet.materials)
     this.firstPerson = this.bonnet.group
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow =
-          o.material !== glass && (Array.isArray(o.material) || !o.material.transparent)
+          o.material !== glass &&
+          (Array.isArray(o.material) || !o.material.transparent) &&
+          !textured(o.material)
         o.receiveShadow = true
       }
     })
@@ -283,9 +293,16 @@ export class CarModel {
     this.exterior.visible = visible
     this.firstPerson.visible = !visible
   }
-  update(wheels: readonly WheelState[], braking: boolean, night: boolean, speed: number) {
+  update(
+    wheels: readonly WheelState[],
+    braking: boolean,
+    night: boolean,
+    speed: number,
+    rpm = 0,
+    gear = 1,
+  ) {
     const steering = wheels.find((wheel) => wheel.front)?.steering ?? 0
-    this.bonnet.update(speed, steering, night)
+    this.bonnet.update({ speed, rpm, gear, steering, night })
     if (this.cabinSteering) this.cabinSteering.rotation.z = steering * 2.2
     for (let i = 0; i < wheels.length; i++) {
       const state = wheels[i],

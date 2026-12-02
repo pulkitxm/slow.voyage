@@ -9,7 +9,7 @@ import { nextJourney } from './game/journeys'
 import { landmarkNames } from './game/landmarks'
 import { bikeName } from './game/motorcycles'
 import { Odometer } from './game/odometer'
-import { cameras, loadSettings } from './game/settings'
+import { cameraNames, cameras, loadSettings } from './game/settings'
 import { decodeSpot, encodeSpot } from './game/share'
 import { supercarModelName } from './game/supercars'
 import { vehicleNames } from './game/vehicles'
@@ -158,7 +158,7 @@ export function useDrive() {
     const next =
       cameras[(cameras.indexOf(engine.current.settings.camera) + 1) % cameras.length] ?? 'chase'
     update('camera', next)
-    announce(`${next === 'bonnet' ? 'Bonnet' : next === 'chase' ? 'Chase' : 'Cinematic'} camera`)
+    announce(`${cameraNames[next]} camera`)
   }
   const toggleMouse = () => {
     const enabled = !settingsRef.current.mouseEnabled

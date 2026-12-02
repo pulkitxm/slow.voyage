@@ -42,7 +42,7 @@ export const vehicles = [
   'bus',
 ] as const
 export type Vehicle = (typeof vehicles)[number]
-export type CameraMode = 'chase' | 'bonnet' | 'cinematic'
+export type CameraMode = 'chase' | 'bonnet' | 'cockpit' | 'cinematic'
 export type AssistanceMode = 'off' | 'full' | 'steer' | 'speed'
 export type SteeringSource = 'digital' | 'analog' | 'mouse' | 'automatic'
 export interface Settings {
@@ -90,6 +90,7 @@ export interface Settings {
   controllerBindings: ControllerBindings
   mouseEnabled: boolean
   mouseSensitivity: number
+  rightHandDrive: boolean
 }
 export const defaults: Settings = {
   landscape: 'highlands',
@@ -136,6 +137,7 @@ export const defaults: Settings = {
   controllerBindings: {},
   mouseEnabled: false,
   mouseSensitivity: 1,
+  rightHandDrive: false,
 }
 export const shoreHeight = 1.2
 export const fordDepth = -0.3

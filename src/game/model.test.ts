@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { DrivingCamera } from './camera'
 import { CarModel } from './car'
+import { driverEye } from './driver-eye'
 import { arrivalPose, createVehicleModel, vehicleArrival } from './model'
 import { levelRoad } from './road-fixture'
 import { Suspension } from './suspension'
@@ -172,7 +173,9 @@ test.each(vehicles)(
       }
     })
     expect(geometries.size).toBeGreaterThan(10)
-    const bounds = new THREE.Box3().setFromObject(model.group).getSize(new THREE.Vector3())
+    const bounds = new THREE.Box3()
+      .setFromObject(model.exterior ?? model.group)
+      .getSize(new THREE.Vector3())
     expect(bounds.x).toBeGreaterThan(0.7)
     expect(bounds.x).toBeLessThan(2.5)
     expect(bounds.y).toBeGreaterThan(vehicle === 'supercar' ? 1.1 : 1.2)
@@ -298,7 +301,7 @@ test('the bus steering rim stays in front of the dashboard in the seated driving
   const ray = new THREE.Raycaster()
   for (const aspect of [16 / 9, 9 / 16]) {
     const camera = new THREE.PerspectiveCamera(68, aspect, 0.1, 3600)
-    new DrivingCamera(camera).update({ x: 0, y: 0, s: 0, yaw: 0, speed: 20 }, world, 'bonnet', 0)
+    new DrivingCamera(camera).update({ x: 0, y: 0, s: 0, yaw: 0, speed: 20 }, world, 'cockpit', 0)
     camera.updateMatrixWorld()
     for (const steering of [-0.3, 0, 0.3]) {
       suspension.updateSteering(steering)
@@ -361,16 +364,25 @@ test.each(['motorcycle', 'bus', 'pickup', 'hatchback'] as const)(
     const needle = model.firstPerson.getObjectByName('speed-needle')
     if (!needle) throw new Error('Speed instrument missing')
     model.update(suspension.wheels, false, false, 0)
-    const stopped = needle.rotation.y
+    const stopped = needle.rotation.z
     model.update(suspension.wheels, false, false, 25)
-    const moving = needle.rotation.y
+    const moving = needle.rotation.z
     expect(moving).toBeLessThan(stopped)
     model.update(suspension.wheels, false, false, -25)
-    expect(needle.rotation.y).toBe(moving)
-    model.update(suspension.wheels, false, false, 70)
-    const maximum = needle.rotation.y
-    model.update(suspension.wheels, false, false, 120)
-    expect(needle.rotation.y).toBe(maximum)
+    expect(needle.rotation.z).toBe(moving)
+    model.update(suspension.wheels, false, false, 90)
+    const maximum = needle.rotation.z
+    model.update(suspension.wheels, false, false, 150)
+    expect(needle.rotation.z).toBe(maximum)
+    const bars = model.firstPerson.getObjectByName('handlebars')
+    if (bars) {
+      suspension.updateSteering(0.2)
+      model.update(suspension.wheels, false, false, 25)
+      expect(bars.rotation.y).toBeGreaterThan(0)
+      suspension.updateSteering(0)
+      model.update(suspension.wheels, false, false, 25)
+      expect(bars.rotation.y).toBe(0)
+    }
     const wheel = model.firstPerson.getObjectByName('steering-wheel')
     if (wheel) {
       suspension.updateSteering(0.2)
@@ -493,36 +505,36 @@ test('coach wheel openings clear full suspension travel and Ackermann steering',
   model.dispose()
 })
 
-test.each(vehicles)('%s bonnet view shows a vehicle anchor below the road sightline', (vehicle) => {
-  const world = new World({ ...defaults, vehicle })
-  const s = levelRoad(world, 0)
-  const road = world.road(s)
-  const subject = { x: road.x, y: road.y, s, yaw: road.yaw, speed: 0 }
-  const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
-  new DrivingCamera(camera).update(subject, world, 'bonnet', 1 / 60)
-  camera.updateMatrixWorld()
-  const model = createVehicleModel(world.settings)
-  model.group.position.set(subject.x, subject.y, -subject.s)
-  model.group.rotation.y = subject.yaw
-  model.setExteriorVisible(false)
-  model.group.updateMatrixWorld(true)
-  const points: THREE.Vector3[] = []
-  model.firstPerson.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return
-    const position = object.geometry.getAttribute('position')
-    for (let i = 0; i < position.count; i++) {
-      const point = new THREE.Vector3()
-        .fromBufferAttribute(position, i)
-        .applyMatrix4(object.matrixWorld)
-        .project(camera)
-      if (Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1)
-        points.push(point)
+test.each(vehicles)(
+  '%s bonnet view keeps the road sightline clear above a visible cockpit',
+  (vehicle) => {
+    const world = new World({ ...defaults, vehicle })
+    const s = levelRoad(world, 0)
+    const road = world.road(s)
+    const subject = { x: road.x, y: road.y, s, yaw: road.yaw, speed: 0 }
+    const model = createVehicleModel(world.settings)
+    model.group.position.set(subject.x, subject.y, -subject.s)
+    model.group.rotation.y = subject.yaw
+    model.setExteriorVisible(false)
+    model.group.updateMatrixWorld(true)
+    const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
+    const view = new DrivingCamera(camera)
+    view.mount = model.group
+    view.update(subject, world, 'cockpit', 1 / 60)
+    camera.updateMatrixWorld()
+    const ray = new THREE.Raycaster()
+    const hits = (x: number, y: number) => {
+      ray.setFromCamera(new THREE.Vector2(x, y), camera)
+      return ray.intersectObject(model.firstPerson, true).length > 0
     }
-  })
-  expect(points.length).toBeGreaterThan(0)
-  expect(points.every((point) => point.y < -0.25)).toBe(true)
-  model.dispose()
-})
+    for (let x = -0.16; x <= 0.2; x += 0.04)
+      for (let y = 0; y <= 0.25; y += 0.05) expect(hits(x, y)).toBe(false)
+    let below = 0
+    for (let x = -0.9; x <= 0.9; x += 0.1) if (hits(x, -0.9)) below++
+    expect(below).toBeGreaterThan(vehicle === 'motorcycle' ? 2 : 12)
+    model.dispose()
+  },
+)
 
 test('a switched vehicle eases down onto the road without bouncing and settles exactly', () => {
   const start = arrivalPose(0)
@@ -540,3 +552,61 @@ test('a switched vehicle eases down onto the road without bouncing and settles e
   expect(arrivalPose(vehicleArrival.duration)).toEqual({ lift: 0, scale: 1 })
   expect(arrivalPose(vehicleArrival.duration * 4)).toEqual({ lift: 0, scale: 1 })
 })
+
+test.each(['touring', 'roadster', 'hatchback', 'pickup', 'supercar', 'bus'] as const)(
+  '%s right-hand drive moves the seat, wheel and cluster to the right',
+  (vehicle) => {
+    for (const rightHandDrive of [false, true]) {
+      const model = createVehicleModel({ ...defaults, vehicle, rightHandDrive })
+      model.group.updateMatrixWorld(true)
+      const wheel = model.firstPerson.getObjectByName('steering-wheel')
+      const speed = model.firstPerson.getObjectByName('speed-needle')
+      if (!wheel || !speed) throw new Error('Cockpit is incomplete')
+      const side = rightHandDrive ? 1 : -1
+      expect(wheel.getWorldPosition(new THREE.Vector3()).x * side).toBeGreaterThan(0.25)
+      expect(speed.getWorldPosition(new THREE.Vector3()).x * side).toBeGreaterThan(0.1)
+      expect(driverEye(vehicle, 'bullet350', rightHandDrive).x * side).toBeGreaterThan(0.25)
+      model.dispose()
+    }
+  },
+)
+
+test.each(['touring', 'supercar', 'bus', 'motorcycle'] as const)(
+  '%s software cockpit releases its printed dials with the model',
+  (vehicle) => {
+    const idle = () => {}
+    const context = {
+      fillStyle: '',
+      translate: idle,
+      scale: idle,
+      rotate: idle,
+      save: idle,
+      restore: idle,
+      fillRect: idle,
+      beginPath: idle,
+      moveTo: idle,
+      lineTo: idle,
+      closePath: idle,
+      fill: idle,
+      getImageData: () => ({ data: new Uint8ClampedArray(512 * 512 * 4) }),
+    }
+    const canvas = { width: 0, height: 0, getContext: () => context }
+    Object.assign(globalThis, { document: { createElement: () => canvas } })
+    try {
+      const model = createVehicleModel({ ...defaults, vehicle }, true)
+      const printed: THREE.Material[] = []
+      model.firstPerson.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.name === 'printed-dial')
+          printed.push(object.material as THREE.Material)
+      })
+      expect(printed.length).toBeGreaterThan(0)
+      const released = new Set<THREE.Material>()
+      for (const material of printed)
+        material.addEventListener('dispose', () => released.add(material))
+      model.dispose()
+      expect(released.size).toBe(printed.length)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  },
+)

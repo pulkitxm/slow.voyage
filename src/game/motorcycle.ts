@@ -46,12 +46,18 @@ export function bikeLooks(grime: GrimeUniforms) {
   const paint = shaded()
   const lamp = new THREE.MeshStandardMaterial()
   for (const grimy of [plated, paint, lamp]) applyGrime(grimy, grime)
-  const materials = [plain, clear, bare, plated, paint, lamp]
+  const trim = new THREE.MeshStandardMaterial()
+  const lens = new THREE.MeshStandardMaterial({ transparent: true })
+  const screen = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide })
+  const materials = [plain, clear, bare, plated, paint, lamp, trim, lens, screen]
   return {
     specimens: (): Specimen[] => [
       ...[plain, clear, bare, plated, paint].map((material) => ({ material, rgba: true })),
       { material: paint },
       { material: lamp },
+      { material: trim },
+      { material: lens },
+      { material: screen },
     ],
     dispose: () => {
       for (const material of materials) material.dispose()
@@ -85,6 +91,8 @@ export class MotorcycleModel {
   wheelPivots: THREE.Group[] = []
   radii: number[] = []
   exteriorVisible = true
+  private rider: THREE.Object3D | null = null
+  private riderVisible = true
   loaded: Promise<boolean>
   private owned = new Set<THREE.Material>()
   private placeholder = new THREE.Group()
@@ -145,7 +153,7 @@ export class MotorcycleModel {
       Math.PI * 0.5
     part(new THREE.BoxGeometry(0.1, 0.05, 0.05), this.brake, [0, 0.7, 1.255])
     this.exterior.add(this.placeholder)
-    this.bonnet = createBonnet(settings.vehicle, this.body, this.trim, software)
+    this.bonnet = createBonnet(settings, this.body, this.trim, software)
     this.firstPerson = this.bonnet.group
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((object) => {
@@ -231,13 +239,25 @@ export class MotorcycleModel {
         : dress(part, part.material)
       if (part.geometry.hasAttribute('color')) this.body.vertexColors = true
     }
-    for (const part of parts) {
+    this.fillPaintColours(parts)
+    this.body.needsUpdate = true
+    if (heads.length) this.headlightPositions = [averaged(heads)]
+    if (tails.length) this.tailLightPositions = [averaged(tails)]
+    this.placeholder.removeFromParent()
+    this.disposeGroup(this.placeholder)
+    this.exterior.add(shell)
+    this.rider = shell.getObjectByName('Rider') ?? null
+    if (this.rider) this.rider.visible = this.riderVisible
+  }
+  fillPaintColours(parts: readonly THREE.Mesh[] = []) {
+    const painted = [...parts]
+    this.firstPerson.traverse((part) => {
+      if (part instanceof THREE.Mesh && !(part instanceof THREE.InstancedMesh)) painted.push(part)
+    })
+    if (!this.body.vertexColors) return
+    for (const part of painted) {
       const paints = Array.isArray(part.material) ? part.material : [part.material]
-      if (
-        this.body.vertexColors &&
-        paints.includes(this.body) &&
-        !part.geometry.hasAttribute('color')
-      )
+      if (paints.includes(this.body) && !part.geometry.hasAttribute('color'))
         part.geometry.setAttribute(
           'color',
           new THREE.BufferAttribute(
@@ -246,12 +266,10 @@ export class MotorcycleModel {
           ),
         )
     }
-    this.body.needsUpdate = true
-    if (heads.length) this.headlightPositions = [averaged(heads)]
-    if (tails.length) this.tailLightPositions = [averaged(tails)]
-    this.placeholder.removeFromParent()
-    this.disposeGroup(this.placeholder)
-    this.exterior.add(shell)
+  }
+  setRiderVisible(visible: boolean) {
+    this.riderVisible = visible
+    if (this.rider) this.rider.visible = visible
   }
   setExteriorVisible(visible: boolean) {
     if (this.exteriorVisible === visible) return
@@ -259,8 +277,16 @@ export class MotorcycleModel {
     this.exterior.visible = visible
     this.firstPerson.visible = !visible
   }
-  update(wheels: readonly WheelState[], braking: boolean, night: boolean, speed: number) {
-    this.bonnet.update(speed, wheels.find((wheel) => wheel.front)?.steering ?? 0, night)
+  update(
+    wheels: readonly WheelState[],
+    braking: boolean,
+    night: boolean,
+    speed: number,
+    rpm = 0,
+    gear = 1,
+  ) {
+    const steering = wheels.find((wheel) => wheel.front)?.steering ?? 0
+    this.bonnet.update({ speed, rpm, gear, steering, night })
     for (let i = 0; i < wheels.length; i++) {
       const state = wheels[i],
         pivot = this.wheelPivots[i],

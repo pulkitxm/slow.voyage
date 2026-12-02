@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
-import type * as THREE from 'three'
+import * as THREE from 'three'
 import { GrimeUniforms } from './grime'
-import { bikeLooks } from './motorcycle'
+import { bikeLooks, MotorcycleModel } from './motorcycle'
+import { defaults } from './world'
 
 test('bike looks warm every shader a dressed bike draws', () => {
   const looks = bikeLooks(new GrimeUniforms())
@@ -23,7 +24,21 @@ test('bike looks warm every shader a dressed bike draws', () => {
       'true true false -skyline-detailed',
       'true true false -skyline-detailed-grime-seated',
       'true true true ',
+      'false false false ',
+      'false false true ',
+      'false false true ',
     ].sort(),
   )
   looks.dispose()
+})
+
+test('a dressed bike keeps its painted saddle parts coloured when paint switches to vertex colours', () => {
+  const model = new MotorcycleModel({ ...defaults, vehicle: 'motorcycle' })
+  model.body.vertexColors = true
+  model.fillPaintColours()
+  model.firstPerson.traverse((part) => {
+    if (part instanceof THREE.Mesh && part.material === model.body)
+      expect(part.geometry.hasAttribute('color')).toBe(true)
+  })
+  model.dispose()
 })

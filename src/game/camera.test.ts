@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { cameraSlope, DrivingCamera } from './camera'
+import { driverEye, hoodEye } from './driver-eye'
 import { hillGrade, swellGrade } from './field'
 import { renderedGround } from './ground-fixture'
 import { landscapeIds, landscapeProfiles } from './landscapes'
@@ -283,7 +284,7 @@ test('a paused camera holds perfectly still after a crash at speed', () => {
 
 test.each(vehicles)('%s follow views look past the car up and down steep slopes', (vehicle) => {
   const model = createVehicleModel({ ...defaults, vehicle })
-  const roof = new THREE.Box3().setFromObject(model.group).max.y
+  const roof = new THREE.Box3().setFromObject(model.exterior ?? model.group).max.y
   model.dispose()
   const pose = (grade: number, mode: 'chase' | 'cinematic') => {
     const world = new World({ ...defaults, vehicle })
@@ -345,3 +346,47 @@ test.each(landscapeIds)(
     expect(hills * hillGrade + swell * swellGrade).toBeLessThan(cameraSlope.road * 0.85)
   },
 )
+
+test.each(vehicles)(
+  '%s bonnet eye stays fixed in the cabin through turns, leans and origin shifts',
+  (vehicle) => {
+    const world = new World({ ...defaults, vehicle })
+    const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
+    const view = new DrivingCamera(camera)
+    const shifted = new THREE.Group()
+    shifted.position.z = 2048
+    const mount = new THREE.Group()
+    mount.rotation.order = 'YXZ'
+    shifted.add(mount)
+    view.mount = mount
+    const eye = driverEye(vehicle)
+    const subject = { x: 0, y: 0, s: 0, yaw: 0, speed: 30 }
+    for (let step = 0; step < 240; step++) {
+      subject.yaw += 1.4 / 60
+      subject.s += (subject.speed * Math.cos(subject.yaw)) / 60
+      subject.x -= (subject.speed * Math.sin(subject.yaw)) / 60
+      mount.position.set(subject.x, 0, -subject.s)
+      mount.rotation.set(Math.sin(step / 9) * 0.06, subject.yaw, Math.sin(step / 13) * 0.5)
+      shifted.updateMatrixWorld(true)
+      view.update(subject, world, 'cockpit', 1 / 60)
+      const seated = new THREE.Vector3(eye.x, eye.y, eye.z).applyMatrix4(mount.matrix)
+      expect(camera.position.distanceTo(seated)).toBeLessThan(1e-6)
+    }
+  },
+)
+
+test.each(vehicles)('%s bonnet camera rides ahead of the driver on the hood', (vehicle) => {
+  const world = new World({ ...defaults, vehicle })
+  const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
+  const view = new DrivingCamera(camera)
+  const subject = { x: 0, y: 0, s: 0, yaw: 0, speed: 20 }
+  view.update(subject, world, 'bonnet', 1 / 60)
+  const hood = hoodEye(vehicle)
+  expect(camera.position.distanceTo(new THREE.Vector3(hood.x, hood.y, hood.z))).toBeLessThan(1e-6)
+  view.hood = { x: 0, y: 1.5, z: -1 }
+  view.update(subject, world, 'bonnet', 1 / 60)
+  expect(camera.position.distanceTo(new THREE.Vector3(0, 1.5, -1))).toBeLessThan(1e-6)
+  view.update(subject, world, 'cockpit', 1 / 60)
+  const seat = driverEye(vehicle)
+  expect(camera.position.distanceTo(new THREE.Vector3(seat.x, seat.y, seat.z))).toBeLessThan(1e-6)
+})
