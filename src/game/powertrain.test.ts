@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'bun:test'
 import { neutralInput } from './controls'
 import { CarPhysics, type Input } from './physics'
-import { engineProfiles, Gearbox, torqueShare } from './powertrain'
+import { engineProfiles, Gearbox, supercarProfiles, torqueShare } from './powertrain'
 import { vehicleMetrics } from './vehicles'
 import { defaults, type Settings, type Vehicle, World } from './world'
 
@@ -107,6 +107,25 @@ describe('gearbox', () => {
     }
     hold(gearbox, 0, 0, 3)
     expect(gearbox.gear).toBe(1)
+  })
+
+  it.each([
+    ...vehicles.map((vehicle) => [vehicle, engineProfiles[vehicle]] as const),
+    ...Object.entries(supercarProfiles),
+  ])('%s keeps climbing one gear at a time through a brief lift', (_name, profile) => {
+    const top = (profile.gearTops.at(-1) ?? 1) * 0.9
+    for (let lift = 1; lift < 24; lift += 0.5) {
+      const gearbox = new Gearbox(profile)
+      const readout: string[] = []
+      for (let t = 0, speed = 0; speed < top; t += step) {
+        speed += 4 * step
+        gearbox.update(speed, t > lift && t < lift + 0.3 ? 0 : 1, step)
+        if (gearbox.label(speed) !== readout.at(-1)) readout.push(gearbox.label(speed))
+      }
+      const gears = readout.filter((label) => label !== 'N').map(Number)
+      for (let index = 1; index < gears.length; index++)
+        expect(gears[index]).toBe((gears[index - 1] ?? 0) + 1)
+    }
   })
 
   it('kicks down a gear when the throttle is floored at low revs', () => {

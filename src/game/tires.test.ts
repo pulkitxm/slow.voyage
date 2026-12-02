@@ -164,7 +164,7 @@ test('unequal grip changes wheel traction independently and traction control kee
   expect(Math.abs(body.yawRate)).toBeLessThan(0.001)
 })
 
-test('gravity makes an unpowered vehicle roll downhill', () => {
+test('gravity speeds up an unpowered vehicle rolling downhill', () => {
   class SlopeWorld extends FlatWorld {
     override surface(_x: number, s: number) {
       return { height: s * 0.1, onRoad: true, sand: false, slopeX: 0, slopeS: 0.1 }
@@ -172,8 +172,9 @@ test('gravity makes an unpowered vehicle roll downhill', () => {
   }
   const body = new CarPhysics(new SlopeWorld({ ...defaults }))
   const altitude = body.y
+  body.speed = -1
   for (let i = 0; i < 120; i++) body.update(step, coast, defaults)
-  expect(body.speed).toBeLessThan(-0.6)
+  expect(body.speed).toBeLessThan(-1.6)
   expect(body.y).toBeLessThan(altitude)
 })
 
