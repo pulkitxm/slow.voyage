@@ -16,6 +16,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { type BikeExhaust, bikeExhaustCatalog, exhaustsFor } from '../game/bike-exhausts'
 import { brakeSpecs } from '../game/brakes'
 import { bodyFor, bodyNamed, carSlug } from '../game/car-bodies'
+import { supercarPicture } from '../game/car-pictures'
 import { assistanceLabels } from '../game/controls'
 import { cruiseLimits } from '../game/cruise'
 import {
@@ -39,7 +40,7 @@ import { type BikeId, bikeIds, bikeName, bikes, royalEnfield } from '../game/mot
 import { type SupercarModel, supercarModels, supercarTrims } from '../game/supercars'
 import { vehicleNames } from '../game/vehicles'
 import type { EngineId, Settings, Vehicle } from '../game/world'
-import { CarPicture, supercarPicture } from './CarPicture'
+import { CarPicture } from './CarPicture'
 import { ControllerMapping } from './ControllerMapping'
 import { IconButton } from './IconButton'
 import {

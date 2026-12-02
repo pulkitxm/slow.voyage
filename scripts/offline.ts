@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { carPictureFor } from '../src/components/CarPicture'
+import { carPictureFor } from '../src/game/car-pictures'
 import { defaults } from '../src/game/world'
 
 const root = 'dist/client'

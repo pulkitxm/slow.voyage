@@ -25,7 +25,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { carPictureFor, warmCarPicture } from './components/CarPicture'
 import {
   Cluster,
   MouseBar,
@@ -41,6 +40,7 @@ import { IconButton } from './components/IconButton'
 import { Modal } from './components/Modal'
 import { SettingsPanel } from './components/SettingsPanel'
 import { bodyFor } from './game/car-bodies'
+import { carPictureFor, warmCarPicture } from './game/car-pictures'
 import { assistanceLabels } from './game/controls'
 import { fitCar } from './game/engines'
 import { freshSeed } from './game/settings'
@@ -129,7 +129,7 @@ export function Drive() {
   }, [telemetry])
   const shownPicture = carPictureFor(settings)
   useEffect(() => {
-    if (started) warmCarPicture(shownPicture)
+    if (started) void warmCarPicture(shownPicture)
   }, [started, shownPicture])
   return (
     <main
