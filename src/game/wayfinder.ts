@@ -1,5 +1,5 @@
 import { type Footprint, railAt, railFaces, rideable, type Trunk, terrainBounds } from './collision'
-import { roadCoordinates } from './road'
+import { roadCoordinates, roadPoint } from './road'
 import { clamp, type World } from './world'
 
 export const wayfinding = {
@@ -7,8 +7,8 @@ export const wayfinding = {
   margin: 0.4,
   overhang: 0.3,
   berth: 2.2,
-  across: { least: 36, most: 90, beyond: 30 },
-  spans: [60, 150, 280],
+  beyond: 30,
+  spans: [60, 150, 300, 520],
   roll: 0.85,
   steep: terrainBounds.steep * 0.9,
   wade: 0.2,
@@ -42,10 +42,13 @@ export interface Way {
   x: number[]
   s: number[]
   tight: number[]
+  left: number[]
   joinS: number
 }
 
 interface Ground {
+  x: number
+  s: number
   height: number
   slopeX: number
   slopeS: number
@@ -140,25 +143,27 @@ export class Wayfinder {
     const key = (i + 1048576) * 2097152 + (j + 1048576)
     const known = this.ground.get(key)
     if (known) return known
-    const x = i * wayfinding.cell
-    const s = j * wayfinding.cell
-    const surface = world.surface(x, s)
-    const frame = roadCoordinates(world, x, s)
+    const distance = i * wayfinding.cell
+    const along = j * wayfinding.cell
+    const point = roadPoint(world.road(along), along, distance)
+    const surface = world.surface(point.x, point.s)
     const faces = railFaces(world.roadway)
-    const side = Math.sign(frame.distance) || 1
-    const across = Math.abs(frame.distance)
+    const side = Math.sign(distance) || 1
+    const across = Math.abs(distance)
     const railed =
       across > faces.inner - 3.5 &&
       across < faces.outer + 3.5 &&
-      (railAt(world, frame.s, side) ||
-        railAt(world, frame.s - wayfinding.railEnd, side) ||
-        railAt(world, frame.s + wayfinding.railEnd, side))
+      (railAt(world, along, side) ||
+        railAt(world, along - wayfinding.railEnd, side) ||
+        railAt(world, along + wayfinding.railEnd, side))
     const ground = {
+      x: point.x,
+      s: point.s,
       height: surface.height,
       slopeX: surface.slopeX,
       slopeS: surface.slopeS,
-      distance: frame.distance,
-      along: frame.s,
+      distance,
+      along,
       railed,
     }
     this.ground.set(key, ground)
@@ -166,19 +171,18 @@ export class Wayfinder {
   }
 
   blockedAt(world: World, x: number, s: number, solids: readonly Trunk[], wheelRadius: number) {
-    const ground = this.sample(
-      world,
-      Math.round(x / wayfinding.cell),
-      Math.round(s / wayfinding.cell),
-    )
     const exact = world.surface(x, s)
     if (Math.hypot(exact.slopeX, exact.slopeS) > terrainBounds.steep) return true
     if (terrainBounds.waterLevel - exact.height > terrainBounds.wadeDepth) return true
-    if (ground.railed) {
-      const faces = railFaces(world.roadway)
-      const across = Math.abs(roadCoordinates(world, x, s).distance)
-      if (across > faces.inner - 0.3 && across < faces.outer + 0.3) return true
-    }
+    const frame = roadCoordinates(world, x, s)
+    const faces = railFaces(world.roadway)
+    const across = Math.abs(frame.distance)
+    if (
+      across > faces.inner - 0.3 &&
+      across < faces.outer + 0.3 &&
+      railAt(world, frame.s, Math.sign(frame.distance) || 1)
+    )
+      return true
     for (const solid of solids)
       if (
         !rideable(solid, wheelRadius) &&
@@ -194,16 +198,13 @@ export class Wayfinder {
     const halfWidth = world.roadway.halfWidth
     const faces = railFaces(world.roadway)
     const here = roadCoordinates(world, request.x, request.s)
-    const out = Math.abs(here.distance)
-    const across = wayfinding.across
-    const wide = clamp(out * 0.6 + across.beyond, across.least, across.most)
     const span = request.span ?? (wayfinding.spans[0] as number)
-    const foot = world.road(here.s)
-    const centreX = (request.x + foot.x) / 2
-    const centreS = (request.s + here.s) / 2 + wayfinding.ahead * 0.5
-    const i0 = Math.floor((centreX - wide) / cell)
-    const j0 = Math.floor((centreS - span) / cell)
-    const columns = Math.ceil((2 * wide) / cell) + 1
+    const beyond = wayfinding.beyond
+    const low = Math.min(here.distance - beyond, -halfWidth - 4)
+    const high = Math.max(here.distance + beyond, halfWidth + 4)
+    const i0 = Math.floor(low / cell)
+    const j0 = Math.floor((here.s + wayfinding.ahead * 0.5 - span) / cell)
+    const columns = Math.ceil((high - low) / cell) + 1
     const rows = Math.ceil((2 * span) / cell) + 1
     const total = columns * rows
     const blocked = new Uint8Array(total)
@@ -222,8 +223,7 @@ export class Wayfinder {
         const j = j0 + b
         const ground = this.sample(world, i, j)
         grounds[index] = ground
-        const s = j * cell
-        if (s < wallLine) blocked[index] = 1
+        if (ground.along < wallLine) blocked[index] = 1
         if (Math.hypot(ground.slopeX, ground.slopeS) > wayfinding.steep) blocked[index] = 1
         const depth = terrainBounds.waterLevel - ground.height
         if (depth > terrainBounds.wadeDepth - wayfinding.wade) blocked[index] = 1
@@ -238,15 +238,20 @@ export class Wayfinder {
         }
       }
     const stamp = (x: number, s: number, core: number, berth: number, cost: number) => {
+      const frame = roadCoordinates(world, x, s)
+      const d = frame.distance
+      const u = frame.s
       const outer = core + berth
-      const fromA = Math.max(0, Math.floor((x - outer) / cell) - i0)
-      const toA = Math.min(columns - 1, Math.ceil((x + outer) / cell) - i0)
-      const fromB = Math.max(0, Math.floor((s - outer) / cell) - j0)
-      const toB = Math.min(rows - 1, Math.ceil((s + outer) / cell) - j0)
+      if (d < low - outer || d > high + outer) return
+      const fromA = Math.max(0, Math.floor((d - outer) / cell) - i0)
+      const toA = Math.min(columns - 1, Math.ceil((d + outer) / cell) - i0)
+      const fromB = Math.max(0, Math.floor((u - outer) / cell) - j0)
+      const toB = Math.min(rows - 1, Math.ceil((u + outer) / cell) - j0)
       for (let a = fromA; a <= toA; a++)
         for (let b = fromB; b <= toB; b++) {
-          const gap = Math.hypot((i0 + a) * cell - x, (j0 + b) * cell - s)
           const index = a * rows + b
+          const ground = grounds[index] as Ground
+          const gap = Math.hypot(ground.x - x, ground.s - s)
           if (gap < core) blocked[index] = Math.max(blocked[index] as number, 1)
           else if (gap < outer) {
             const near = (cost * (outer - gap)) / berth
@@ -255,25 +260,28 @@ export class Wayfinder {
           }
         }
     }
-    const minX = i0 * cell
-    const maxX = (i0 + columns) * cell
-    const minS = j0 * cell
-    const maxS = (j0 + rows) * cell
+    const firstS = j0 * cell - 30
+    const lastS = (j0 + rows) * cell + 30
     for (const solid of request.solids) {
-      if (solid.x < minX - 4 || solid.x > maxX + 4 || solid.s < minS - 4 || solid.s > maxS + 4)
-        continue
+      if (solid.s < firstS || solid.s > lastS) continue
       if (rideable(solid, request.wheelRadius)) stamp(solid.x, solid.s, 0, solid.radius + 1, 3)
       else stamp(solid.x, solid.s, solid.radius + body, wayfinding.berth, 6)
     }
     for (const mark of request.marks) stamp(mark.x, mark.s, mark.radius, wayfinding.berth, 6)
-    const startA = clamp(Math.round(request.x / cell) - i0, 0, columns - 1)
-    const startB = clamp(Math.round(request.s / cell) - j0, 0, rows - 1)
+    const railMiddle = (faces.inner + faces.outer) / 2
+    const startA = clamp(Math.round(here.distance / cell) - i0, 0, columns - 1)
+    const startB = clamp(Math.round(here.s / cell) - j0, 0, rows - 1)
     if (blocked[startA * rows + startB])
       for (let a = startA - 1; a <= startA + 1; a++)
         for (let b = startB - 1; b <= startB + 1; b++) {
           if (a < 0 || b < 0 || a >= columns || b >= rows) continue
           const index = a * rows + b
-          if (blocked[index] !== 1) continue
+          const ground = grounds[index] as Ground
+          const sameSide =
+            Math.sign(Math.abs(ground.distance) - railMiddle) ===
+              Math.sign(Math.abs(here.distance) - railMiddle) &&
+            Math.sign(ground.distance) === Math.sign(here.distance)
+          if (!blocked[index] || (blocked[index] === 2 && !sameSide)) continue
           blocked[index] = 0
           penalty[index] = (penalty[index] as number) + 8
         }
@@ -324,11 +332,13 @@ export class Wayfinder {
           if (cut) continue
         }
         const there = grounds[next] as Ground
-        const length = Math.hypot(da, db) * cell
+        const dx = there.x - ground.x
+        const ds = there.s - ground.s
+        const length = Math.max(0.3, Math.hypot(dx, ds))
         const rise = (there.height - ground.height) / length
         const slopeX = (ground.slopeX + there.slopeX) / 2
         const slopeS = (ground.slopeS + there.slopeS) / 2
-        const roll = Math.abs((slopeX * db - slopeS * da) / Math.hypot(da, db))
+        const roll = Math.abs(slopeX * ds - slopeS * dx) / length
         const onRoad = Math.abs(there.distance) < halfWidth && Math.abs(ground.distance) < halfWidth
         if (!onRoad && (rise > climb || -rise > wayfinding.steep || roll > wayfinding.roll))
           continue
@@ -359,10 +369,12 @@ export class Wayfinder {
       const q = cellOf(toIndex)
       const da = q.a - p.a
       const db = q.b - p.b
-      const length = Math.hypot(da, db)
-      const ua = da / length
-      const ub = db / length
-      const samples = Math.ceil(length * 2)
+      const start = grounds[fromIndex] as Ground
+      const end = grounds[toIndex] as Ground
+      const length = Math.max(0.3, Math.hypot(end.x - start.x, end.s - start.s))
+      const ux = (end.x - start.x) / length
+      const us = (end.s - start.s) / length
+      const samples = Math.ceil(Math.hypot(da, db) * 2)
       let previous = grounds[fromIndex] as Ground
       for (let k = 1; k <= samples; k++) {
         const index =
@@ -370,8 +382,8 @@ export class Wayfinder {
         if (blocked[index] || (penalty[index] as number) > 2) return false
         const ground = grounds[index] as Ground
         if (Math.abs(ground.distance) >= halfWidth) {
-          const rise = ((ground.height - previous.height) * samples) / (length * cell)
-          const roll = Math.abs(ground.slopeX * ub - ground.slopeS * ua)
+          const rise = ((ground.height - previous.height) * samples) / length
+          const roll = Math.abs(ground.slopeX * us - ground.slopeS * ux)
           if (rise > climb * 0.85 || -rise > wayfinding.steep * 0.8 || roll > wayfinding.roll * 0.8)
             return false
         }
@@ -384,9 +396,9 @@ export class Wayfinder {
     while (anchor < chain.length - 1) {
       let next = anchor + 1
       for (let j = chain.length - 1; j > anchor + 1; j--) {
-        const p = cellOf(chain[anchor] as number)
-        const q = cellOf(chain[j] as number)
-        if (Math.hypot(q.a - p.a, q.b - p.b) * cell > wayfinding.shortcut) continue
+        const near = grounds[chain[anchor] as number] as Ground
+        const far = grounds[chain[j] as number] as Ground
+        if (Math.hypot(far.x - near.x, far.s - near.s) > wayfinding.shortcut) continue
         if (straight(chain[anchor] as number, chain[j] as number)) {
           next = j
           break
@@ -413,8 +425,9 @@ export class Wayfinder {
               Math.round(p.b + ((b - p.b) * m) / steps)
           ] as number,
         )
-      xs.push((i0 + a) * cell)
-      ss.push((j0 + b) * cell)
+      const ground = grounds[index] as Ground
+      xs.push(ground.x)
+      ss.push(ground.s)
       tight.push(crowd)
     }
     xs[0] = request.x
@@ -427,6 +440,14 @@ export class Wayfinder {
       ss.push(joined.along + ahead + lane * Math.sin(road.yaw))
       tight.push(0)
     }
-    return { x: xs, s: ss, tight, joinS: joined.along }
+    const left = new Array<number>(xs.length).fill(0)
+    for (let k = xs.length - 2; k >= 0; k--)
+      left[k] =
+        (left[k + 1] as number) +
+        Math.hypot(
+          (xs[k + 1] as number) - (xs[k] as number),
+          (ss[k + 1] as number) - (ss[k] as number),
+        )
+    return { x: xs, s: ss, tight, left, joinS: joined.along }
   }
 }

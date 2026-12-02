@@ -1,13 +1,25 @@
 import { planBoulders, planFlora } from './boulders'
-import { type Trunk, trunkRadius } from './collision'
+import { bodyFootprint } from './car-bodies'
+import { type Trunk, terrainBounds, trunkRadius } from './collision'
 import { garageClearing, garageFrame, garageSolids, garagesNear } from './garages'
+import { surfaceGrip } from './grip'
 import { groundLayout } from './ground-grid'
 import { landmarkFootprints, landmarksBetween } from './landmarks'
+import { type Landscape, landscapeIds } from './landscapes'
 import { CarPhysics } from './physics'
-import { Pilot } from './pilot'
+import { Pilot, roaming } from './pilot'
 import { guardrailAt, roadCoordinates, roadPoint } from './road'
 import { cragFootprint, waterfallClearing, waterfallsNear } from './waterfalls'
-import { angleDifference, defaults, random, type Settings, World } from './world'
+import { Wayfinder, wayfinding } from './wayfinder'
+import {
+  angleDifference,
+  defaults,
+  random,
+  type Settings,
+  type Vehicle,
+  vehicles,
+  World,
+} from './world'
 
 const step = 1 / 120
 
@@ -90,9 +102,11 @@ export interface Trial {
 export interface Outcome {
   name: string
   rejoined: number
+  deadline: number
   advanced: number
   longestStall: number
   hits: number
+  rescues: number
   finalOffset: number
   finalHeading: number
   passed: boolean
@@ -110,7 +124,15 @@ export interface Outcome {
   }[]
 }
 
-export const verdict = { rejoinBy: 30, advance: 120, stall: 6, stallDistance: 2 }
+export const verdict = {
+  rejoinBy: 30,
+  perMetre: 0.5,
+  slowVehicle: { bus: 20 } as Partial<Record<Vehicle, number>>,
+  advance: 120,
+  stall: 6,
+  stallDistance: 2,
+  joinTail: 24,
+}
 
 export function place(car: CarPhysics, spot: Placement) {
   car.reset(spot.s)
@@ -127,6 +149,28 @@ export function sideSpot(world: World, s: number, across: number, facing: number
   return { x: point.x, s: point.s, yaw: road.yaw + facing }
 }
 
+function routeLength(car: CarPhysics) {
+  const settings = car.world.settings
+  const finder = new Wayfinder()
+  const solids = [...car.trunks(car.s - 200, car.x), ...car.trunks(car.s + 200, car.x)]
+  for (const span of wayfinding.spans) {
+    const way = finder.find({
+      world: car.world,
+      x: car.x,
+      s: car.s,
+      footprint: bodyFootprint(settings),
+      wheelRadius: car.suspension.metrics.wheelRadius,
+      solids,
+      wall: car.wall,
+      climb: surfaceGrip(settings, false) * roaming.climb,
+      marks: [],
+      span,
+    })
+    if (way) return (way.left[0] as number) - verdict.joinTail
+  }
+  return 0
+}
+
 export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
   const settings: Settings = { ...defaults, ...trial.settings }
   const world = new World(settings)
@@ -140,7 +184,12 @@ export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
   const spot = trial.place(world)
   place(car, spot)
   car.wall = trial.wall ?? spot.s - 250
-  const seconds = trial.seconds ?? 70
+  const seconds = trial.seconds ?? 100
+  const startOffset = Math.abs(roadCoordinates(world, car.x, car.s).distance)
+  const deadline =
+    verdict.rejoinBy +
+    verdict.perMetre * Math.max(startOffset - world.roadway.halfWidth, routeLength(car)) +
+    (verdict.slowVehicle[settings.vehicle] ?? 0)
   let rejoined = Number.NaN
   let rejoinS = 0
   let longestStall = 0
@@ -192,16 +241,19 @@ export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
   const advanced = Number.isNaN(rejoined) ? 0 : frame.s - rejoinS
   const passed =
     !Number.isNaN(rejoined) &&
-    rejoined < verdict.rejoinBy &&
+    rejoined < deadline &&
     advanced > verdict.advance &&
     longestStall === 0 &&
+    pilot.rescues === 0 &&
     Number.isFinite(car.x + car.s)
   return {
     name: trial.name,
     rejoined,
+    deadline,
     advanced,
     longestStall,
     hits: car.hits - startHits,
+    rescues: pilot.rescues,
     finalOffset: frame.distance,
     finalHeading: angleDifference(car.yaw, frame.road.yaw),
     passed,
@@ -396,4 +448,39 @@ if (caged) {
   const world = new World({ ...defaults })
   const spot = sideSpot(world, 700, 22, 0)
   caged.extra = ring(spot.x, spot.s, 9, spot.yaw + Math.PI)
+}
+
+export function randomTrials(count: number, seed = 1): Trial[] {
+  const rng = random(seed * 7907 + 3)
+  const list: Trial[] = []
+  while (list.length < count) {
+    const landscape = landscapeIds[Math.floor(rng() * landscapeIds.length)] as Landscape
+    const vehicle = vehicles[Math.floor(rng() * vehicles.length)] as Vehicle
+    const course = 1 + Math.floor(rng() * 5000)
+    const along = 400 + rng() * 8000
+    const side = rng() > 0.5 ? 1 : -1
+    const reach = rng() ** 1.5 * 80
+    const facing = rng() * Math.PI * 2
+    const speed = rng() < 0.25 ? rng() * 8 : 0
+    const settings: Partial<Settings> = { landscape, vehicle, seed: course }
+    const world = new World({ ...defaults, ...settings })
+    const across = side * (world.roadway.halfWidth + 1 + reach)
+    const spot = sideSpot(world, along, across, facing)
+    const ground = world.surface(spot.x, spot.s)
+    if (Math.hypot(ground.slopeX, ground.slopeS) > terrainBounds.steep * 0.9) continue
+    if (ground.height < terrainBounds.waterLevel - terrainBounds.wadeDepth) continue
+    const footprint = bodyFootprint({ ...defaults, ...settings })
+    const field = obstacleField(world)
+    const reachOut = Math.max(footprint.front, footprint.rear) + 0.5
+    let inside = false
+    for (const solid of field(spot.s))
+      if (Math.hypot(solid.x - spot.x, solid.s - spot.s) < solid.radius + reachOut) inside = true
+    if (inside) continue
+    list.push({
+      name: `random ${landscape} seed ${course} s ${along.toFixed(0)} across ${across.toFixed(1)} yaw ${facing.toFixed(2)} speed ${speed.toFixed(1)}`,
+      settings,
+      place: () => ({ ...spot, speed }),
+    })
+  }
+  return list
 }
