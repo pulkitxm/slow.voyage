@@ -165,6 +165,8 @@ export const stickShift = {
   free: { climb: 6, sink: 13, settle: 2.5, reach: 1.05, load: 0.45 },
 } as const
 
+export const automaticShift = { lift: 1 }
+
 export function torqueShare(revs: number, curve: TorqueCurve = stickShift.curve) {
   if (revs <= 0) return curve[0]?.[1] ?? 0
   for (let index = 1; index < curve.length; index++) {
@@ -179,6 +181,7 @@ export class Gearbox {
   gear = 1
   rpm: number
   load = 0
+  demand = 0
   shifting = 0
   shifts = 0
   manual = false
@@ -196,6 +199,7 @@ export class Gearbox {
     this.gear = 1
     this.rpm = profile.idle
     this.load = 0
+    this.demand = 0
     this.shifting = 0
     this.limited = this.cutting = false
     this.neutral = false
@@ -275,6 +279,7 @@ export class Gearbox {
     const drive = clamp(throttle, 0, 1)
     this.shifting = Math.max(0, this.shifting - dt)
     this.clock += dt
+    this.demand = Math.max(drive, damp(this.demand, drive, 1 / automaticShift.lift, dt))
     if (manual !== this.manual) {
       this.manual = manual
       if (!manual && this.gear < 0) this.gear = 1
@@ -360,7 +365,7 @@ export class Gearbox {
   private selectGear(speed: number, throttle: number) {
     const profile = this.profile
     const engaged = this.engagedRpm(speed)
-    const upshiftAt = profile.cruiseShift + (profile.upshift - profile.cruiseShift) * throttle
+    const upshiftAt = profile.cruiseShift + (profile.upshift - profile.cruiseShift) * this.demand
     if (this.gear < profile.gearTops.length && engaged > upshiftAt) {
       this.shift(1)
     } else if (this.gear > 1) {

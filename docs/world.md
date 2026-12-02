@@ -251,7 +251,14 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   brakes then reverses and W always brakes then drives, as in automatic. Shifts cut
   drive for a moment and make a clunk, with exhaust pops on hard upshifts and a
   stutter on the limiter. The gear readout turns amber near the redline and red
-  on the limiter. Autodrive always shifts for itself.
+  on the limiter. Autodrive always shifts for itself. The automatic picks its
+  upshift point from a throttle demand that rises at once and falls over about a
+  second, so a brief lift mid-pull does not run it up through the gears only to
+  kick back down when the throttle returns.
+- A car that comes to a near stop with no pedal pressed is held on its brakes,
+  on any grade the tyres can hold, so it never creeps downhill or rolls back
+  into a reverse readout. W or S releases the hold at once, and a car that is
+  still rolling coasts as before.
 - Full autodrive is a driver, not a lane follower. Ten times a second it plans
   a racing line up to 700 m ahead, the curve of least bending that stays inside
   the road edges, so it turns in from the outside, clips the apex and runs out
