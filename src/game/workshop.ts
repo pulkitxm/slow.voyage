@@ -619,6 +619,7 @@ export class Workshop {
       physics.speed,
       physics.wading,
       landscapeProfiles[settings.landscape].grass,
+      landscapeProfiles[settings.landscape].damp,
       settings,
     )
     stepDirt(dirt, this.conditions, dt)

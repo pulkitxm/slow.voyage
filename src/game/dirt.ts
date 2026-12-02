@@ -100,6 +100,7 @@ export interface DirtConditions {
   cover: number
   puddle: number
   wading: number
+  damp: number
   weather: Settings['weather']
   season: Settings['season']
 }
@@ -113,6 +114,7 @@ export function stillConditions(): DirtConditions {
     cover: 0,
     puddle: 0,
     wading: 0,
+    damp: 0,
     weather: 'clear',
     season: 'summer',
   }
@@ -126,6 +128,7 @@ export function surveyGround(
   speed: number,
   wading: number,
   grass: number,
+  damp: number,
   settings: Pick<Settings, 'weather' | 'season'>,
 ) {
   const snowy = settings.season === 'winter'
@@ -154,6 +157,7 @@ export function surveyGround(
   out.cover = offroad ? cover / offroad : 0
   out.puddle = puddle
   out.wading = Math.max(0, wading)
+  out.damp = snowy ? 0 : clamp01(damp)
   out.weather = settings.weather
   out.season = settings.season
   return out
@@ -187,8 +191,10 @@ export function stepDirt(state: DirtState, conditions: DirtConditions, dt: numbe
   else state.wet = Math.max(0, state.wet - dirtRates.dry.perSecond * air * dt)
 
   const cover = Math.max(0, finite(conditions.cover))
-  const ground = rain ? dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, cover) : cover
-  const stuck = rain ? 1 : state.wet
+  const soggy = rain ? 1 : clamp01(conditions.damp)
+  const mired = dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, cover)
+  const ground = cover + (mired - cover) * soggy
+  const stuck = Math.max(rain ? 1 : state.wet, soggy)
   const slip = clamp01(conditions.slip)
   const pace = clamp01(speed / loose.fullPace)
   const pickup = loose.perSecond * offroad * ground * pace * (1 + loose.slip * slip) * dt

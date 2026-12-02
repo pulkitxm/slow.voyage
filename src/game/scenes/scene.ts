@@ -116,5 +116,6 @@ export interface Scene {
   dust: string
   grime: string
   mud: string
+  damp: number
   sound: { climate: 'temperate' | 'hot' | 'lush'; snowUnderfoot: boolean }
 }

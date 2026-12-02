@@ -468,5 +468,6 @@ export const fjord: Scene = {
   dust: '#a09a86',
   grime: '#857f70',
   mud: '#3a3731',
+  damp: 0.25,
   sound: { climate: 'temperate', snowUnderfoot: true },
 }
