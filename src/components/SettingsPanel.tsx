@@ -958,6 +958,19 @@ function Dropdown({
 const ownEngine = 'own'
 const classKey = (vehicle: Vehicle) => `class:${vehicle}`
 const supercarKey = (model: SupercarModel) => `class:supercar:${model}`
+const supercarPicture = (model: SupercarModel) =>
+  model === 'classic' ? 'supercar' : `supercar-${model}`
+
+export const vehicleBlurbs: Record<Vehicle, string> = {
+  touring: 'A comfortable classic coupe',
+  roadster: 'Open top, two seats, light on its feet',
+  hatchback: 'Small, nimble and easy to drive',
+  supercar: 'Low, wide and very fast',
+  pickup: 'Rides high and shrugs off rough ground',
+  motorcycle: 'Two wheels, leans into every bend',
+  bus: 'Big, slow and relaxed',
+}
+
 type Wheels = 'two' | 'four'
 const wheelTabs: { id: Wheels; label: string; icon: LucideIcon }[] = [
   { id: 'four', label: 'Four-wheelers', icon: CarFront },
@@ -974,18 +987,6 @@ const bikeChoice = (id: BikeId, icon?: LucideIcon) => {
     detail: `${bike.engine}, ${horsepower(bike.power)} hp. ${bike.tagline}`,
     search: plain(`motorcycle bike ${bikeName(id)} ${bike.engine} ${bike.tagline}`),
   }
-}
-const supercarPicture = (model: SupercarModel) =>
-  model === 'classic' ? 'supercar' : `supercar-${model}`
-
-export const vehicleBlurbs: Record<Vehicle, string> = {
-  touring: 'A comfortable classic coupe',
-  roadster: 'Open top, two seats, light on its feet',
-  hatchback: 'Small, nimble and easy to drive',
-  supercar: 'Low, wide and very fast',
-  pickup: 'Rides high and shrugs off rough ground',
-  motorcycle: 'Two wheels, leans into every bend',
-  bus: 'Big, slow and relaxed',
 }
 
 function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {

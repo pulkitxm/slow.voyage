@@ -1,6 +1,8 @@
 import type { EngineSound, Silencer } from './engine-sound'
 import { type BikeId, bikeIds, bikes, bikeVoices } from './motorcycles'
 
+export { type BikeId, defaultBike } from './motorcycles'
+
 export const bikeExhausts = [
   'stock',
   'indori',
