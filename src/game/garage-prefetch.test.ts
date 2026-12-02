@@ -9,6 +9,7 @@ import {
   garagePace,
   garagePlan,
   savingData,
+  stored,
 } from './garage-prefetch'
 import { bikeIds } from './motorcycles'
 import { supercarModels } from './supercars'
@@ -181,4 +182,41 @@ test('stops for good once stopped, even with a step already queued', () => {
   prefetch.frame(1, true)
   flush()
   expect(started).toEqual([])
+})
+
+test('gives up for good once a step reports the network is gone', async () => {
+  const steps = [{ kind: 'vehicle' as const }, { kind: 'vehicle' as const }]
+  const ran: number[] = []
+  const prefetch = new GaragePrefetch(
+    steps,
+    async (step) => {
+      ran.push(steps.indexOf(step))
+      return false
+    },
+    (start) => start(),
+  )
+  prefetch.frame(1, true)
+  await Bun.sleep(0)
+  prefetch.frame(1, true)
+  await Bun.sleep(0)
+  expect(ran).toEqual([0])
+  expect(prefetch.working).toBe(false)
+})
+
+test('asks the offline worker to keep each download and trusts the page without one', async () => {
+  expect(await stored('/assets/a.glb', undefined)).toBe(true)
+  expect(await stored('/assets/a.glb', {} as ServiceWorkerContainer)).toBe(true)
+  const asked: unknown[] = []
+  const workers = (answer: boolean) =>
+    ({
+      controller: {
+        postMessage: (message: unknown, [port]: MessagePort[]) => {
+          asked.push(message)
+          port?.postMessage(answer)
+        },
+      },
+    }) as unknown as ServiceWorkerContainer
+  expect(await stored('/assets/b.glb', workers(true))).toBe(true)
+  expect(await stored('/assets/c.glb', workers(false))).toBe(false)
+  expect(asked).toEqual([{ keep: '/assets/b.glb' }, { keep: '/assets/c.glb' }])
 })

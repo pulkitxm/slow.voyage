@@ -13,7 +13,7 @@ export type GarageStep =
   | { kind: 'picture'; picture: string }
   | { kind: 'vehicle'; key: string; choice: GarageChoice }
 
-export const garagePace = { picture: 0.05, vehicle: 0.25, patience: 120, strain: 0.5 }
+export const garagePace = { picture: 0.05, vehicle: 0.25, patience: 120, strain: 0.5, keep: 30000 }
 
 export function choiceKey(choice: GarageChoice) {
   const body = choice.engineCar ? bodyNamed(choice.engineCar) : null
@@ -64,6 +64,21 @@ export function garagePlan(current: GarageChoice, pictures: readonly string[]): 
 
 export function savingData(browser: Partial<Navigator> = navigator) {
   return (browser as { connection?: { saveData?: boolean } }).connection?.saveData === true
+}
+
+export function stored(url: string, workers = navigator.serviceWorker) {
+  const worker = workers?.controller
+  if (!worker) return Promise.resolve(true)
+  return new Promise<boolean>((resolve) => {
+    const channel = new MessageChannel()
+    const timer = setTimeout(() => resolve(false), garagePace.keep)
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(event.data === true)
+    }
+    worker.postMessage({ keep: url }, [channel.port2])
+  })
 }
 
 export function whenIdle(start: () => void) {
@@ -122,6 +137,9 @@ export class GaragePrefetch<Step extends { kind: Lane }> {
       this.later(() => {
         if (this.stopped) return
         void this.run(step)
+          .then((result) => {
+            if (result === false) this.stop()
+          })
           .catch(() => {})
           .finally(() => {
             this.done++

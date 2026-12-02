@@ -15,10 +15,10 @@ import { away, idleTime, untouched } from './away'
 import { type Bend, nextBend } from './bends'
 import { DrivingCamera } from './camera'
 import { bodyFootprint, bodyFor, type CarBody, retireBody, withholdBodies } from './car-bodies'
-import { carPictureIds, warmCarPicture } from './car-pictures'
+import { carPicture, carPictureIds, warmCarPicture } from './car-pictures'
 import { Cast } from './cast'
 import { CinematicPipeline } from './cinema'
-import { dressVehicle } from './coachwork'
+import { coachworkFor, dressVehicle } from './coachwork'
 import { contactPatch, contactShade } from './contact-shadow'
 import {
   automaticTarget,
@@ -44,6 +44,7 @@ import {
   garagePlan,
   idle,
   savingData,
+  stored,
 } from './garage-prefetch'
 import type { GarageJob, GarageStatus } from './garage-session'
 import { FrameGovernor, governorPlan, reliefLevels } from './governor'
@@ -77,7 +78,7 @@ import {
   type VehicleModel,
   vehicleArrival,
 } from './model'
-import { bikeLooks } from './motorcycle'
+import { bikeLooks, bikeUrl } from './motorcycle'
 import { MouseControls } from './mouse'
 import { nextOrigin, originAlong, originLayout, originSteps, worldZ } from './origin'
 import { paintFinish, tintPaint } from './paint'
@@ -754,13 +755,23 @@ export class RoadEngine {
     this.prefetchLook = this.lookKey()
     this.prefetchShown = -1
     this.prefetch = new GaragePrefetch(garagePlan(this.settings, carPictureIds()), (step) =>
-      step.kind === 'picture' ? warmCarPicture(step.picture) : this.warmVehicle(step.choice),
+      step.kind === 'picture' ? this.warmPicture(step.picture) : this.warmVehicle(step.choice),
     )
+  }
+  async warmPicture(id: string) {
+    const picture = carPicture(id)
+    if (!picture) return true
+    if (!(await stored(picture.base)) || !(await stored(picture.mask))) return false
+    await warmCarPicture(id)
+    return true
   }
   async warmVehicle(choice: GarageChoice) {
     const settings = { ...this.settings, ...choice }
     if (this.disposed || choiceKey(settings) === choiceKey(this.settings)) return
     if (settings.engineCar && !bodyFor(settings)) return
+    const url =
+      settings.vehicle === 'motorcycle' ? bikeUrl(settings.bike) : coachworkFor(settings)?.url
+    if (url && !(await stored(url))) return false
     const model = createVehicleModel(settings)
     try {
       this.workshop.outfit(model)
