@@ -7,6 +7,7 @@ import { type DriveState, RoadEngine } from './game/engine'
 import type { GarageJob } from './game/garage-session'
 import { nextJourney } from './game/journeys'
 import { landmarkNames } from './game/landmarks'
+import { bikeName } from './game/motorcycles'
 import { Odometer } from './game/odometer'
 import { cameras, loadSettings } from './game/settings'
 import { decodeSpot, encodeSpot } from './game/share'
@@ -105,7 +106,9 @@ export function useDrive() {
       bodyFor(settingsRef.current)?.name ??
         (next === 'supercar'
           ? `${vehicleNames[next]}: ${supercarModelName(settingsRef.current.supercarModel)}`
-          : vehicleNames[next]),
+          : next === 'motorcycle'
+            ? bikeName(settingsRef.current.bike)
+            : vehicleNames[next]),
     )
   }
   const start = (auto = false) => {

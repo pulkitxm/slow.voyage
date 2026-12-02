@@ -82,20 +82,20 @@ describe('exhaust crackle', () => {
 describe('supercar models', () => {
   it('gives every model its own engine voice and profile', () => {
     const voices = supercarModels.map((model) =>
-      engineSoundFor({ vehicle: 'supercar', supercarModel: model }),
+      engineSoundFor({ vehicle: 'supercar', supercarModel: model, bike: defaults.bike }),
     )
     expect(new Set(voices.map((voice) => voice.layout)).size).toBe(supercarModels.length)
     const indices = supercarModels.map((model) =>
-      engineVoiceIndex({ vehicle: 'supercar', supercarModel: model }),
+      engineVoiceIndex({ vehicle: 'supercar', supercarModel: model, bike: defaults.bike }),
     )
     expect(new Set(indices).size).toBe(supercarModels.length)
     for (const index of indices) expect(engineVoices[index]).toBeDefined()
-    expect(engineProfileFor({ vehicle: 'supercar', supercarModel: 'classic' })).toBe(
-      engineProfiles.supercar,
-    )
-    expect(engineProfileFor({ vehicle: 'touring', supercarModel: 'track' })).toBe(
-      engineProfiles.touring,
-    )
+    expect(
+      engineProfileFor({ vehicle: 'supercar', supercarModel: 'classic', bike: defaults.bike }),
+    ).toBe(engineProfiles.supercar)
+    expect(
+      engineProfileFor({ vehicle: 'touring', supercarModel: 'track', bike: defaults.bike }),
+    ).toBe(engineProfiles.touring)
     expect(supercarProfiles.track.redline).toBeGreaterThan(supercarProfiles.grand.redline)
     expect(engineVoiceIndex(defaults)).toBe(0)
   })

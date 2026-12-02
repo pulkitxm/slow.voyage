@@ -4,6 +4,7 @@ import { forwardDriveForce } from './drive'
 import { type Boost, engineCatalog, horsepower, type SwapEngine, swappable } from './engine-catalog'
 import type { EngineSound } from './engine-sound'
 import { engineSounds, supercarSounds } from './engine-sound'
+import { type BikeId, type BikeSpec, bikes, defaultBike } from './motorcycles'
 import { type EngineProfile, engineProfiles, supercarProfiles } from './powertrain'
 import type { SupercarModel } from './supercars'
 import { type VehicleMetrics, vehicleMetrics } from './vehicles'
@@ -26,7 +27,7 @@ export const stockPower: Record<Vehicle, number> = {
   hatchback: 180,
   supercar: 566,
   pickup: 300,
-  motorcycle: 70,
+  motorcycle: bikes[defaultBike].power,
   bus: 220,
 }
 
@@ -170,6 +171,40 @@ function fitBody(vehicle: Vehicle, engine: SwapEngine | null, body: CarBody): Fi
   }
 }
 
+export const bikeTune = { power: 70, mass: 300, rider: 80, wheelie: 11.5 } as const
+
+function fitBike(bike: BikeSpec): Fitted {
+  const stock = vehicleMetrics.motorcycle
+  const perMass = bike.power / (bike.mass + bikeTune.rider) / (bikeTune.power / bikeTune.mass)
+  const share = Math.min(
+    engineSwap.most,
+    Math.max(engineSwap.least, perMass ** engineSwap.exponent),
+  )
+  const acceleration = Math.min(bikeTune.wheelie, stock.acceleration * share)
+  const top = bike.topSpeed / 3.6
+  const push = forwardDriveForce(top, 1, false, { acceleration, maxSpeed: top }, 1) - 0.1
+  const rollingResistance = Math.min(stock.rollingResistance, (carTune.rolling * push) / top)
+  const drag = Math.max(0.00005, (push - rollingResistance * top) / (top * top))
+  const grip = brakeSpecs[bike.brakes].grip / brakeSpecs[vehicleBrakes.motorcycle].grip
+  return {
+    engine: null,
+    metrics: {
+      ...stock,
+      acceleration,
+      rollingResistance,
+      drag,
+      maxSpeed: top,
+      brake: stock.brake * grip,
+      brakeReach: Math.sqrt(grip),
+    },
+    profile: bike.profile,
+    sound: bike.sound,
+    boost: null,
+    nitro: classNitro,
+    brakes: bike.brakes,
+  }
+}
+
 const fittings = new Map<string, Fitted>()
 
 export function fitEngine(
@@ -177,7 +212,16 @@ export function fitEngine(
   choice: EngineId,
   body: CarBody | null = null,
   model: SupercarModel = 'classic',
+  bike: BikeId = defaultBike,
 ): Fitted {
+  if (vehicle === 'motorcycle') {
+    const key = `motorcycle:${bike}`
+    const known = fittings.get(key)
+    if (known) return known
+    const fitted = fitBike(bikes[bike])
+    fittings.set(key, fitted)
+    return fitted
+  }
   const engine = choice !== 'stock' && swappable(vehicle) ? choice : null
   const variant = vehicle === 'supercar' && !body ? model : 'classic'
   const key = `${vehicle}:${engine ?? 'stock'}:${body?.id ?? ''}:${variant}`
@@ -230,8 +274,14 @@ export function fitEngine(
   return fitted
 }
 
-export function fitCar(settings: BodyChoice & Partial<Pick<Settings, 'supercarModel'>>) {
-  return fitEngine(settings.vehicle, settings.engine, bodyFor(settings), settings.supercarModel)
+export function fitCar(settings: BodyChoice & Partial<Pick<Settings, 'supercarModel' | 'bike'>>) {
+  return fitEngine(
+    settings.vehicle,
+    settings.engine,
+    bodyFor(settings),
+    settings.supercarModel,
+    settings.bike,
+  )
 }
 
 export function boostTarget(boost: Boost, throttle: number, revs: number) {

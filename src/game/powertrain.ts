@@ -1,3 +1,4 @@
+import { bikes, defaultBike } from './motorcycles'
 import type { SupercarModel } from './supercars'
 import { clamp, damp, type Settings, type Vehicle } from './world'
 
@@ -39,17 +40,7 @@ export const engineProfiles: Record<Vehicle, EngineProfile> = {
     launch: 0.34,
     revRate: 12,
   },
-  motorcycle: {
-    idle: 1300,
-    redline: 11500,
-    cruiseShift: 4800,
-    upshift: 11000,
-    downshift: 2700,
-    gearTops: [14, 22, 30, 38, 47, 57],
-    shiftSeconds: 0.1,
-    launch: 0.3,
-    revRate: 18,
-  },
+  motorcycle: bikes[defaultBike].profile,
   bus: {
     idle: 620,
     redline: 2500,
@@ -133,7 +124,8 @@ export const supercarProfiles: Record<SupercarModel, EngineProfile> = {
   },
 }
 
-export function engineProfileFor(settings: Pick<Settings, 'vehicle' | 'supercarModel'>) {
+export function engineProfileFor(settings: Pick<Settings, 'vehicle' | 'supercarModel' | 'bike'>) {
+  if (settings.vehicle === 'motorcycle') return bikes[settings.bike].profile
   return settings.vehicle === 'supercar'
     ? supercarProfiles[settings.supercarModel]
     : engineProfiles[settings.vehicle]

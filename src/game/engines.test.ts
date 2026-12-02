@@ -2,14 +2,17 @@ import { describe, expect, it } from 'bun:test'
 import { carName, engineCars } from './engine-catalog'
 import { EngineVoice, engineSounds, soundVehicles } from './engine-sound'
 import {
+  bikeTune,
   boostPull,
   engineCatalog,
+  fitCar,
   fitEngine,
   horsepower,
   spoolBoost,
   swapEngines,
   swappable,
 } from './engines'
+import { bikeIds, bikes } from './motorcycles'
 import { CarPhysics, type Input } from './physics'
 import { engineProfiles } from './powertrain'
 import { decodeSettings } from './settings'
@@ -92,17 +95,37 @@ describe('engine catalog', () => {
 })
 
 describe('fitting an engine', () => {
-  it.each(soundVehicles)('the stock choice leaves the %s exactly as built', (vehicle) => {
-    const fitted = fitEngine(vehicle, 'stock')
-    expect(fitted.engine).toBeNull()
-    expect(fitted.metrics).toBe(vehicleMetrics[vehicle])
-    expect(fitted.profile).toBe(engineProfiles[vehicle])
-    expect(fitted.sound).toBe(engineSounds[vehicle])
-    expect(fitted.boost).toBeNull()
-  })
-  it('keeps the motorcycle on its own twin', () => {
+  it.each(soundVehicles.filter((vehicle) => vehicle !== 'motorcycle'))(
+    'the stock choice leaves the %s exactly as built',
+    (vehicle) => {
+      const fitted = fitEngine(vehicle, 'stock')
+      expect(fitted.engine).toBeNull()
+      expect(fitted.metrics).toBe(vehicleMetrics[vehicle])
+      expect(fitted.profile).toBe(engineProfiles[vehicle])
+      expect(fitted.sound).toBe(engineSounds[vehicle])
+      expect(fitted.boost).toBeNull()
+    },
+  )
+  it('keeps every motorcycle on its own engine', () => {
     expect(swappable('motorcycle')).toBe(false)
     expect(fitEngine('motorcycle', 'w1680')).toBe(fitEngine('motorcycle', 'stock'))
+    for (const bike of bikeIds) {
+      const fitted = fitCar({ ...defaults, vehicle: 'motorcycle', engine: 'w1680', bike })
+      expect(fitted.engine).toBeNull()
+      expect(fitted.sound).toBe(bikes[bike].sound)
+      expect(fitted.profile).toBe(bikes[bike].profile)
+      expect(fitted.brakes).toBe(bikes[bike].brakes)
+      expect(fitCar({ ...defaults, vehicle: 'motorcycle', bike })).toBe(fitted)
+    }
+  })
+
+  it('pulls harder on bikes with more power for their weight', () => {
+    const pull = (bike: (typeof bikeIds)[number]) =>
+      fitCar({ ...defaults, vehicle: 'motorcycle', bike }).metrics.acceleration
+    expect(pull('bullet350')).toBeLessThan(pull('interceptor650'))
+    expect(pull('interceptor650')).toBeLessThan(pull('panigalev4'))
+    expect(pull('panigalev4')).toBeLessThanOrEqual(bikeTune.wheelie)
+    expect(pull('bullet500')).toBeGreaterThan(pull('bullet350'))
   })
   it('returns the same fitting for the same choice so the gearbox is not reset', () => {
     expect(fitEngine('touring', 'v1265')).toBe(fitEngine('touring', 'v1265'))

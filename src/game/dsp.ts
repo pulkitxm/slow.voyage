@@ -179,3 +179,30 @@ export class Blocker {
     return this.held
   }
 }
+
+export class Resonator {
+  private radius = 0
+  private angle = 0
+  private gain = 0
+  private y1 = 0
+  private y2 = 0
+  constructor(private rate: number) {}
+  tune(frequency: number, seconds: number) {
+    this.radius = Math.exp(-1 / Math.max(1, seconds * this.rate))
+    this.angle = (2 * Math.PI * limit(frequency, 10, this.rate * 0.45)) / this.rate
+    this.gain = (2 * Math.sin(this.angle)) / (0.03 * this.rate)
+    return this
+  }
+  run(input: number, bend = 1) {
+    const w = this.angle * bend
+    const w2 = w * w
+    const c1 = 2 * this.radius * (1 - w2 * 0.5 + w2 * w2 * 0.041666667)
+    const output = this.gain * input + c1 * this.y1 - this.radius * this.radius * this.y2 + quiet
+    this.y2 = this.y1
+    this.y1 = output
+    return output
+  }
+  clear() {
+    this.y1 = this.y2 = 0
+  }
+}

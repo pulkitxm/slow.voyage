@@ -53,7 +53,7 @@ export function positionVehicle(
       ? damp(
           model.group.rotation.z,
           clamp(Math.atan((pose.yawRate * pose.speed) / 9.81), -0.65, 0.65),
-          5,
+          9,
           dt,
         )
       : pose.roll

@@ -81,7 +81,7 @@ def snapshot(scene, path, mode, quality):
     bpy.ops.render.render(write_still=True)
 
 
-def thumbnail(objects, base_path, mask_path, width=480, samples=48):
+def thumbnail(objects, base_path, mask_path, width=480, samples=48, least=3.6, heading=-38):
     from mathutils import Vector
 
     scene = bpy.context.scene
@@ -126,8 +126,8 @@ def thumbnail(objects, base_path, mask_path, width=480, samples=48):
     scene.collection.objects.link(camera)
     scene.camera = camera
     centre = Vector(((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (high[2] - low[2]) * 0.42 + low[2]))
-    span = max(high[1] - low[1], (high[0] - low[0]) * 1.6, 3.6)
-    yaw = math.radians(-38)
+    span = max(high[1] - low[1], (high[0] - low[0]) * 1.6, least)
+    yaw = math.radians(heading)
     tilt = math.radians(12)
     offset = Vector((math.sin(yaw) * math.cos(tilt), -math.cos(yaw) * math.cos(tilt), math.sin(tilt)))
     camera.location = centre + offset * span * 1.5

@@ -1,9 +1,11 @@
+import type { BikeExhaust } from './bike-exhausts'
 import type { ControllerBindings, ControllerMode } from './controller-bindings'
 import type { EngineId } from './engine-catalog'
 import { roadCurve, roadHills, smoothStep, swellLayout, terrainField } from './field'
 import { levelled } from './garages'
 import { groundSurface } from './ground-grid'
 import { courseSeed, type Landscape, landscapeProfiles, passEasing, terraced } from './landscapes'
+import { type BikeId, defaultBike } from './motorcycles'
 import { openSurface } from './open-grid'
 import { type RoadWidth, roadCoordinates, roadLayout, roadways } from './road'
 import { potholeDepth, type RoadWear } from './road-condition'
@@ -56,6 +58,8 @@ export interface Settings {
   rocks: boolean
   vehicle: Vehicle
   supercarModel: SupercarModel
+  bike: BikeId
+  bikeExhaust: BikeExhaust
   wheelStyle: WheelStyle
   rimFinish: RimFinish
   exhaust: Exhaust
@@ -100,6 +104,8 @@ export const defaults: Settings = {
   rocks: true,
   vehicle: 'touring',
   supercarModel: 'classic',
+  bike: defaultBike,
+  bikeExhaust: 'stock',
   wheelStyle: 'factory',
   rimFinish: 'silver',
   exhaust: 'sport',

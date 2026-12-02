@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { automaticTarget, neutralInput, resolveInput } from './controls'
+import { fitCar } from './engines'
 import { CarPhysics, type Input } from './physics'
 import { roadCoordinates, roadLayout } from './road'
 import { SimulationClock } from './simulation-clock'
@@ -243,8 +244,9 @@ describe('high-speed manual handling', () => {
       const car = new CarPhysics(new FlatWorld(settings))
       let reached = Number.POSITIVE_INFINITY
       let hardest = 0
+      const speed = Math.min(33, fitCar(settings).metrics.maxSpeed * 0.95)
       for (let step = 0; step < 240 && !car.offroad; step++) {
-        car.speed = 33
+        car.speed = speed
         car.update(1 / 120, { ...neutralInput, steer: 1, steeringSource: 'digital' }, settings)
         const cornering = Math.abs(car.yawRate * car.speed) / 9.81
         hardest = Math.max(hardest, cornering)

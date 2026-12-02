@@ -8,6 +8,7 @@ import {
   spoolTurbo,
   turboSpool,
 } from './engine-sound'
+import { type BikeId, bikeIds, bikes } from './motorcycles'
 import { engineProfiles } from './powertrain'
 import { type Vehicle, vehicles } from './world'
 
@@ -24,10 +25,11 @@ interface Run {
   step?(engine: EngineVoice, time: number): void
 }
 
-function render(vehicle: Vehicle, run: Run) {
-  const profile = engineProfiles[vehicle]
+function render(vehicle: Vehicle | BikeId, run: Run) {
+  const bike = vehicle in bikes ? bikes[vehicle as BikeId] : null
+  const profile = bike ? bike.profile : engineProfiles[vehicle as Vehicle]
   const engine = new EngineVoice(rate, 1)
-  engine.configure(engineSounds[vehicle])
+  engine.configure(bike ? bike.sound : engineSounds[vehicle as Vehicle])
   engine.steady = run.steady ?? true
   engine.idle = profile.idle
   engine.redline = profile.redline
@@ -95,7 +97,7 @@ describe('engine layouts', () => {
     expect(engineSounds.hatchback.cylinders).toBe(4)
     expect(engineSounds.supercar.cylinders).toBe(12)
     expect(engineSounds.bus.cylinders).toBe(6)
-    expect(engineSounds.motorcycle.cylinders).toBe(2)
+    expect(engineSounds.motorcycle.cylinders).toBe(1)
   })
 
   it.each(vehicles)('%s fires every cylinder once in two turns of the crank', (vehicle) => {
@@ -125,25 +127,77 @@ describe('engine layouts', () => {
     expect(engineSounds.bus.clatter).toBeGreaterThan(0)
     expect(engineSounds.bus.turbo).not.toBeNull()
     expect(engineSounds.hatchback.turbo?.flutter).toBeGreaterThan(0)
-    for (const vehicle of vehicles.filter((name) => name !== 'bus'))
+    for (const vehicle of vehicles.filter((name) => name !== 'bus' && name !== 'motorcycle'))
       expect(engineSounds[vehicle].clatter).toBe(0)
+    expect(bikes.bullet350ci.sound.clatter).toBeGreaterThan(bikes.bullet350.sound.clatter)
+    expect(bikes.cb350.sound.clatter).toBe(0)
     for (const vehicle of ['supercar', 'roadster', 'motorcycle', 'touring', 'pickup'] as const)
       expect(engineSounds[vehicle].turbo).toBeNull()
   })
 })
 
 describe('rendered exhaust', () => {
-  it.each(vehicles)('%s fires at exactly the combustion rate', (vehicle) => {
-    const sound = engineSounds[vehicle]
-    for (const revs of [0.2, 0.55, 0.9]) {
-      const { left, rpm } = render(vehicle, { revs, load: 0.8 })
-      const expected = firingFrequency(sound, rpm)
-      expect(expected).toBeCloseTo((rpm / 60) * (sound.cylinders / 2), 9)
-      const on = line(left, expected)
-      expect(on).toBeGreaterThan(line(left, expected * 1.03) * 6)
-      expect(on).toBeGreaterThan(line(left, expected * 0.97) * 6)
+  it.each(bikeIds)('the %s beats at its own firing rate, however slow', (id) => {
+    const sound = bikes[id].sound
+    for (const revs of [0, 0.5]) {
+      const { left, rpm } = render(id, { revs, load: 0.6, seconds: 3 })
+      const cycle = rpm / 120
+      let on = 0
+      let between = 0
+      for (let harmonic = 1; harmonic <= 8; harmonic++) {
+        on += line(left, cycle * harmonic)
+        between += line(left, cycle * (harmonic + 0.5))
+      }
+      expect(on).toBeGreaterThan(between * 6)
+      expect(firingFrequency(sound, rpm)).toBeCloseTo((rpm / 60) * (sound.cylinders / 2), 9)
     }
   })
+
+  it('thumps the Bullet slower and deeper than a twin or a screaming four', () => {
+    const idleBeat = (id: BikeId) =>
+      firingFrequency(bikes[id].sound, bikes[id].profile.idle) / bikes[id].sound.cylinders
+    expect(firingFrequency(bikes.bullet350.sound, bikes.bullet350.profile.idle)).toBeLessThan(9)
+    expect(firingFrequency(bikes.bullet350ci.sound, bikes.bullet350ci.profile.idle)).toBeLessThan(
+      firingFrequency(bikes.bullet350.sound, bikes.bullet350.profile.idle),
+    )
+    expect(idleBeat('bullet500')).toBeLessThan(idleBeat('himalayan450'))
+    const brightness = (id: BikeId) => {
+      const { left } = render(id, { revs: 0.5, load: 0.8 })
+      const slope = new Float32Array(left.length - 1)
+      for (let i = 1; i < left.length; i++)
+        slope[i - 1] = (left[i] as number) - (left[i - 1] as number)
+      return loudness(slope) / loudness(left)
+    }
+    expect(brightness('bullet350')).toBeLessThan(brightness('ninjazx10r'))
+    expect(brightness('bullet500')).toBeLessThan(brightness('interceptor650'))
+  })
+
+  it.each(bikeIds)('the %s stays finite and grows louder with load', (id) => {
+    const coasting = render(id, { revs: 0.5, load: 0 })
+    const pulling = render(id, { revs: 0.5, load: 1 })
+    expect(loudness(pulling.left)).toBeGreaterThan(loudness(coasting.left) * 2.5)
+    for (const out of [pulling, render(id, { revs: 1, load: 1 })])
+      for (const signal of [out.left, out.right, out.bay]) {
+        let peak = 0
+        for (const value of signal) peak = Math.max(peak, Math.abs(value))
+        expect(peak).toBeLessThan(8)
+      }
+  })
+
+  it.each(vehicles.filter((vehicle) => vehicle !== 'motorcycle'))(
+    '%s fires at exactly the combustion rate',
+    (vehicle) => {
+      const sound = engineSounds[vehicle]
+      for (const revs of [0.2, 0.55, 0.9]) {
+        const { left, rpm } = render(vehicle, { revs, load: 0.8 })
+        const expected = firingFrequency(sound, rpm)
+        expect(expected).toBeCloseTo((rpm / 60) * (sound.cylinders / 2), 9)
+        const on = line(left, expected)
+        expect(on).toBeGreaterThan(line(left, expected * 1.03) * 6)
+        expect(on).toBeGreaterThan(line(left, expected * 0.97) * 6)
+      }
+    },
+  )
 
   it.each(vehicles)('%s grows louder and brighter with load', (vehicle) => {
     const coasting = render(vehicle, { revs: 0.5, load: 0 })

@@ -1,5 +1,7 @@
 import { describe, expect, it, test } from 'bun:test'
 import { neutralInput } from './controls'
+import { fitEngine } from './engines'
+import { bikeIds, bikes } from './motorcycles'
 import { CarPhysics, type Input } from './physics'
 import { engineProfiles, Gearbox, supercarProfiles, torqueShare } from './powertrain'
 import { vehicleMetrics } from './vehicles'
@@ -19,8 +21,11 @@ function hold(gearbox: Gearbox, speed: number, throttle: number, seconds: number
 }
 
 describe('engine profiles', () => {
-  it.each(vehicles)('%s never hunts between gears at any throttle', (vehicle) => {
-    const profile = engineProfiles[vehicle]
+  it.each([...vehicles, ...bikeIds])('%s never hunts between gears at any throttle', (vehicle) => {
+    const profile =
+      vehicle in bikes
+        ? bikes[vehicle as (typeof bikeIds)[number]].profile
+        : engineProfiles[vehicle as Vehicle]
     for (let gear = 1; gear < profile.gearTops.length; gear++) {
       const ratio = (profile.gearTops[gear - 1] ?? 0) / (profile.gearTops[gear] ?? 1)
       expect(profile.cruiseShift * ratio).toBeGreaterThan(profile.downshift * 1.1)
@@ -28,17 +33,30 @@ describe('engine profiles', () => {
     }
   })
 
-  it.each(vehicles)('%s stays below redline in top gear at top speed', (vehicle) => {
-    const profile = engineProfiles[vehicle]
-    const top = profile.gearTops.at(-1) ?? 0
-    expect(vehicleMetrics[vehicle].maxSpeed).toBeLessThan(top)
+  it.each(vehicles.filter((vehicle) => vehicle !== 'motorcycle'))(
+    '%s stays below redline in top gear at top speed',
+    (vehicle) => {
+      const profile = engineProfiles[vehicle]
+      const top = profile.gearTops.at(-1) ?? 0
+      expect(vehicleMetrics[vehicle].maxSpeed).toBeLessThan(top)
+    },
+  )
+
+  it.each(bikeIds)('the %s stays below redline in top gear at top speed', (bike) => {
+    const fitted = fitEngine('motorcycle', 'stock', null, 'classic', bike)
+    expect(fitted.profile).toBe(bikes[bike].profile)
+    expect(fitted.metrics.maxSpeed).toBeCloseTo(bikes[bike].topSpeed / 3.6, 6)
+    expect(fitted.metrics.maxSpeed).toBeLessThan(fitted.profile.gearTops.at(-1) ?? 0)
   })
 
   it('gives each vehicle its own rev range', () => {
     const redlines = new Set(vehicles.map((vehicle) => engineProfiles[vehicle].redline))
     expect(redlines.size).toBe(vehicles.length)
     expect(engineProfiles.bus.redline).toBeLessThan(engineProfiles.touring.redline)
-    expect(engineProfiles.motorcycle.redline).toBeGreaterThan(engineProfiles.roadster.redline)
+    expect(engineProfiles.motorcycle).toBe(bikes.bullet350.profile)
+    expect(bikes.bullet350.profile.redline).toBeLessThan(engineProfiles.roadster.redline)
+    expect(bikes.panigalev4.profile.redline).toBeGreaterThan(engineProfiles.supercar.redline)
+    expect(bikes.bullet350ci.profile.idle).toBeLessThan(bikes.bullet350.profile.idle)
   })
 })
 

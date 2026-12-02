@@ -1,9 +1,39 @@
 import * as THREE from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createBonnet } from './bonnet'
+import type { BikeId } from './motorcycles'
+import { reflectSkyline } from './skyline'
 import type { WheelState } from './suspension'
 import { createTire } from './tire-shape'
 import { vehicleMetrics } from './vehicles'
 import type { Settings } from './world'
+
+let bikeFiles: Map<string, string> | null = null
+
+export function bikeUrl(id: BikeId) {
+  if (!bikeFiles) {
+    let found: Record<string, string> = {}
+    try {
+      found = import.meta.glob<string>('../assets/models/bikes/*.glb', {
+        query: '?url',
+        import: 'default',
+        eager: true,
+      })
+    } catch {}
+    bikeFiles = new Map(
+      Object.entries(found).map(([path, url]) => [
+        path.slice(path.lastIndexOf('/') + 1).replace(/\.glb$/, ''),
+        url,
+      ]),
+    )
+  }
+  return bikeFiles.get(id)
+}
+
+let loader: GLTFLoader | null = null
+
+export const bikeLamps = { head: 0.35, night: 2.6, tail: 0.3, tailNight: 0.9, brake: 3.2 }
 
 export class MotorcycleModel {
   group = new THREE.Group()
@@ -11,10 +41,8 @@ export class MotorcycleModel {
   firstPerson: THREE.Group
   bonnet: ReturnType<typeof createBonnet>
   body: THREE.MeshStandardMaterial
-  glass = new THREE.MeshPhongMaterial({ color: '#666b77', specular: '#222222', shininess: 30 })
   rubber = new THREE.MeshStandardMaterial({ color: '#1c211f', roughness: 0.95 })
   trim = new THREE.MeshStandardMaterial({ color: '#313937', metalness: 0.5, roughness: 0.4 })
-  metal = new THREE.MeshStandardMaterial({ color: '#aeb9b6', metalness: 0.8, roughness: 0.28 })
   brake = new THREE.MeshStandardMaterial({
     color: '#411410',
     emissive: '#ff3424',
@@ -25,130 +53,179 @@ export class MotorcycleModel {
     emissive: '#fff2cc',
     emissiveIntensity: 0.5,
   })
-  headlightPositions: [number, number, number][] = [[0, 0.61, -1.33]]
+  headlightPositions: [number, number, number][] = [[0, 0.95, -0.95]]
+  tailLightPositions: [number, number, number][] = [[0, 0.62, 0.95]]
   wheels: THREE.Group[] = []
   wheelPivots: THREE.Group[] = []
+  radii: number[] = []
   exteriorVisible = true
+  loaded: Promise<boolean>
+  private owned = new Set<THREE.Material>()
+  private placeholder = new THREE.Group()
+  private disposed = false
   constructor(settings: Settings, software = false) {
     this.body = new THREE.MeshStandardMaterial({
       color: settings.color,
       metalness: 0,
-      roughness: 0.5,
+      roughness: 0.35,
     })
-    const rings: [number, number, number, number][] = [
-      [1.28, 0.15, 0.44, 0.87],
-      [1.15, 0.2, 0.27, 1.12],
-      [0.82, 0.28, 0.18, 1.26],
-      [0.4, 0.34, 0.16, 1.4],
-      [0, 0.378, 0.17, 1.415],
-      [-0.45, 0.36, 0.19, 1.34],
-      [-0.91, 0.3, 0.24, 1.12],
-      [-1.2, 0.22, 0.36, 0.85],
-      [-1.335, 0.075, 0.51, 0.66],
-    ]
-    const positions: number[] = []
-    for (const [z, width, bottom, top] of rings) {
-      const belt = Math.min(0.78, bottom + (top - bottom) * 0.53)
-      const shoulder = bottom + (top - bottom) * 0.84
-      positions.push(
-        -width * 0.5,
-        bottom,
-        z,
-        width * 0.5,
-        bottom,
-        z,
-        width,
-        belt,
-        z,
-        width * 0.86,
-        shoulder,
-        z,
-        width * 0.46,
-        top,
-        z,
-        -width * 0.46,
-        top,
-        z,
-        -width * 0.86,
-        shoulder,
-        z,
-        -width,
-        belt,
-        z,
-      )
-    }
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    const indices: number[] = []
-    for (let r = 0; r < rings.length - 1; r++) {
-      for (let band = 0; band < 8; band++) {
-        const a = r * 8 + band,
-          b = r * 8 + ((band + 1) % 8)
-        const start = indices.length
-        indices.push(a, a + 8, b, b, a + 8, b + 8)
-        const window = r >= 3 && r <= 6 && [2, 3, 5, 6].includes(band)
-        const dark = band === 0 || (r < 3 && band >= 2 && band <= 6)
-        geometry.addGroup(start, 6, window ? 1 : dark ? 2 : 0)
-      }
-    }
-    const capStart = indices.length
-    for (let i = 1; i < 7; i++) {
-      indices.push(0, i, i + 1)
-      const end = (rings.length - 1) * 8
-      indices.push(end, end + i + 1, end + i)
-    }
-    geometry.addGroup(capStart, indices.length - capStart, 0)
-    geometry.setIndex(indices)
-    geometry.computeVertexNormals()
-    this.exterior.add(new THREE.Mesh(geometry, [this.body, this.glass, this.trim]))
-    const box = (
-      size: [number, number, number],
-      position: [number, number, number],
-      material: THREE.Material,
-    ) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material)
-      mesh.position.set(...position)
-      this.exterior.add(mesh)
-      return mesh
-    }
-    box([0.31, 0.13, 0.025], [0, 0.98, 1.218], this.brake)
-    box([0.4, 0.1, 0.035], [0, 0.61, -1.324], this.lamp)
-    for (const side of [-1, 1]) {
-      box([0.018, 0.027, 0.15], [side * 0.363, 0.77, -0.2], this.metal)
-      box([0.025, 0.11, 0.035], [side * 0.344, 0.83, -0.64], this.trim)
-    }
     const metrics = vehicleMetrics.motorcycle
+    const metal = new THREE.MeshStandardMaterial({
+      color: '#aeb9b6',
+      metalness: 0.8,
+      roughness: 0.3,
+    })
+    this.owned.add(metal)
     for (const z of [metrics.wheelbase * 0.5, -metrics.wheelbase * 0.5]) {
       const pivot = new THREE.Group()
       pivot.position.set(0, metrics.wheelRadius, z)
       const spin = new THREE.Group()
-      const tire = createTire('motorcycle', this.rubber)
-      spin.add(tire)
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.07, 24), this.trim)
+      spin.add(createTire('motorcycle', this.rubber))
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 24), metal)
       rim.rotation.z = Math.PI * 0.5
-      spin.add(rim)
-      for (let i = 0; i < 6; i++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.023, 0.37), this.metal)
-        spoke.rotation.x = (i * Math.PI) / 6
-        spin.add(spoke)
-      }
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.09, 12), this.metal)
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 12), this.trim)
       hub.rotation.z = Math.PI * 0.5
-      spin.add(hub)
+      spin.add(rim, hub)
       pivot.add(spin)
       this.wheels.push(spin)
       this.wheelPivots.push(pivot)
-      this.exterior.add(pivot)
+      this.radii.push(metrics.wheelRadius)
+      this.placeholder.add(pivot)
     }
+    const part = (
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      position: [number, number, number],
+    ) => {
+      const mesh = new THREE.Mesh(geometry, material)
+      mesh.position.set(...position)
+      this.placeholder.add(mesh)
+      return mesh
+    }
+    part(new THREE.BoxGeometry(0.3, 0.2, 0.55), this.body, [0, 0.86, -0.35])
+    part(new THREE.BoxGeometry(0.28, 0.08, 0.7), this.trim, [0, 0.8, 0.35])
+    part(new THREE.BoxGeometry(0.3, 0.36, 0.5), metal, [0, 0.45, -0.1])
+    part(new THREE.BoxGeometry(0.2, 0.06, 0.55), this.body, [0, 0.64, 1.0])
+    part(new THREE.CylinderGeometry(0.025, 0.025, 0.8, 8), metal, [0, 0.72, -0.85]).rotation.x =
+      -0.45
+    part(
+      new THREE.CylinderGeometry(0.014, 0.014, 0.76, 8),
+      this.trim,
+      [0, 1.12, -0.62],
+    ).rotation.z = Math.PI * 0.5
+    for (const side of [-1, 1])
+      part(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 6), metal, [side * 0.3, 1.24, -0.6])
+    part(new THREE.CylinderGeometry(0.09, 0.08, 0.1, 18), this.lamp, [0, 0.95, -0.98]).rotation.x =
+      Math.PI * 0.5
+    part(new THREE.BoxGeometry(0.1, 0.05, 0.05), this.brake, [0, 0.7, 1.255])
+    this.exterior.add(this.placeholder)
     this.bonnet = createBonnet(settings.vehicle, this.body, this.trim, software)
     this.firstPerson = this.bonnet.group
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) {
-        object.castShadow = Array.isArray(object.material) || !object.material.transparent
+        object.castShadow = true
         object.receiveShadow = true
       }
     })
+    this.loaded = this.load(settings.bike)
+  }
+  private load(bike: BikeId) {
+    const url = bikeUrl(bike)
+    if (!url) return Promise.resolve(false)
+    loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    return loader
+      .loadAsync(url)
+      .then((file) => {
+        if (this.disposed) return false
+        this.dress(file.scene)
+        return true
+      })
+      .catch(() => false)
+  }
+  private dress(shell: THREE.Group) {
+    const physics = vehicleMetrics.motorcycle.wheelRadius
+    shell.updateMatrixWorld(true)
+    const order = ['Wheel_R', 'Wheel_F']
+    const found = order.map((name) => shell.getObjectByName(name))
+    if (found.some((node) => !node)) return
+    this.wheels = []
+    this.wheelPivots = []
+    this.radii = []
+    for (const node of found as THREE.Object3D[]) {
+      const box = new THREE.Box3().setFromObject(node)
+      const centre = box.getCenter(new THREE.Vector3())
+      const radius = (box.max.y - box.min.y) / 2
+      const pivot = new THREE.Group()
+      pivot.position.set(0, radius, centre.z)
+      pivot.userData.spinScale = physics / radius
+      const spin = new THREE.Group()
+      pivot.add(spin)
+      node.removeFromParent()
+      node.position.set(0, 0, 0)
+      spin.add(node)
+      this.wheels.push(spin)
+      this.wheelPivots.push(pivot)
+      this.radii.push(radius)
+      this.exterior.add(pivot)
+    }
+    const heads: THREE.Vector3[] = []
+    const tails: THREE.Vector3[] = []
+    const dress = (part: THREE.Mesh, material: THREE.Material) => {
+      if (material.name === 'body') return this.body
+      if (/^Headlights/.test(part.name)) {
+        heads.push(new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()))
+        return this.lamp
+      }
+      if (/^Taillights/.test(part.name)) {
+        tails.push(new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3()))
+        return this.brake
+      }
+      this.owned.add(material)
+      if (
+        material instanceof THREE.MeshStandardMaterial &&
+        material.metalness >= 0.5 &&
+        !material.transparent
+      ) {
+        const shine = material.color.getHSL({ h: 0, s: 0, l: 0 }).l
+        material.roughness = Math.max(material.roughness, 0.14)
+        reflectSkyline(material, 0.5 + 1.3 * shine, 0.25 + 0.5 * material.metalness)
+      }
+      return material
+    }
+    const parts: THREE.Mesh[] = []
+    shell.traverse((part) => {
+      if (part instanceof THREE.Mesh) parts.push(part)
+    })
+    for (const part of parts) {
+      part.castShadow = true
+      part.receiveShadow = true
+      part.material = Array.isArray(part.material)
+        ? part.material.map((material) => dress(part, material))
+        : dress(part, part.material)
+      if (part.geometry.hasAttribute('color')) this.body.vertexColors = true
+    }
+    for (const part of parts) {
+      const paints = Array.isArray(part.material) ? part.material : [part.material]
+      if (
+        this.body.vertexColors &&
+        paints.includes(this.body) &&
+        !part.geometry.hasAttribute('color')
+      )
+        part.geometry.setAttribute(
+          'color',
+          new THREE.BufferAttribute(
+            new Float32Array(part.geometry.getAttribute('position').count * 3).fill(1),
+            3,
+          ),
+        )
+    }
+    this.body.needsUpdate = true
+    if (heads.length) this.headlightPositions = [averaged(heads)]
+    if (tails.length) this.tailLightPositions = [averaged(tails)]
+    this.placeholder.removeFromParent()
+    this.disposeGroup(this.placeholder)
+    this.exterior.add(shell)
   }
   setExteriorVisible(visible: boolean) {
     if (this.exteriorVisible === visible) return
@@ -163,27 +240,40 @@ export class MotorcycleModel {
         pivot = this.wheelPivots[i],
         wheel = this.wheels[i]
       if (!state || !pivot || !wheel) continue
-      pivot.position.y = vehicleMetrics.motorcycle.wheelRadius + state.offset
+      pivot.position.y = (this.radii[i] ?? 0) + state.offset
       pivot.rotation.y = state.steering
-      wheel.rotation.x = state.rotation
+      wheel.rotation.x = state.rotation * ((pivot.userData.spinScale as number | undefined) ?? 1)
     }
-    this.brake.emissiveIntensity = braking ? 3 : night ? 0.8 : 0.02
-    this.lamp.emissiveIntensity = night ? 4 : 0.5
+    this.brake.emissiveIntensity = braking
+      ? bikeLamps.brake
+      : night
+        ? bikeLamps.tailNight
+        : bikeLamps.tail
+    this.lamp.emissiveIntensity = night ? bikeLamps.night : bikeLamps.head
   }
-  dispose() {
-    this.group.traverse((object) => {
+  private disposeGroup(group: THREE.Object3D) {
+    group.traverse((object) => {
       if (object instanceof THREE.Mesh) object.geometry.dispose()
     })
+  }
+  dispose() {
+    this.disposed = true
+    this.disposeGroup(this.group)
+    if (!this.placeholder.parent) this.disposeGroup(this.placeholder)
     for (const material of [
       this.body,
-      this.glass,
       this.rubber,
       this.trim,
-      this.metal,
       this.brake,
       this.lamp,
+      ...this.owned,
       ...this.bonnet.materials,
     ])
       material.dispose()
   }
+}
+
+function averaged(points: THREE.Vector3[]): [number, number, number] {
+  const sum = points.reduce((total, point) => total.add(point), new THREE.Vector3())
+  return sum.divideScalar(points.length).toArray()
 }

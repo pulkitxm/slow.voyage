@@ -1,6 +1,35 @@
-import { Biquad, Blocker, Drift, glide, limit, Noise, Pipe, Ringer } from './dsp'
+import { type BikeExhaust, bikeExhaustVoices, bikeVoice } from './bike-exhausts'
+import { Biquad, Blocker, Drift, glide, limit, Noise, Pipe, Resonator, Ringer } from './dsp'
+import { bikes, defaultBike } from './motorcycles'
 import type { SupercarModel } from './supercars'
 import type { Settings, Vehicle } from './world'
+
+export interface Silencer {
+  boom: number
+  ring: number
+  level: number
+  glide: number
+  chamber: number
+  echo: number
+  packing: number
+  leak: number
+}
+
+export interface Mechanics {
+  tappets: number
+  tappetPitch: number
+  chain: number
+  chainTeeth: number
+  clutch: number
+}
+
+export interface TwoStroke {
+  pipe: number
+  band: readonly [low: number, high: number]
+  surge: number
+  ring: number
+  ding: number
+}
 
 export interface EngineSound {
   layout: string
@@ -29,6 +58,13 @@ export interface EngineSound {
   turbo: { level: number; whistle: readonly [number, number]; flutter: number } | null
   blower?: { level: number; order: number }
   stagger?: readonly number[]
+  blowdown?: number
+  exhaustOpen?: number
+  crank?: number
+  silencer?: Silencer
+  mechanics?: Mechanics
+  twoStroke?: TwoStroke
+  pan?: number
   pops: number
   volume: number
 }
@@ -197,38 +233,7 @@ export const engineSounds: Record<Vehicle, EngineSound> = {
     pops: 0.2,
     volume: 1.5,
   },
-  motorcycle: {
-    layout: 'parallel twin with a 270 degree crank',
-    cylinders: 2,
-    firing: [0, 270],
-    banks: [0, 0],
-    pulse: [0.0046, 0.0021],
-    duration: 0.1,
-    imbalance: 0.15,
-    roughness: 0.12,
-    lope: 0.05,
-    header: [290, 290],
-    tail: [104, 104],
-    reflection: [0.45, 0.4],
-    damping: 6000,
-    body: [
-      [215, 2.4, 4],
-      [1150, 3, 6],
-      [2900, 2, 4],
-    ],
-    muffler: [2000, 8500],
-    rasp: 2,
-    flow: 0.5,
-    crossover: 1,
-    intake: { runner: 520, throat: 980, level: 0.9, hiss: 0.5 },
-    valvetrain: 0.6,
-    clatter: 0,
-    whine: 0.55,
-    rumble: 0.2,
-    turbo: null,
-    pops: 0.4,
-    volume: 1.6,
-  },
+  motorcycle: bikes[defaultBike].sound,
   bus: {
     layout: 'turbo-diesel inline-six',
     cylinders: 6,
@@ -377,15 +382,21 @@ export const engineVoices: readonly EngineSound[] = [
   supercarSounds.grand,
   supercarSounds.longtail,
   supercarSounds.track,
+  ...bikeExhaustVoices,
 ]
 
-export function engineSoundFor(settings: Pick<Settings, 'vehicle' | 'supercarModel'>) {
+type VoiceChoice = Pick<Settings, 'vehicle' | 'supercarModel' | 'bike'> & {
+  bikeExhaust?: BikeExhaust
+}
+
+export function engineSoundFor(settings: VoiceChoice) {
+  if (settings.vehicle === 'motorcycle') return bikeVoice(settings.bike, settings.bikeExhaust)
   return settings.vehicle === 'supercar' && settings.supercarModel !== 'classic'
     ? supercarSounds[settings.supercarModel]
     : engineSounds[settings.vehicle]
 }
 
-export function engineVoiceIndex(settings: Pick<Settings, 'vehicle' | 'supercarModel'>) {
+export function engineVoiceIndex(settings: VoiceChoice) {
   return Math.max(0, engineVoices.indexOf(engineSoundFor(settings)))
 }
 
@@ -421,6 +432,7 @@ export function afterfire(sound: EngineSound, heat: number, revs: number, bursti
 }
 
 const most = 16
+const crankSteps = 256
 
 class Collector {
   header: Pipe
@@ -428,14 +440,67 @@ class Collector {
   body: [Biquad, Biquad, Biquad]
   muffler: Biquad
   blocker: Blocker
+  boom: Resonator
+  chamber: Pipe
+  pipe: Biquad
+  packed = 0
   constructor(rate: number) {
     this.header = new Pipe(rate, 0.012)
     this.tail = new Pipe(rate, 0.03)
     this.body = [new Biquad(rate), new Biquad(rate), new Biquad(rate)]
     this.muffler = new Biquad(rate)
     this.blocker = new Blocker(rate)
+    this.boom = new Resonator(rate)
+    this.chamber = new Pipe(rate, 0.012)
+    this.pipe = new Biquad(rate)
+  }
+  silence(muffled: number, raw: number, silencer: Silencer, packing: number, bend: number) {
+    let out = muffled
+    if (packing > 0) {
+      this.packed += (out - this.packed) * packing + 1e-25
+      out = this.packed
+    }
+    if (silencer.chamber > 0) out = this.chamber.run(out, silencer.echo)
+    return (
+      out * (1 - silencer.leak) + raw * silencer.leak + this.boom.run(raw, bend) * silencer.level
+    )
   }
 }
+
+export function crankShape(sound: Pick<EngineSound, 'cylinders' | 'firing'>) {
+  const torque = (count: number, firing: readonly number[]) => {
+    const table = new Float64Array(crankSteps)
+    for (let step = 0; step < crankSteps; step++) {
+      const phase = step / crankSteps
+      for (let c = 0; c < count; c++) {
+        let x = phase - (firing[c] ?? 0) / 720
+        x -= Math.floor(x)
+        if (x < 0.25) table[step] = (table[step] as number) + Math.sin((x / 0.25) * Math.PI)
+        else if (x > 0.75)
+          table[step] = (table[step] as number) - 0.55 * Math.sin(((x - 0.75) / 0.25) * Math.PI)
+      }
+    }
+    let mean = 0
+    for (const value of table) mean += value / crankSteps
+    let speed = 0
+    const swing = new Float64Array(crankSteps)
+    for (let step = 0; step < crankSteps; step++) {
+      speed += (table[step] as number) - mean
+      swing[step] = speed
+    }
+    let centre = 0
+    for (const value of swing) centre += value / crankSteps
+    for (let step = 0; step < crankSteps; step++) swing[step] = (swing[step] as number) - centre
+    return swing
+  }
+  const single = torque(1, [0])
+  let widest = 0
+  for (const value of single) widest = Math.max(widest, Math.abs(value))
+  const shape = torque(sound.cylinders, sound.firing)
+  return Float32Array.from(shape, (value) => value / widest)
+}
+
+const valveEvents = [0.19, 0.49, 0.53, 0.8] as const
 
 export class EngineVoice {
   rpm = 800
@@ -509,6 +574,15 @@ export class EngineVoice {
   private popBoom: Biquad
   private popRing: Biquad
   private popSnap: Biquad
+  private crankTable = new Float32Array(crankSteps)
+  private glow = 0
+  private tappet: Ringer
+  private tappetBand: Biquad
+  private chainBand: Biquad
+  private chainSlap = 0
+  private clutchBand: Biquad
+  private clutchShake = 0
+  private shell: Resonator
   constructor(
     private rate: number,
     seed = 1,
@@ -531,6 +605,11 @@ export class EngineVoice {
     this.popBoom = new Biquad(rate).lowpass(popVoice.boom, 1.1)
     this.popRing = new Biquad(rate).bandpass(520, 3)
     this.popSnap = new Biquad(rate).highpass(popVoice.snap, 0.7)
+    this.tappet = new Ringer(rate)
+    this.tappetBand = new Biquad(rate).bandpass(5200, 1.2)
+    this.chainBand = new Biquad(rate).bandpass(400, 4)
+    this.clutchBand = new Biquad(rate).bandpass(1700, 2)
+    this.shell = new Resonator(rate)
     this.configure(engineSounds.touring)
   }
   configure(sound: EngineSound) {
@@ -555,7 +634,20 @@ export class EngineVoice {
       collector.tail.tune(sound.tail[side as 0 | 1], sound.damping * 0.5).clear()
       for (const filter of collector.body) filter.clear()
       collector.muffler.clear()
+      collector.boom.clear()
+      collector.chamber.clear()
+      collector.pipe.clear()
+      collector.packed = 0
+      if (sound.silencer) {
+        collector.boom.tune(sound.silencer.boom * (side ? 1.04 : 1), sound.silencer.ring)
+        if (sound.silencer.chamber > 0)
+          collector.chamber.tune(sound.silencer.chamber * (side ? 1.03 : 1), sound.damping)
+      }
     }
+    if (sound.crank) this.crankTable = crankShape(sound)
+    if (sound.mechanics) this.tappetBand.bandpass(sound.mechanics.tappetPitch * 1.6, 1.2).clear()
+    if (sound.twoStroke) this.shell.tune(sound.twoStroke.ring, 0.035).clear()
+    this.glow = this.chainSlap = this.clutchShake = 0
     this.runner.tune(sound.intake.runner, 3500).clear()
     this.throat.bandpass(sound.intake.throat, 1.8).clear()
     this.plenum.lowpass(sound.intake.throat * 3.2, 0.8).clear()
@@ -755,12 +847,79 @@ export class EngineVoice {
     const blowerLevel = sound.blower ? sound.blower.level * 0.03 * (0.2 + 0.8 * revs) : 0
     const blowerStep = sound.blower ? sound.blower.order / (60 * rate) : 0
     let blowerPhase = this.blowerPhase
+    const silencer = sound.silencer
+    const packing =
+      silencer && silencer.packing > 0
+        ? 1 - Math.exp((-2 * Math.PI * Math.min(silencer.packing, rate * 0.45)) / rate)
+        : 0
+    const glideAmount = silencer ? silencer.glide : 0
+    const glowFade = Math.exp(-1 / (0.05 * rate))
+    let glow = this.glow
+    const displacement = sound.blowdown === undefined ? 0 : 0.6 * (1 - limit(sound.blowdown, 0, 1))
+    const inverseOpen = 720 / limit(sound.exhaustOpen ?? 240, 60, 360)
+    const crankTable = this.crankTable
+    const swing = sound.crank
+      ? limit(
+          sound.crank * (this.idle / Math.max(this.idle * 0.5, target)) ** 2 * (0.7 + 0.3 * eased),
+          0,
+          0.45,
+        )
+      : 0
+    let crankNorm = 1
+    if (swing > 0) {
+      let sum = 0
+      for (let step = 0; step < crankSteps; step += 4)
+        sum += 1 / (1 + swing * (crankTable[step] as number))
+      crankNorm = sum / (crankSteps / 4)
+    }
+    const mechanics = sound.mechanics
+    const tappetLevel = mechanics
+      ? mechanics.tappets * (0.45 + 0.55 * idling) * (0.6 + 0.4 * (1 - revs)) * 0.08
+      : 0
+    const tappetPitch = mechanics ? mechanics.tappetPitch : 3000
+    const tapFade = Math.exp(-1 / (0.0008 * rate))
+    let tapping = 0
+    const chainLevel = mechanics ? mechanics.chain * 0.05 * (0.5 + 0.5 * revs) : 0
+    if (mechanics && chainLevel > 0)
+      this.chainBand.bandpass(limit((target / 60) * mechanics.chainTeeth, 60, 6000), 5)
+    const slapFade = Math.exp(-1 / (0.03 * rate))
+    let chainSlap = this.chainSlap
+    const clutchLevel = mechanics ? mechanics.clutch * 0.3 * idling : 0
+    const shakeFade = Math.exp(-1 / (0.035 * rate))
+    let clutchShake = this.clutchShake
+    const stroke = sound.twoStroke
+    let onPipe = 0
+    if (stroke) {
+      const [low, high] = stroke.band
+      const width = Math.max(0.05, (high - low) * 0.35)
+      onPipe =
+        revs < low
+          ? Math.exp(-(((low - revs) / width) ** 2))
+          : revs > high
+            ? Math.exp(-(((revs - high) / width) ** 2))
+            : 1
+      for (let side = 0; side < 2; side++)
+        this.collectors[side as 0 | 1].pipe.peak(
+          stroke.pipe * (side ? 1.03 : 1),
+          1.3,
+          stroke.surge * onPipe * (0.25 + 0.75 * eased),
+        )
+    }
+    const shellDrive = stroke ? 0.4 * (1 - 0.8 * eased) * (0.5 + 0.5 * (1 - revs)) : 0
+    const skipping = stroke ? stroke.ding * (1 - eased) ** 2 : 0
+    const pan = sound.pan ?? 0
+    const panLeft = Math.cos(((pan + 1) * Math.PI) / 4) * Math.SQRT2
+    const panRight = Math.sin(((pan + 1) * Math.PI) / 4) * Math.SQRT2
 
     for (let i = 0; i < count; i++) {
       turning += (target - turning) * follow
       effort += (drive - effort) * press
       opening += (pedal - opening) * breathe
-      phase += turning / (120 * rate)
+      if (swing > 0)
+        phase +=
+          (turning * crankNorm * (1 + swing * (crankTable[(phase * crankSteps) | 0] as number))) /
+          (120 * rate)
+      else phase += turning / (120 * rate)
       if (phase >= 1) phase -= 1
       const sharp = 0.25 + 0.75 * effort
       let one = 0
@@ -776,6 +935,7 @@ export class EngineVoice {
           lag[c] = scatter > 0 ? scatter * noise.unit() : 0
           power *= 1 + rough * noise.next()
           if (lope > 0 && noise.unit() < lope) power *= 0.3
+          if (skipping > 0 && noise.unit() < skipping) power *= 0.12
           narrow[c] = inverseWidth * (spans[c] as number)
           if (popChance > 0 && noise.unit() < popChance) {
             const bang = 0.35 + 0.65 * noise.unit()
@@ -786,7 +946,21 @@ export class EngineVoice {
           strength[c] = power
           tick = Math.max(tick, 0.45 + 0.55 * noise.unit())
           knock = Math.max(knock, (0.6 + 0.4 * noise.unit()) * weight)
+          if (silencer) glow = Math.max(glow, Math.min(1, power))
+          if (mechanics) {
+            chainSlap = Math.max(chainSlap, Math.min(1.5, power))
+            clutchShake = 1
+          }
         }
+        if (tappetLevel > 0 && p > before)
+          for (let event = 0; event < 4; event++) {
+            const at = valveEvents[event] as number
+            if (before < at && at <= p) {
+              const force = (event & 1 ? 1 : 0.6) * (0.6 + 0.4 * noise.unit())
+              this.tappet.strike(tappetPitch * (0.92 + 0.16 * noise.unit()), 0.0015, force)
+              tapping = Math.max(tapping, force)
+            }
+          }
         last[c] = p
         const x = (p - (lag[c] as number)) * (narrow[c] as number)
         if (x >= 0 && x < 1) {
@@ -796,6 +970,16 @@ export class EngineVoice {
           const pulse = (strength[c] as number) * (soft + (hard - soft) * sharp)
           if (bank[c]) two += pulse
           else one += pulse
+        }
+        if (displacement > 0) {
+          const y = (p - (lag[c] as number)) * inverseOpen
+          if (y >= 0 && y < 1) {
+            const fall = 1 - y
+            const push =
+              (strength[c] as number) * displacement * (y < 0.1 ? y * 10 : 1) * fall * fall
+            if (bank[c]) two += push
+            else one += push
+          }
         }
         let q = p - 0.5
         if (q < 0) q += 1
@@ -811,6 +995,8 @@ export class EngineVoice {
       pop *= popFade
       const crack = popMuffle * 1.6
 
+      const bend = 1 + glideAmount * glow
+      glow *= glowFade
       let a = one * (1 + flow * airy * 2.4) + crack
       a = first.header.run(a, reflectHeader)
       a = first.tail.run(a, reflectTail)
@@ -818,7 +1004,10 @@ export class EngineVoice {
       a = first.body[0].run(a)
       a = first.body[1].run(a)
       a = first.body[2].run(a)
-      a = first.blocker.run(first.muffler.run(a))
+      if (stroke) a = first.pipe.run(a) + this.shell.run(one * shellDrive)
+      a = silencer
+        ? first.blocker.run(first.silence(first.muffler.run(a), a, silencer, packing, bend))
+        : first.blocker.run(first.muffler.run(a))
       let b = a
       if (twin) {
         b = two * (1 - flow * airy * 2.4) + crack
@@ -828,7 +1017,10 @@ export class EngineVoice {
         b = second.body[0].run(b)
         b = second.body[1].run(b)
         b = second.body[2].run(b)
-        b = second.blocker.run(second.muffler.run(b))
+        if (stroke) b = second.pipe.run(b) + this.shell.run(two * shellDrive)
+        b = silencer
+          ? second.blocker.run(second.silence(second.muffler.run(b), b, silencer, packing, bend))
+          : second.blocker.run(second.muffler.run(b))
       }
       let blast = 0
       if (this.bangTail > 0.0005) {
@@ -849,6 +1041,10 @@ export class EngineVoice {
       }
       left[i] = (a + cross * b) * blend + crack * bang + blast
       right[i] = (b + cross * a) * blend + crack * bang + blast * 0.88
+      if (pan) {
+        left[i] = (left[i] as number) * panLeft
+        right[i] = (right[i] as number) * panRight
+      }
 
       const draw = opening * Math.sqrt(opening)
       const breath =
@@ -880,10 +1076,23 @@ export class EngineVoice {
             starterLevel +
           airy * starterLevel * 0.6
       }
-      bay[i] =
-        this.bayBlocker.run(
-          roar + ticking + rattle + block * 0.4 + whine + starter + this.shifter.run(),
-        ) * bayLevel
+      const engine = roar + ticking + rattle + block * 0.4 + whine + starter + this.shifter.run()
+      let mechanical = 0
+      if (mechanics) {
+        tapping *= tapFade
+        mechanical =
+          (this.tappet.run() * 0.5 + this.tappetBand.run(white * tapping) * 2) * tappetLevel
+        if (chainLevel > 0) {
+          chainSlap *= slapFade
+          mechanical += this.chainBand.run(white) * chainLevel * (0.3 + chainSlap)
+        }
+        if (clutchLevel > 0) {
+          clutchShake *= shakeFade
+          const click = noise.unit() < 0.004 ? noise.next() : 0
+          mechanical += this.clutchBand.run(click * 3) * clutchLevel * clutchShake
+        }
+      }
+      bay[i] = this.bayBlocker.run(mechanics ? engine + mechanical : engine) * bayLevel
 
       let out = 0
       if (boosted) {
@@ -927,5 +1136,8 @@ export class EngineVoice {
     this.starterPhase = starterPhase
     this.whistlePitch = whistlePitch
     this.flutterPhase = flutterPhase
+    this.glow = glow
+    this.chainSlap = chainSlap
+    this.clutchShake = clutchShake
   }
 }

@@ -2451,3 +2451,14 @@ html:has(.drive[data-daylight="night"]) {
 .drive[data-daylight="night"] .car-picture {
   background: linear-gradient(180deg, #f4f5ee, #e2e5d8);
 }
+.wheel-tabs {
+  margin: 0 0 16px;
+}
+.wheel-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-transform: none;
+  font-size: 10px;
+}
