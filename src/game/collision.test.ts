@@ -87,7 +87,7 @@ describe('vehicle footprints', () => {
   test.each(vehicles)('%s footprint matches its rendered body', (vehicle) => {
     const model = createVehicleModel({ ...defaults, vehicle })
     model.group.updateMatrixWorld(true)
-    const box = new THREE.Box3().setFromObject(model.group)
+    const box = new THREE.Box3().setFromObject(model.exterior ?? model.group)
     const footprint = footprints[vehicle]
     expect(footprint.front).toBeCloseTo(-box.min.z, 1)
     expect(footprint.rear).toBeCloseTo(box.max.z, 1)

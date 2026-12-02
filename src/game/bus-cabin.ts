@@ -1,22 +1,35 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { busLayout } from './bus-layout'
-import { createInstrumentMaterials, createSpeedometer } from './instruments'
+import type { CockpitReading } from './car-cockpit'
+import {
+  createDial,
+  createInstrumentMaterials,
+  type Dial,
+  type DialKind,
+  instrumentPalettes,
+  revsMaximum,
+} from './gauges'
 import { batchUntexturedMeshes } from './mesh-batch'
+import { engineProfiles } from './powertrain'
+import { createSteeringWheel } from './steering-wheel'
+
+type Point = readonly [number, number, number]
 
 export function createBusCabin(trim: THREE.Material, rasterInstruments = false) {
   const group = new THREE.Group()
   group.visible = false
   group.position.set(busLayout.driver.x, busLayout.driver.y, busLayout.driver.z)
   const pad = new THREE.MeshStandardMaterial({ color: '#424944', roughness: 0.96 })
-  const theme = createInstrumentMaterials()
+  const pillar = new THREE.MeshStandardMaterial({ color: '#b9bdb6', roughness: 0.9 })
+  const mirror = new THREE.MeshStandardMaterial({
+    color: '#aab4bb',
+    metalness: 1,
+    roughness: 0.04,
+  })
+  const theme = createInstrumentMaterials(instrumentPalettes.rugged)
   const { ring: metal, face } = theme
-  const box = (
-    size: [number, number, number],
-    position: [number, number, number],
-    material: THREE.Material,
-    parent: THREE.Group = group,
-  ) => {
+  const box = (size: Point, position: Point, material: THREE.Material, parent = group) => {
     const mesh = new THREE.Mesh(
       new RoundedBoxGeometry(...size, 2, Math.min(...size) * 0.16),
       material,
@@ -25,69 +38,128 @@ export function createBusCabin(trim: THREE.Material, rasterInstruments = false) 
     parent.add(mesh)
     return mesh
   }
-  box([2.13, 0.29, 0.35], [0.48, -0.53, -1.02], trim)
-  box([2.1, 0.065, 0.38], [0.48, -0.375, -1.02], pad)
-  box([2.04, 0.009, 0.025], [0.48, -0.355, -0.86], metal)
-  box([2.13, 0.88, 0.12], [0.48, -1.05, -0.92], trim)
-  box([2.13, 0.05, 1.78], [0.48, -1.5, -0.3], face)
-  for (const side of [-1, 1]) {
-    box([0.08, 1.08, 1.9], [0.48 + side * 1.085, -0.95, -0.25], trim)
-    box([0.11, 0.045, 1.9], [0.48 + side * 1.075, -0.395, -0.25], pad)
-    box([0.09, 0.1, 0.38], [0.48 + side * 1.075, -0.37, -1.01], pad)
+  const up = new THREE.Vector3(0, 1, 0)
+  const beam = (from: Point, to: Point, width: number, material: THREE.Material) => {
+    const a = new THREE.Vector3(...from),
+      b = new THREE.Vector3(...to)
+    const mesh = box([width, a.distanceTo(b), width * 0.8], [0, 0, 0], material)
+    mesh.position.copy(a).add(b).multiplyScalar(0.5)
+    mesh.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
+    return mesh
   }
+  const centre = -busLayout.driver.x
+  box([2.13, 0.29, 0.35], [centre, -0.53, -1.02], trim)
+  box([2.1, 0.065, 0.38], [centre, -0.375, -1.02], pad)
+  box([2.04, 0.009, 0.025], [centre, -0.355, -0.86], metal)
+  box([2.13, 0.88, 0.12], [centre, -1.05, -0.92], trim)
+  box([2.13, 0.05, 1.78], [centre, -1.5, -0.3], face)
+  for (const side of [-1, 1]) {
+    box([0.08, 1.08, 1.9], [centre + side * 1.085, -0.95, -0.25], trim)
+    box([0.11, 0.045, 1.9], [centre + side * 1.075, -0.395, -0.25], pad)
+    box([0.09, 0.1, 0.38], [centre + side * 1.075, -0.37, -1.01], pad)
+    const x = centre + side * 1.09
+    beam([x, -0.36, -1.2], [x, 0.95, -1.32], 0.11, pillar)
+    const arm = new THREE.Group()
+    arm.position.set(centre + side * 1.42, 0.12, -1.62)
+    group.add(arm)
+    arm.add(beam([-side * 0.3, 0.72, 0.26], [0, 0.1, 0.02], 0.035, trim))
+    const head = box([0.2, 0.34, 0.07], [0, -0.08, 0], trim, arm)
+    head.rotation.y = side * 0.35
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.3), mirror)
+    glass.position.set(0, -0.08, 0.037)
+    glass.rotation.y = side * 0.35
+    arm.add(glass)
+  }
+  beam([centre, -0.36, -1.22], [centre, 0.95, -1.34], 0.07, pillar)
+  box([2.2, 0.16, 0.1], [centre, 1.0, -1.3], pillar)
+  box([2.2, 0.03, 1.2], [centre, 1.08, -0.7], pillar)
+  for (const x of [-0.75, 0.3])
+    beam([centre + x, -0.35, -1.21], [centre + x + 0.55, -0.32, -1.24], 0.022, trim)
   for (const x of [-0.94, 0.64]) {
-    box([0.18, 0.075, 0.015], [x + 0.48, -0.45, -0.838], face)
+    box([0.18, 0.075, 0.015], [x + centre, -0.45, -0.838], face)
     for (let row = 0; row < 4; row++)
-      box([0.15, 0.006, 0.012], [x + 0.48, -0.473 + row * 0.015, -0.826], pad)
+      box([0.15, 0.006, 0.012], [x + centre, -0.473 + row * 0.015, -0.826], pad)
   }
   const pod = new THREE.Group()
-  pod.position.set(0, -0.305, -0.96)
+  pod.position.set(0, -0.3, -0.96)
   pod.rotation.x = -0.3
   group.add(pod)
-  box([0.36, 0.23, 0.16], [0, 0, 0], trim, pod)
-  box([0.32, 0.195, 0.014], [0, 0, 0.083], face, pod)
-  const speedometer = createSpeedometer(0.083, 140, theme, rasterInstruments)
-  speedometer.group.position.z = 0.094
-  speedometer.group.rotation.x = Math.PI / 2
-  pod.add(speedometer.group)
-  box([0.24, 0.09, 0.018], [0.36, -0.455, -0.828], face)
-  for (let i = 0; i < 4; i++) box([0.035, 0.042, 0.012], [0.28 + i * 0.052, -0.455, -0.812], pad)
-  const steeringWheel = new THREE.Group()
-  steeringWheel.name = 'steering-wheel'
-  steeringWheel.position.set(0, -0.51, -0.65)
-  steeringWheel.rotation.x = -0.55
-  group.add(steeringWheel)
-  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 12, 48), trim)
-  steeringWheel.add(wheelRim)
-  for (const angle of [-Math.PI / 2, Math.PI / 2, Math.PI]) {
-    const spoke = box([0.025, 0.16, 0.019], [0, 0, 0], pad, steeringWheel)
-    spoke.position.set(Math.sin(angle) * 0.12, Math.cos(angle) * 0.12, 0)
-    spoke.rotation.z = -angle
+  box([0.46, 0.23, 0.16], [0, 0, 0], trim, pod)
+  box([0.42, 0.195, 0.014], [0, 0, 0.083], face, pod)
+  const profile = engineProfiles.bus
+  const gauges: { dial: Dial; kind: DialKind }[] = []
+  const placements: { kind: DialKind; x: number; y: number; radius: number; legend?: string }[] = [
+    { kind: 'speed', x: -0.09, y: 0, radius: 0.08 },
+    { kind: 'revs', x: 0.09, y: 0, radius: 0.08 },
+    { kind: 'fuel', x: -0.185, y: 0.05, radius: 0.025 },
+    { kind: 'temp', x: 0.185, y: 0.05, radius: 0.025 },
+    { kind: 'fuel', x: 0.185, y: -0.045, radius: 0.025, legend: 'AIR' },
+  ]
+  for (const placement of placements) {
+    const dial = createDial(
+      {
+        kind: placement.kind,
+        radius: placement.radius,
+        maximum: placement.kind === 'speed' ? 140 : revsMaximum(profile.redline),
+        redline: profile.redline,
+        ...(placement.kind === 'speed' ? { brand: 'WANDERER' } : {}),
+        ...(placement.legend ? { legend: placement.legend } : {}),
+      },
+      theme,
+      rasterInstruments,
+    )
+    dial.group.position.set(placement.x, placement.y, 0.092)
+    pod.add(dial.group)
+    gauges.push({ dial, kind: placement.kind })
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.035, 24), trim)
-  hub.rotation.x = Math.PI / 2
-  hub.position.z = 0.006
-  steeringWheel.add(hub)
+  box([0.24, 0.09, 0.018], [centre - 0.12, -0.455, -0.828], face)
+  for (let i = 0; i < 4; i++)
+    box([0.035, 0.042, 0.012], [centre - 0.2 + i * 0.052, -0.455, -0.812], pad)
+  const mount = new THREE.Group()
+  mount.position.set(0, -0.51, -0.65)
+  mount.rotation.x = -0.55
+  group.add(mount)
+  const steering = createSteeringWheel(
+    {
+      radius: 0.22,
+      grip: 0.018,
+      spokes: 'two',
+      rim: '#20211f',
+      rimFinish: 'leather',
+      spokeFinish: 'trim',
+      hub: 'horn',
+      badge: { text: 'W', shape: 'roundel', enamel: '#2f6b4f', size: 0.06 },
+    },
+    trim,
+    metal,
+  )
+  mount.add(steering.group)
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.22, 16), trim)
   column.rotation.x = Math.PI / 2
-  column.position.z = -0.13
-  steeringWheel.add(column)
-  batchUntexturedMeshes(steeringWheel)
-  batchUntexturedMeshes(group, [
-    steeringWheel,
-    speedometer.needle,
-    ...(speedometer.overlay ? [speedometer.overlay] : []),
-  ])
+  column.position.z = -0.14
+  mount.add(column)
+  const animated: THREE.Object3D[] = [steering.group]
+  for (const { dial } of gauges) animated.push(dial.needle, ...(dial.overlay ? [dial.overlay] : []))
+  batchUntexturedMeshes(group, animated)
   group.traverse((object) => {
     if (object instanceof THREE.Mesh) object.receiveShadow = true
   })
   return {
     group,
-    materials: [pad, ...theme.materials],
-    update(speed: number, steering: number, night: boolean) {
-      speedometer.update(speed)
-      steeringWheel.rotation.z = steering * 5
-      theme.setNight(night)
+    materials: [pad, pillar, mirror, ...theme.materials, ...steering.materials],
+    update(reading: CockpitReading) {
+      for (const { dial, kind } of gauges)
+        dial.update(
+          kind === 'speed'
+            ? reading.speed
+            : kind === 'revs'
+              ? reading.rpm
+              : kind === 'fuel'
+                ? 0.8
+                : 0.5,
+        )
+      steering.group.rotation.z = reading.steering * 5
+      theme.setNight(reading.night)
     },
   }
 }

@@ -265,7 +265,7 @@ export class CarModel {
       ...this.wheelPivots,
       ...(this.cabinSteering ? [this.cabinSteering] : []),
     ])
-    this.bonnet = createBonnet(settings.vehicle, this.body, black, software)
+    this.bonnet = createBonnet(settings, this.body, black, software)
     this.materials.push(...this.bonnet.materials)
     this.firstPerson = this.bonnet.group
     this.group.add(this.exterior, this.firstPerson)
@@ -283,9 +283,16 @@ export class CarModel {
     this.exterior.visible = visible
     this.firstPerson.visible = !visible
   }
-  update(wheels: readonly WheelState[], braking: boolean, night: boolean, speed: number) {
+  update(
+    wheels: readonly WheelState[],
+    braking: boolean,
+    night: boolean,
+    speed: number,
+    rpm = 0,
+    gear = 1,
+  ) {
     const steering = wheels.find((wheel) => wheel.front)?.steering ?? 0
-    this.bonnet.update(speed, steering, night)
+    this.bonnet.update({ speed, rpm, gear, steering, night })
     if (this.cabinSteering) this.cabinSteering.rotation.z = steering * 2.2
     for (let i = 0; i < wheels.length; i++) {
       const state = wheels[i],

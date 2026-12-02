@@ -119,7 +119,7 @@ export class MotorcycleModel {
       Math.PI * 0.5
     part(new THREE.BoxGeometry(0.1, 0.05, 0.05), this.brake, [0, 0.7, 1.255])
     this.exterior.add(this.placeholder)
-    this.bonnet = createBonnet(settings.vehicle, this.body, this.trim, software)
+    this.bonnet = createBonnet(settings, this.body, this.trim, software)
     this.firstPerson = this.bonnet.group
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((object) => {
@@ -233,8 +233,16 @@ export class MotorcycleModel {
     this.exterior.visible = visible
     this.firstPerson.visible = !visible
   }
-  update(wheels: readonly WheelState[], braking: boolean, night: boolean, speed: number) {
-    this.bonnet.update(speed, wheels.find((wheel) => wheel.front)?.steering ?? 0, night)
+  update(
+    wheels: readonly WheelState[],
+    braking: boolean,
+    night: boolean,
+    speed: number,
+    rpm = 0,
+    gear = 1,
+  ) {
+    const steering = wheels.find((wheel) => wheel.front)?.steering ?? 0
+    this.bonnet.update({ speed, rpm, gear, steering, night })
     for (let i = 0; i < wheels.length; i++) {
       const state = wheels[i],
         pivot = this.wheelPivots[i],

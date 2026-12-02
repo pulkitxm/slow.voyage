@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { busLayout } from './bus-layout'
+import { driverEye } from './driver-eye'
 import type { ControllerLook } from './gamepad'
 import { isLoftVehicle, loftVehicles } from './loft-vehicles'
 import { vehicleMetrics } from './vehicles'
@@ -11,6 +11,7 @@ interface CameraSubject {
   s: number
   yaw: number
   speed: number
+  pitch?: number
   roll?: number
   boosting?: boolean
 }
@@ -18,6 +19,7 @@ interface CameraSubject {
 export const cameraRush = { fov: 5, fastShare: 0.4, distance: 0.5, rise: 2.2, fall: 0.9 }
 export const cameraReach = { fastest: 90 }
 export const cameraSlope = { road: 0.1 }
+export const cockpitWidening = 0.35
 export const impactShake = { pitch: 0.025, roll: 0.035 }
 export const cameraFeel = {
   lean: 0.0032,
@@ -28,7 +30,6 @@ export const cameraFeel = {
   poiseFrom: 25,
   poiseSpan: 45,
   poiseShare: 0.2,
-  cabinRoll: 0.85,
   tremor: 0.0005,
   settle: 5,
 }
@@ -47,6 +48,7 @@ export class DrivingCamera {
   motion = 1
   impact = 0
   frozen = false
+  mount: THREE.Object3D | null = null
   private lean = 0
   private dive = 0
   private push = 0
@@ -63,6 +65,10 @@ export class DrivingCamera {
   readonly target = new THREE.Vector3()
   private forward = new THREE.Vector3()
   private side = new THREE.Vector3()
+  private rig = new THREE.Matrix4()
+  private rigTurn = new THREE.Quaternion()
+  private rigScale = new THREE.Vector3()
+  private rigAngles = new THREE.Euler(0, 0, 0, 'YXZ')
   private drag: { id: number; x: number; y: number; mode: CameraMode } | null = null
   private controllerLooking = false
 
@@ -185,17 +191,32 @@ export class DrivingCamera {
     position.set(subject.x, subject.y, -subject.s)
     target.copy(position)
     if (mode === 'bonnet') {
-      const seat = bus ? busLayout.driver : loft?.seat
-      position.addScaledVector(forward, seat ? -seat.z : bike ? 0.65 : 0.9)
-      if (seat) position.addScaledVector(side, seat.x)
-      position.y += seat ? seat.y : bike ? 1.1 : 1.45
-      const pitch = Math.atan(this.grade) + this.pitch - 0.007
-      const yaw = heading + this.yaw
+      const eye = driverEye(vehicle, world.settings.bike)
+      if (this.mount) {
+        this.mount.updateMatrixWorld()
+        this.rig.copy(this.mount.matrixWorld)
+      } else
+        this.rig.compose(
+          position,
+          this.rigTurn.setFromEuler(
+            this.rigAngles.set(subject.pitch ?? 0, subject.yaw, subject.roll ?? 0, 'YXZ'),
+          ),
+          this.rigScale.set(1, 1, 1),
+        )
+      this.rig.decompose(position, this.rigTurn, this.rigScale)
+      const body = this.rigAngles.setFromQuaternion(this.rigTurn, 'YXZ')
+      const pitch = body.x * eye.pitch + eye.tilt + this.pitch
+      const yaw = body.y + this.yaw
+      const roll = body.z * eye.roll
+      position.set(eye.x, eye.y, eye.z).applyMatrix4(this.rig)
       target.set(
         position.x - Math.sin(yaw) * Math.cos(pitch) * 35,
         position.y + Math.sin(pitch) * 35,
         position.z - Math.cos(yaw) * Math.cos(pitch) * 35,
       )
+      camera.position.copy(position)
+      camera.rotation.set(pitch, yaw, roll, 'YXZ')
+      this.anchor.set(subject.x, subject.y, -subject.s)
     } else if (mode === 'cinematic') {
       position.addScaledVector(forward, -12).addScaledVector(side, -8)
       position.y += 5.5
@@ -226,31 +247,33 @@ export class DrivingCamera {
         target.z + Math.cos(yaw) * radius * Math.cos(elevation),
       )
     }
-    if (mode !== 'bonnet' && tilt) {
-      const pivot = this.pivot.set(subject.x, subject.y, -subject.s)
-      position.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
-      target.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
-    }
-    if (this.ready) camera.position.addScaledVector(this.anchor, -1)
-    this.anchor.set(subject.x, subject.y, -subject.s)
-    if (this.ready) camera.position.add(this.anchor)
-    camera.position.lerp(position, this.ready ? 1 - Math.exp(-7 * dt) : 1)
-    if (mode === 'chase') {
-      let lift = 0
-      for (let i = 1; i <= 12; i++) {
-        const t = i / 12
-        const x = target.x + (camera.position.x - target.x) * t
-        const z = target.z + (camera.position.z - target.z) * t
-        const y = target.y + (camera.position.y - target.y) * t
-        lift = Math.max(lift, (world.surface(x, -z).height + 0.35 - y) / t)
+    if (mode !== 'bonnet') {
+      if (tilt) {
+        const pivot = this.pivot.set(subject.x, subject.y, -subject.s)
+        position.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
+        target.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
       }
-      camera.position.y += lift
-    } else
-      camera.position.y = Math.max(
-        camera.position.y,
-        world.surface(camera.position.x, -camera.position.z).height + 0.35,
-      )
-    camera.lookAt(target)
+      if (this.ready) camera.position.addScaledVector(this.anchor, -1)
+      this.anchor.set(subject.x, subject.y, -subject.s)
+      if (this.ready) camera.position.add(this.anchor)
+      camera.position.lerp(position, this.ready ? 1 - Math.exp(-7 * dt) : 1)
+      if (mode === 'chase') {
+        let lift = 0
+        for (let i = 1; i <= 12; i++) {
+          const t = i / 12
+          const x = target.x + (camera.position.x - target.x) * t
+          const z = target.z + (camera.position.z - target.z) * t
+          const y = target.y + (camera.position.y - target.y) * t
+          lift = Math.max(lift, (world.surface(x, -z).height + 0.35 - y) / t)
+        }
+        camera.position.y += lift
+      } else
+        camera.position.y = Math.max(
+          camera.position.y,
+          world.surface(camera.position.x, -camera.position.z).height + 0.35,
+        )
+      camera.lookAt(target)
+    }
     const fraction = clamp(Math.abs(subject.speed) / metrics.maxSpeed, 0, 1)
     const turning = this.ready && dt > 0 ? angleDifference(subject.yaw, this.lastYaw) / dt : 0
     const pushing = this.ready && dt > 0 ? (subject.speed - this.lastSpeed) / dt : 0
@@ -275,7 +298,6 @@ export class DrivingCamera {
     )
     if (riding) {
       const cabin = mode === 'bonnet' ? 1 : 0.7
-      if (mode === 'bonnet') camera.rotateZ((subject.roll ?? 0) * cameraFeel.cabinRoll * riding)
       const tremor = fraction * fraction * fraction * cameraFeel.tremor * cabin * riding
       camera.rotateZ(-this.lean * cabin * riding)
       camera.rotateX(-this.dive * cabin * riding + Math.sin(this.clock * 37) * tremor)
@@ -289,7 +311,11 @@ export class DrivingCamera {
       68 +
       (mode === 'cinematic'
         ? 0
-        : (8 * fraction * fraction * (3 - 2 * fraction) +
+        : (8 *
+            (mode === 'bonnet' ? cockpitWidening : 1) *
+            fraction *
+            fraction *
+            (3 - 2 * fraction) +
             cameraRush.fov *
               this.rush *
               (cameraRush.fastShare + (1 - cameraRush.fastShare) * poise(subject.speed))) *

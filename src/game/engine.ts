@@ -1583,7 +1583,14 @@ export class RoadEngine {
     }
     const braking = input.brake > 0 || input.regenBrake > 0
     const lamps = this.lampLevel
-    this.car.update(p.suspension.wheels, braking, lamps > 0.05, p.speed)
+    this.car.update(
+      p.suspension.wheels,
+      braking,
+      lamps > 0.05,
+      p.speed,
+      p.gearbox.rpm,
+      p.gearbox.neutral ? 0 : p.gearbox.gear,
+    )
     const garaged = this.workshop.update(
       this.paused ? 0 : Math.min(elapsed, 0.25),
       p.s,
@@ -1658,6 +1665,7 @@ export class RoadEngine {
       this.camera.position.copy(this.chaseEye)
       this.camera.quaternion.copy(this.chaseTurn)
     }
+    this.view.mount = this.car.group
     this.view.update(p, this.world, cameraMode, dt)
     if (garaged) {
       const along = originAlong()

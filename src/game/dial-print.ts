@@ -14,21 +14,19 @@ export class DialPrint {
     context.fillStyle = '#ffffff'
   }
 
-  tick(angle: number, major: boolean) {
+  tick(angle: number, width: number, length: number, distance: number) {
     const context = this.context
-    const width = this.radius * (major ? 0.03 : 0.016)
-    const length = this.radius * (major ? 0.14 : 0.07)
     context.save()
-    context.translate(Math.sin(angle) * this.radius * 0.85, -Math.cos(angle) * this.radius * 0.85)
+    context.translate(Math.sin(angle) * distance, -Math.cos(angle) * distance)
     context.rotate(angle)
     context.fillRect(-width / 2, -length / 2, width, length)
     context.restore()
   }
 
-  label(shapes: THREE.Shape[], center: THREE.Vector3, x: number, z: number) {
+  label(shapes: THREE.Shape[], center: THREE.Vector3, x: number, y: number) {
     const context = this.context
     context.save()
-    context.translate(x, z)
+    context.translate(x, -y)
     context.scale(1, -1)
     context.translate(-center.x, -center.y)
     context.beginPath()

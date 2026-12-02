@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { bonnetGeometry, createBonnet } from './bonnet'
 import { type CarBody, wheelGeometry } from './car-bodies'
 import { createCarWheel } from './car-wheel'
 import { createLoftBody, type LoftMaterial, projectOntoHull } from './loft-body'
-import { createLoftCabin } from './loft-cabin'
 import { type DetailMaterial, isLoftVehicle, loftVehicles } from './loft-vehicles'
 import { batchUntexturedMeshes } from './mesh-batch'
 import { createPaint } from './paint'
@@ -16,7 +16,7 @@ export class LoftCarModel {
   group = new THREE.Group()
   exterior = new THREE.Group()
   firstPerson: THREE.Group
-  cabin: ReturnType<typeof createLoftCabin>
+  cabin: ReturnType<typeof createBonnet>
   wheels: THREE.Group[] = []
   wheelPivots: THREE.Group[] = []
   materials: THREE.Material[] = []
@@ -96,13 +96,12 @@ export class LoftCarModel {
     const loft = createLoftBody(spec.body)
     const paint = loft.surfaces.find((surface) => surface.material === 'paint')
     if (!paint) throw new Error('Lofted body has no paint')
-    this.cabin = createLoftCabin(
-      spec,
-      Math.ceil((dimensions.maxSpeed * 3.6 + 10) / 40) * 40,
-      paint.geometry,
+    this.cabin = createBonnet(
+      settings,
       this.body,
       black,
       software,
+      bonnetGeometry(paint.geometry, spec.cowl),
     )
     this.materials.push(...this.cabin.materials)
     this.firstPerson = this.cabin.group
@@ -166,9 +165,16 @@ export class LoftCarModel {
     this.exterior.visible = visible
     this.firstPerson.visible = !visible
   }
-  update(wheels: readonly WheelState[], braking: boolean, night: boolean, speed: number) {
+  update(
+    wheels: readonly WheelState[],
+    braking: boolean,
+    night: boolean,
+    speed: number,
+    rpm = 0,
+    gear = 1,
+  ) {
     const steering = wheels.find((wheel) => wheel.front)?.steering ?? 0
-    this.cabin.update(speed, steering, night)
+    this.cabin.update({ speed, rpm, gear, steering, night })
     for (let i = 0; i < wheels.length; i++) {
       const state = wheels[i],
         pivot = this.wheelPivots[i],
