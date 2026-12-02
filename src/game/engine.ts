@@ -185,6 +185,7 @@ export class RoadEngine {
   softwareGauge = new SoftwareGauge()
   handover = new SteeringHandover()
   pilot = new Pilot((Math.random() * 2 ** 31) | 0)
+  private towed = 0
   redraw = false
   framePace = 1 / 60
   frameJitter = 0
@@ -1561,6 +1562,11 @@ export class RoadEngine {
           this.onClosure?.()
         }
       })
+      if (this.pilot.rescues !== this.towed) {
+        this.towed = this.pilot.rescues
+        this.view.center()
+        this.view.snap()
+      }
     }
     this.idle = idleTime(
       this.idle,

@@ -322,6 +322,20 @@ the steering left alone, a supercar over an alpine pass, the fastest car past
 pressed keys shown, a telemetry log, a summary of speed, time in the air, hits
 and drift, and contact sheets. `--only wet-straight,off-road` picks drives.
 
+## Autodrive trials
+
+`bun run test:autodrive` drops each vehicle into the scenes where autodrive used
+to get stuck: behind a garage, on steep slopes facing up or down, below a bank,
+outside a guardrail, ringed by rocks, nose into a tree, spun on the road, against
+the closure wall and in shallow water. It runs headless with the real physics and
+obstacles and reports how long each car took to rejoin the road. Add `--fleet`
+for every vehicle, `--random=100 --seed=3` for random drops across every
+landscape, `--only=garage` to pick scenes and `--trace` for a timeline. The same
+scenes run in `bun test` through `src/game/autodrive.test.ts`.
+
+`bun run review:autodrive --base http://localhost:3002/` plays the same scenes
+in the browser with autodrive on and writes screenshots to `.review/autodrive`.
+
 ## Scene review
 
 `bun scripts/scenes.ts --url http://127.0.0.1:3002/ --landscape desert --out .review/scenes/desert`
