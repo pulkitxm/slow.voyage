@@ -6,18 +6,29 @@ export interface Specimen {
   instanced?: boolean
   tinted?: boolean
   shadowed?: boolean
+  rgba?: boolean
   depth?: THREE.Material
 }
 
-export function specimens(list: readonly Specimen[]) {
+function specimenShape(channels: number) {
   const shape = new THREE.BufferGeometry()
   shape.setAttribute('position', new THREE.Float32BufferAttribute(new Array(9).fill(0), 3))
   shape.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3))
   shape.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(6).fill(0), 2))
-  shape.setAttribute('color', new THREE.Float32BufferAttribute(new Array(9).fill(1), 3))
+  shape.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(new Array(channels * 3).fill(1), channels),
+  )
+  return shape
+}
+
+export function specimens(list: readonly Specimen[]) {
+  const shape = specimenShape(3)
+  const rgbaShape = specimenShape(4)
   const group = new THREE.Group()
-  for (const { material, instanced, tinted, shadowed, depth } of list) {
-    const mesh = instanced ? instances(shape, material, 1) : new THREE.Mesh(shape, material)
+  for (const { material, instanced, tinted, shadowed, rgba, depth } of list) {
+    const form = rgba ? rgbaShape : shape
+    const mesh = instanced ? instances(form, material, 1) : new THREE.Mesh(form, material)
     if (mesh instanceof THREE.InstancedMesh) {
       mesh.setMatrixAt(0, new THREE.Matrix4())
       if (tinted) mesh.setColorAt(0, new THREE.Color())
@@ -33,6 +44,7 @@ export function specimens(list: readonly Specimen[]) {
     dispose: () => {
       group.removeFromParent()
       shape.dispose()
+      rgbaShape.dispose()
       for (const child of group.children) if (child instanceof THREE.InstancedMesh) child.dispose()
     },
   }

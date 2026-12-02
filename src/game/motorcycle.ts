@@ -2,8 +2,10 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createBonnet } from './bonnet'
+import { applyGrime, type GrimeUniforms } from './grime'
 import type { BikeId } from './motorcycles'
 import { reflectSkyline } from './skyline'
+import type { Specimen } from './specimens'
 import type { WheelState } from './suspension'
 import { createTire } from './tire-shape'
 import { vehicleMetrics } from './vehicles'
@@ -32,6 +34,30 @@ export function bikeUrl(id: BikeId) {
 }
 
 let loader: GLTFLoader | null = null
+
+export function bikeLooks(grime: GrimeUniforms) {
+  const shaded = (options: THREE.MeshStandardMaterialParameters = {}) =>
+    new THREE.MeshStandardMaterial({ vertexColors: true, ...options })
+  const plain = shaded()
+  const clear = shaded({ transparent: true })
+  const bare = shaded({ metalness: 1 })
+  const plated = shaded({ metalness: 1 })
+  for (const metal of [bare, plated]) reflectSkyline(metal)
+  const paint = shaded()
+  const lamp = new THREE.MeshStandardMaterial()
+  for (const grimy of [plated, paint, lamp]) applyGrime(grimy, grime)
+  const materials = [plain, clear, bare, plated, paint, lamp]
+  return {
+    specimens: (): Specimen[] => [
+      ...[plain, clear, bare, plated, paint].map((material) => ({ material, rgba: true })),
+      { material: paint },
+      { material: lamp },
+    ],
+    dispose: () => {
+      for (const material of materials) material.dispose()
+    },
+  }
+}
 
 export const bikeLamps = { head: 0.35, night: 2.6, tail: 0.3, tailNight: 0.9, brake: 3.2 }
 
@@ -124,7 +150,7 @@ export class MotorcycleModel {
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) {
-        object.castShadow = true
+        object.castShadow = Array.isArray(object.material) || !object.material.transparent
         object.receiveShadow = true
       }
     })

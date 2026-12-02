@@ -65,6 +65,7 @@ import {
   type VehicleModel,
   vehicleArrival,
 } from './model'
+import { bikeLooks } from './motorcycle'
 import { MouseControls } from './mouse'
 import { nextOrigin, originAlong, originLayout, originSteps, worldZ } from './origin'
 import { paintFinish, tintPaint } from './paint'
@@ -282,6 +283,7 @@ export class RoadEngine {
   neutral = false
   lastPace = 0
   workshop: Workshop
+  bikeLooks: ReturnType<typeof bikeLooks>
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
   handLook = new THREE.Vector3()
@@ -597,6 +599,7 @@ export class RoadEngine {
       () => this.settings,
       storage(),
     )
+    this.bikeLooks = bikeLooks(this.workshop.grime)
     this.car = createVehicleModel(this.settings, budget.software)
     this.workshop.outfit(this.car)
     const noise = this.terrain.grassMaterial.fieldUniforms.fieldNoiseMap
@@ -692,7 +695,18 @@ export class RoadEngine {
     this.precipitation.setAppearance(this.settings, atmosphereProfile(this.settings, this.dayClock))
     this.strainGauge.hold()
     this.governor.hold()
-    if (!this.disposed) this.frame = requestAnimationFrame(this.render)
+    if (this.disposed) return
+    this.frame = requestAnimationFrame(this.render)
+    this.warmBikes()
+  }
+  warmBikes() {
+    const warming = specimens(this.bikeLooks.specimens())
+    const target = this.renderer.getRenderTarget()
+    const pipeline = this.ultra ?? this.cinema
+    if (pipeline) this.renderer.setRenderTarget(pipeline.scene)
+    const compiled = this.renderer.compileAsync(warming.group, this.camera, this.scene)
+    this.renderer.setRenderTarget(target)
+    void compiled.finally(() => warming.dispose())
   }
   settleGraphics() {
     const textures = new Set<THREE.Texture>()
@@ -1890,6 +1904,7 @@ export class RoadEngine {
     this.atmosphere.dispose()
     this.car.dispose()
     this.incoming?.dispose()
+    this.bikeLooks.dispose()
     this.effects?.dispose()
     this.workshop.dispose()
     this.lamps.dispose()

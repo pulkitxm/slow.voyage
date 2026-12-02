@@ -51,7 +51,8 @@ const wait = (step_id: string, selector: string) => ({
   timeout_ms: 20000,
 })
 const settle = { step_id: 'render', action: 'wait_for_timeout', duration_ms: 1800 }
-const pickCar = (step_id: string, label: string) => [
+const pickCar = (step_id: string, label: string, wheels = 'Four-wheelers') => [
+  click(`${step_id}-wheels`, `.wheel-tabs [role="tab"]:has-text("${wheels}")`),
   click(`${step_id}-open`, '.engine-pickers .engine-dropdown:first-child .engine-current'),
   click(step_id, `.engine-popover .engine-option:has-text("${label}")`),
 ]
@@ -198,7 +199,7 @@ test(
       },
       wait('minimum-grip-shown', 'label[for="grip"] span:has-text("0.2")'),
       ...pickCar('coach', 'Wanderer bus'),
-      ...pickCar('motorcycle', 'Motorcycle'),
+      ...pickCar('motorcycle', 'Hunter 350', 'Two-wheelers'),
       ...pickCar('pickup', 'Trail pickup'),
       wait('pickup-active', '[data-vehicle="pickup"]'),
       ...pickCar('supercar', 'Corsa V12'),
