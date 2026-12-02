@@ -4,6 +4,7 @@ import { cruisePedals, reverseDriveFactor } from './cruise'
 import { forwardDriveForce } from './drive'
 import { fitCar } from './engines'
 import { surfaceGrip } from './grip'
+import { nitroLayout } from './nitro'
 import type { CarPhysics, Input } from './physics'
 import { roadCoordinates } from './road'
 import { steeringLimit } from './steering'
@@ -36,14 +37,17 @@ export const racecraft = {
   pursuit: { base: 4, perSpeed: 0.32, least: 6, most: 26 },
   wobble: { size: 0.12, settle: 0.7 },
   boost: {
-    gap: 6,
-    straight: 0.004,
-    slowest: 15,
-    keepGap: 1,
-    keepStraight: 0.012,
+    ready: 0.5,
+    gap: 1.5,
+    straight: 0.012,
+    slowest: 8,
+    pedal: 0.8,
+    keepGap: 0.3,
+    keepStraight: 0.025,
     keepThrottle: 0.25,
     rest: 1.5,
     hold: 1.2,
+    headroom: 0.85,
   },
   recovery: { facing: 1.9, aligned: 0.8, stuck: 1.6, longest: 8, shuffle: 2.5 },
 }
@@ -899,7 +903,10 @@ export class Pilot {
           (line.x[i] as number) - (line.x[i - 1] as number),
           (line.s[i] as number) - (line.s[i - 1] as number),
         )
-    this.profile(car, count, metrics.maxSpeed, metrics.brake)
+    const charged = car.nitro.level > 0 || car.boosting
+    const ceiling =
+      metrics.maxSpeed * (1 + (charged ? nitroLayout.overspeed * racecraft.boost.headroom : 0))
+    this.profile(car, count, ceiling, metrics.brake)
   }
 
   private gradient(i: number, count: number) {
@@ -1173,11 +1180,11 @@ export class Pilot {
       ...[0, 1, 2, 3, 4].map((k) => this.curvature[Math.min(line.count - 1, start + k)] as number),
     )
     const press =
-      throttle > 0.95 &&
+      throttle > rules.pedal &&
       v > rules.slowest &&
       target > v + rules.gap &&
       straight < rules.straight &&
-      car.nitro.level > 0.25
+      car.nitro.level >= rules.ready
     const keep =
       throttle > rules.keepThrottle &&
       v > rules.slowest &&
