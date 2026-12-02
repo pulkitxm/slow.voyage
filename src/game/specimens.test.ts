@@ -10,8 +10,9 @@ test('a warm-up specimen draws each material the way the world draws it', () => 
     { material: plain, shadowed: true },
     { material: leaves, instanced: true, tinted: true, shadowed: true, depth: shadow },
     { material: leaves, instanced: true },
+    { material: plain, rgba: true },
   ])
-  const [first, second, third] = warming.group.children as THREE.Mesh[]
+  const [first, second, third, fourth] = warming.group.children as THREE.Mesh[]
   expect(first).toBeInstanceOf(THREE.Mesh)
   expect(first).not.toBeInstanceOf(THREE.InstancedMesh)
   expect(first?.castShadow).toBe(true)
@@ -20,7 +21,9 @@ test('a warm-up specimen draws each material the way the world draws it', () => 
   expect(second?.customDepthMaterial).toBe(shadow)
   expect((third as THREE.InstancedMesh).instanceColor).toBeNull()
   expect(third?.castShadow).toBe(false)
-  for (const mesh of [first, second, third]) expect(mesh?.frustumCulled).toBe(false)
+  expect(first?.geometry.getAttribute('color').itemSize).toBe(3)
+  expect(fourth?.geometry.getAttribute('color').itemSize).toBe(4)
+  for (const mesh of [first, second, third, fourth]) expect(mesh?.frustumCulled).toBe(false)
   const scene = new THREE.Scene()
   scene.add(warming.group)
   warming.dispose()
