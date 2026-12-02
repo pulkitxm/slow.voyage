@@ -73,6 +73,7 @@ import { paintFinish, tintPaint } from './paint'
 import { CarPhysics, type Input, type Telemetry } from './physics'
 import { Pilot } from './pilot'
 import { Precipitation } from './precipitation'
+import { ProgramKeeper } from './program-keeper'
 import { bulky, carFrame, heft, reactionLayout } from './reactions'
 import { ReflectionProbe } from './reflection-probe'
 import { RoadClosure } from './road-closure'
@@ -288,6 +289,7 @@ export class RoadEngine {
   lastPace = 0
   workshop: Workshop
   bikeLooks: ReturnType<typeof bikeLooks>
+  keeper: ProgramKeeper
   cockpitLooks = cockpitLooks()
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
@@ -606,6 +608,7 @@ export class RoadEngine {
       storage(),
     )
     this.bikeLooks = bikeLooks(this.workshop.grime)
+    this.keeper = new ProgramKeeper(this.renderer.properties)
     this.car = createVehicleModel(this.settings, budget.software)
     this.workshop.outfit(this.car)
     const noise = this.terrain.grassMaterial.fieldUniforms.fieldNoiseMap
@@ -1144,6 +1147,7 @@ export class RoadEngine {
     this.canvas.dataset.bodyShown = bodyFor(this.settings)?.id ?? ''
     this.strainGauge.hold()
     this.scene.remove(this.car.group)
+    this.keeper.hold(this.car.group)
     this.car.dispose()
     this.car = next
     this.scene.add(next.group)
