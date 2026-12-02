@@ -3,9 +3,10 @@ import { angleDifference, type Settings, type World } from './world'
 export const bendLayout = {
   step: 5,
   window: 40,
-  sharp: 1 / 600,
-  hold: 0.5,
-  turn: (15 * Math.PI) / 180,
+  sharp: 1 / 500,
+  quiet: 1 / 1200,
+  turn: (10 * Math.PI) / 180,
+  bridge: 60,
   overrun: 300,
 } as const
 
@@ -14,41 +15,54 @@ export interface Bend {
   side: -1 | 1
 }
 
-function turnRate(world: World, s: number) {
-  const half = bendLayout.window / 2
-  return angleDifference(world.road(s + half).yaw, world.road(s - half).yaw) / bendLayout.window
-}
-
 export function nextBend(world: World, s: number, reach: number): Bend | null {
-  const { step, sharp, hold, turn, overrun } = bendLayout
+  const { step, window, sharp, quiet, turn, bridge, overrun } = bendLayout
+  const half = window / 2
   const first = Math.ceil(s / step) * step
-  const opening = turnRate(world, first)
-  let skipping = Math.abs(opening) > sharp * hold ? Math.sign(opening) : 0
-  let side = 0
-  let entry = 0
-  let turned = 0
-  let travelled = (first - s) * Math.hypot(1, world.road(s).dx)
-  for (let along = first; travelled <= reach + (side ? overrun : 0); along += step) {
-    const rate = turnRate(world, along)
-    const held = side || skipping
-    const heading =
-      Math.abs(rate) > sharp || (held && Math.sign(rate) === held && Math.abs(rate) > sharp * hold)
-        ? Math.sign(rate)
-        : 0
-    if (skipping && heading !== skipping) skipping = 0
-    if (!skipping) {
-      if (heading !== side) {
-        if (heading && travelled > reach) return null
-        side = heading
-        entry = travelled
-        turned = 0
-      }
-      turned += Math.abs(rate) * step
-      if (side && turned >= turn) return { distance: entry, side: side < 0 ? 1 : -1 }
+  const start = first - bridge - 2 * step
+  const origin = start - half
+  const yaws: number[] = []
+  const stretches: number[] = []
+  const sample = (along: number) => {
+    const index = Math.round((along - origin) / step)
+    while (yaws.length <= index) {
+      const road = world.road(origin + yaws.length * step)
+      yaws.push(road.yaw)
+      stretches.push(Math.hypot(1, road.dx))
     }
-    travelled += step * Math.hypot(1, world.road(along).dx)
+    return index
   }
-  return null
+  let side = 0
+  let entry = -1
+  let turned = 0
+  let peak = 0
+  let quietFor = 0
+  let travelled = (first - s) * Math.hypot(1, world.road(s).dx)
+  for (let along = start; ; along += step) {
+    const ahead = along >= first
+    if (ahead && travelled > reach + (side && entry >= 0 ? overrun : 0)) return null
+    const rate =
+      angleDifference(yaws[sample(along + half)] ?? 0, yaws[sample(along - half)] ?? 0) / window
+    const heading = Math.abs(rate) > quiet ? Math.sign(rate) : 0
+    if (heading && heading !== side) {
+      if (ahead && travelled > reach) return null
+      side = heading
+      entry = ahead ? travelled : -1
+      turned = 0
+      peak = 0
+    }
+    if (side) {
+      turned += rate * side * step
+      if (heading === side) {
+        peak = Math.max(peak, Math.abs(rate))
+        quietFor = 0
+      } else quietFor += step
+      if (entry >= 0 && peak > sharp && turned >= turn)
+        return { distance: entry, side: side < 0 ? 1 : -1 }
+      if (quietFor > bridge) side = 0
+    }
+    if (ahead) travelled += step * (stretches[sample(along)] ?? 1)
+  }
 }
 
 export function bendCaption(distance: number, side: number, units: Settings['units']) {
