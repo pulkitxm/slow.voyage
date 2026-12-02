@@ -11,7 +11,7 @@ export interface Scene {
   name: string
   hash: string
   settings: Record<string, unknown>
-  camera?: 'chase' | 'bonnet' | 'cinematic'
+  camera?: 'chase' | 'bonnet' | 'cockpit' | 'cinematic'
   park?: { offset: number; turn: number }
   lead?: number
   ui?: boolean

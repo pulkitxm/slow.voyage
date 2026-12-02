@@ -236,12 +236,12 @@ test('software cockpit changes retain textures and avoid rebuilding world shader
     await page.addInitScript(() => {
       localStorage.setItem(
         'slow-voyage-settings',
-        JSON.stringify({ volume: 0, camera: 'bonnet', vehicle: 'bus' }),
+        JSON.stringify({ volume: 0, camera: 'cockpit', vehicle: 'bus' }),
       )
     })
     await page.goto(fixture.url)
     await page.locator('.intro .primary-button').click({ timeout: 60000 })
-    await page.waitForSelector('[data-camera="bonnet"][data-vehicle="bus"]')
+    await page.waitForSelector('[data-camera="cockpit"][data-vehicle="bus"]')
     const counts = new Map<string, number>()
     const samples: object[] = []
     for (let cycle = 0; cycle < 3; cycle++) {

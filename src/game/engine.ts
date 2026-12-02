@@ -53,6 +53,7 @@ import {
   ultraReach,
 } from './graphics'
 import { railLook } from './guard-rail'
+import { HoodGauge } from './hood'
 import { beamHaze, Lamps } from './lamps'
 import { type LandmarkKind, landmarkLayout, landmarksBetween } from './landmarks'
 import { fieldTone, landscapeProfiles } from './landscapes'
@@ -301,6 +302,7 @@ export class RoadEngine {
   sunUpward = new THREE.Vector3()
   lastTelemetry = 0
   view = new DrivingCamera(this.camera)
+  hood = new HoodGauge()
   disposed = false
   crossfade: SceneCrossfade
   rendered = false
@@ -1634,7 +1636,7 @@ export class RoadEngine {
       this.beamHaze,
       p.y,
       this.canvas.height,
-      this.settings.camera !== 'bonnet' || this.photo,
+      this.settings.camera !== 'cockpit' || this.photo,
     )
     if (this.effects) {
       const light = this.effects.particles.light
@@ -1650,12 +1652,13 @@ export class RoadEngine {
       light.tailLevel.value = tail * 1.6
     }
     const cameraMode = this.photo ? 'chase' : this.started ? this.settings.camera : 'cinematic'
-    this.car.setExteriorVisible(cameraMode !== 'bonnet' || garaged)
+    this.car.setExteriorVisible(cameraMode !== 'cockpit' || garaged)
+    this.car.setRiderVisible?.(cameraMode !== 'bonnet' || garaged)
     const live = this.mirror?.ready === true
     this.car.body.envMapIntensity = live
       ? paintFinish.live
-      : (cameraMode === 'bonnet' ? paintFinish.bonnet : paintFinish.chase) * this.atmosphere.level
-    skyline.strength.value = live ? paintFinish.liveSkyline : cameraMode === 'bonnet' ? 0.3 : 0.7
+      : (cameraMode === 'cockpit' ? paintFinish.bonnet : paintFinish.chase) * this.atmosphere.level
+    skyline.strength.value = live ? paintFinish.liveSkyline : cameraMode === 'cockpit' ? 0.3 : 0.7
     this.view.motion = this.settings.motion === 'calm' ? 0 : 1
     this.view.controllerLook(this.controllerLook, cameraMode, dt)
     this.view.impact = p.impact
@@ -1666,6 +1669,7 @@ export class RoadEngine {
       this.camera.quaternion.copy(this.chaseTurn)
     }
     this.view.mount = this.car.group
+    if (cameraMode === 'bonnet') this.view.hood = this.hood.measure(this.car, this.settings.vehicle)
     this.view.update(p, this.world, cameraMode, dt)
     if (garaged) {
       const along = originAlong()
@@ -1856,7 +1860,13 @@ export class RoadEngine {
           ? clamp(this.view.rush * 0.85 + clamp((pace - 0.8) / 0.4, 0, 1) * 0.4, 0, 1)
           : 0
       pipeline.lensRain =
-        this.wetRoad && this.view.motion ? (this.settings.camera === 'bonnet' ? 1 : 0.35) : 0
+        this.wetRoad && this.view.motion
+          ? this.settings.camera === 'cockpit'
+            ? 1
+            : this.settings.camera === 'bonnet'
+              ? 0.7
+              : 0.35
+          : 0
       pipeline.lensTime = this.dayClock
       if (this.ultra) this.gpuClock?.begin()
       pipeline.render(this.scene, this.camera)

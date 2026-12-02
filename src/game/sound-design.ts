@@ -2,7 +2,7 @@ import type { ObstacleMaterial } from './collision'
 import { smoothStep } from './field'
 import { type Landscape, landscapeProfiles } from './landscapes'
 import type { RoadWear } from './road-condition'
-import { clamp, type Season, type Vehicle, type Weather } from './world'
+import { type CameraMode, clamp, type Season, type Vehicle, type Weather } from './world'
 
 export const mixLevels = {
   master: 1.6,
@@ -43,13 +43,14 @@ export const mixLevels = {
 export const cameraMix = {
   chase: { exhaust: 1, bay: 0.3, turbo: 0.55, cabin: 0.25, outside: 1, muffle: 20000 },
   cinematic: { exhaust: 1, bay: 0.25, turbo: 0.5, cabin: 0.15, outside: 1, muffle: 20000 },
-  bonnet: { exhaust: 0.5, bay: 1, turbo: 1, cabin: 1, outside: 0.7, muffle: 2600 },
+  bonnet: { exhaust: 0.6, bay: 1, turbo: 1, cabin: 0, outside: 1, muffle: 20000 },
+  cockpit: { exhaust: 0.5, bay: 1, turbo: 1, cabin: 1, outside: 0.7, muffle: 2600 },
   saddle: { exhaust: 0.75, bay: 0.9, turbo: 1, cabin: 0, outside: 1, muffle: 20000 },
 } as const
 
-export function listening(camera: 'chase' | 'bonnet' | 'cinematic', vehicle: Vehicle) {
-  if (camera !== 'bonnet') return cameraMix[camera]
-  return vehicle === 'motorcycle' ? cameraMix.saddle : cameraMix.bonnet
+export function listening(camera: CameraMode, vehicle: Vehicle) {
+  if (camera !== 'cockpit') return cameraMix[camera]
+  return vehicle === 'motorcycle' ? cameraMix.saddle : cameraMix.cockpit
 }
 
 export const tireSound = { squealStart: 0.1, squealFull: 0.45, rollingSpeed: 6 }

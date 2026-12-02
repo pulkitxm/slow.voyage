@@ -16,6 +16,7 @@ export interface VehicleModel {
   headlightPositions: [number, number, number][]
   tailLightPositions?: [number, number, number][]
   setExteriorVisible(visible: boolean): void
+  setRiderVisible?(visible: boolean): void
   update(
     wheels: readonly WheelState[],
     braking: boolean,

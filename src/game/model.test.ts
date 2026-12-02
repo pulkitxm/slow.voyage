@@ -300,7 +300,7 @@ test('the bus steering rim stays in front of the dashboard in the seated driving
   const ray = new THREE.Raycaster()
   for (const aspect of [16 / 9, 9 / 16]) {
     const camera = new THREE.PerspectiveCamera(68, aspect, 0.1, 3600)
-    new DrivingCamera(camera).update({ x: 0, y: 0, s: 0, yaw: 0, speed: 20 }, world, 'bonnet', 0)
+    new DrivingCamera(camera).update({ x: 0, y: 0, s: 0, yaw: 0, speed: 20 }, world, 'cockpit', 0)
     camera.updateMatrixWorld()
     for (const steering of [-0.3, 0, 0.3]) {
       suspension.updateSteering(steering)
@@ -519,7 +519,7 @@ test.each(vehicles)(
     const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
     const view = new DrivingCamera(camera)
     view.mount = model.group
-    view.update(subject, world, 'bonnet', 1 / 60)
+    view.update(subject, world, 'cockpit', 1 / 60)
     camera.updateMatrixWorld()
     const ray = new THREE.Raycaster()
     const hits = (x: number, y: number) => {

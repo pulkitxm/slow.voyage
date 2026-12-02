@@ -123,17 +123,17 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'bonnet-pull',
+    name: 'cockpit-pull',
     seconds: 12,
     only: 'touring',
-    settings: { camera: 'bonnet' },
+    settings: { camera: 'cockpit' },
     drive: () => (time) => ({ ...rest, throttle: time > 0.6 ? 1 : 0 }),
   },
   {
     name: 'storm-cruise',
     seconds: 8,
     only: 'touring',
-    settings: { weather: 'storm', camera: 'bonnet' },
+    settings: { weather: 'storm', camera: 'cockpit' },
     begin: (car) => {
       car.speed = 24
     },

@@ -313,8 +313,8 @@ export function ControllerMapping({ mode, bindings, onMode, onBindings }: Props)
           <details className="mapping-group">
             <summary>Camera</summary>
             <p>
-              Optional look and zoom controls are unbound by default. Bonnet look recenters when
-              released.
+              Optional look and zoom controls are unbound by default. Bonnet and cockpit look
+              recenter when released.
             </p>
             {rows(controllerGroups.Camera)}
           </details>

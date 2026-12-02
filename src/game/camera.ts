@@ -1,9 +1,13 @@
 import * as THREE from 'three'
-import { driverEye } from './driver-eye'
+import { driverEye, hoodEye } from './driver-eye'
 import type { ControllerLook } from './gamepad'
 import { isLoftVehicle, loftVehicles } from './loft-vehicles'
 import { vehicleMetrics } from './vehicles'
 import { angleDifference, type CameraMode, clamp, damp, type World } from './world'
+
+export function seated(mode: CameraMode) {
+  return mode === 'bonnet' || mode === 'cockpit'
+}
 
 interface CameraSubject {
   x: number
@@ -20,6 +24,7 @@ export const cameraRush = { fov: 5, fastShare: 0.4, distance: 0.5, rise: 2.2, fa
 export const cameraReach = { fastest: 90 }
 export const cameraSlope = { road: 0.1 }
 export const cockpitWidening = 0.35
+export const hoodView = { fov: 56 }
 export const impactShake = { pitch: 0.025, roll: 0.035 }
 export const cameraFeel = {
   lean: 0.0032,
@@ -49,6 +54,7 @@ export class DrivingCamera {
   impact = 0
   frozen = false
   mount: THREE.Object3D | null = null
+  hood: { x: number; y: number; z: number } | null = null
   private lean = 0
   private dive = 0
   private push = 0
@@ -98,11 +104,11 @@ export class DrivingCamera {
       return false
     this.yaw -= ((x - drag.x) / width) * Math.PI * 2
     this.pitch -= ((y - drag.y) / height) * Math.PI
-    this.yaw = drag.mode === 'bonnet' ? clamp(this.yaw, -1.55, 1.55) : angleDifference(this.yaw, 0)
+    this.yaw = seated(drag.mode) ? clamp(this.yaw, -1.55, 1.55) : angleDifference(this.yaw, 0)
     this.pitch = clamp(
       this.pitch,
-      drag.mode === 'bonnet' ? -0.65 : -0.12,
-      drag.mode === 'bonnet' ? 0.65 : 1.05,
+      seated(drag.mode) ? -0.65 : -0.12,
+      seated(drag.mode) ? 0.65 : 1.05,
     )
     this.drag = { ...drag, x, y }
     return true
@@ -135,11 +141,11 @@ export class DrivingCamera {
     const dt = clamp(elapsed, 0, 0.05)
     this.controllerLooking = !!(look.x || look.y)
     this.yaw += clamp(look.x, -1, 1) * dt * 1.7
-    this.yaw = mode === 'bonnet' ? clamp(this.yaw, -1.55, 1.55) : angleDifference(this.yaw, 0)
+    this.yaw = seated(mode) ? clamp(this.yaw, -1.55, 1.55) : angleDifference(this.yaw, 0)
     this.pitch = clamp(
       this.pitch + clamp(look.y, -1, 1) * dt * 1.2,
-      mode === 'bonnet' ? -0.65 : -0.12,
-      mode === 'bonnet' ? 0.65 : 1.05,
+      seated(mode) ? -0.65 : -0.12,
+      seated(mode) ? 0.65 : 1.05,
     )
     if (mode === 'chase')
       this.zoom = clamp(this.zoom * Math.exp(-clamp(look.zoom, -1, 1) * dt), 0.72, 2.6)
@@ -160,14 +166,14 @@ export class DrivingCamera {
       this.snap()
       this.mode = mode
     }
-    if (mode === 'bonnet' && !this.drag && !this.controllerLooking) {
+    if (seated(mode) && !this.drag && !this.controllerLooking) {
       this.yaw = damp(this.yaw, 0, 6, dt)
       this.pitch = damp(this.pitch, 0, 6, dt)
     }
     this.heading +=
       angleDifference(subject.yaw, this.heading) * (this.ready ? 1 - Math.exp(-3 * dt) : 1)
-    const heading = mode === 'bonnet' ? subject.yaw : this.heading
-    const lookahead = mode === 'bonnet' ? 25 : 20
+    const heading = seated(mode) ? subject.yaw : this.heading
+    const lookahead = seated(mode) ? 25 : 20
     const aheadS = subject.s + Math.cos(subject.yaw) * lookahead
     const aheadSurface = world.surface(subject.x - Math.sin(subject.yaw) * lookahead, aheadS)
     const ahead =
@@ -190,8 +196,11 @@ export class DrivingCamera {
     side.set(Math.cos(heading), 0, -Math.sin(heading))
     position.set(subject.x, subject.y, -subject.s)
     target.copy(position)
-    if (mode === 'bonnet') {
-      const eye = driverEye(vehicle, world.settings.bike)
+    if (seated(mode)) {
+      const eye =
+        mode === 'cockpit'
+          ? driverEye(vehicle, world.settings.bike)
+          : { ...hoodEye(vehicle, world.settings.bike), ...(this.hood ?? {}) }
       if (this.mount) {
         this.mount.updateMatrix()
         this.rig.copy(this.mount.matrix)
@@ -247,7 +256,7 @@ export class DrivingCamera {
         target.z + Math.cos(yaw) * radius * Math.cos(elevation),
       )
     }
-    if (mode !== 'bonnet') {
+    if (!seated(mode)) {
       if (tilt) {
         const pivot = this.pivot.set(subject.x, subject.y, -subject.s)
         position.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
@@ -297,7 +306,7 @@ export class DrivingCamera {
       settle,
     )
     if (riding) {
-      const cabin = mode === 'bonnet' ? 1 : 0.7
+      const cabin = seated(mode) ? 1 : 0.7
       const tremor = fraction * fraction * fraction * cameraFeel.tremor * cabin * riding
       camera.rotateZ(-this.lean * cabin * riding)
       camera.rotateX(-this.dive * cabin * riding + Math.sin(this.clock * 37) * tremor)
@@ -308,11 +317,11 @@ export class DrivingCamera {
       camera.rotateZ(Math.sin(this.clock * 53) * this.impact * impactShake.roll)
     }
     const fov =
-      68 +
+      (mode === 'bonnet' && !bike ? hoodView.fov : 68) +
       (mode === 'cinematic'
         ? 0
         : (8 *
-            (mode === 'bonnet' ? cockpitWidening : 1) *
+            (mode === 'cockpit' ? cockpitWidening : 1) *
             fraction *
             fraction *
             (3 - 2 * fraction) +

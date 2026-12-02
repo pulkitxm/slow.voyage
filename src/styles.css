@@ -896,7 +896,8 @@ svg {
   width: 29px;
   height: 29px;
 }
-.is-driving[data-camera="bonnet"] .drive-toolbar {
+.is-driving[data-camera="bonnet"] .drive-toolbar,
+.is-driving[data-camera="cockpit"] .drive-toolbar {
   position: fixed;
   top: calc(80px + env(safe-area-inset-top));
   bottom: auto;
@@ -1705,7 +1706,8 @@ input[type="range"] {
   top: calc(104px + env(safe-area-inset-top));
   bottom: auto;
 }
-.is-driving[data-camera="bonnet"] .toast {
+.is-driving[data-camera="bonnet"] .toast,
+.is-driving[data-camera="cockpit"] .toast {
   top: calc(145px + env(safe-area-inset-top));
   bottom: auto;
 }
@@ -1861,7 +1863,9 @@ input[type="range"] {
   }
 }
 @media (max-width: 700px) and (pointer: fine) {
-  .drive:not([data-camera="bonnet"]) .telemetry:has(.cluster) .drive-toolbar {
+  .drive:not([data-camera="bonnet"], [data-camera="cockpit"])
+    .telemetry:has(.cluster)
+    .drive-toolbar {
     bottom: 238px;
   }
 }

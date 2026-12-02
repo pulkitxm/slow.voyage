@@ -59,6 +59,8 @@ export class MotorcycleModel {
   wheelPivots: THREE.Group[] = []
   radii: number[] = []
   exteriorVisible = true
+  private rider: THREE.Object3D | null = null
+  private riderVisible = true
   loaded: Promise<boolean>
   private owned = new Set<THREE.Material>()
   private placeholder = new THREE.Group()
@@ -226,6 +228,12 @@ export class MotorcycleModel {
     this.placeholder.removeFromParent()
     this.disposeGroup(this.placeholder)
     this.exterior.add(shell)
+    this.rider = shell.getObjectByName('Rider') ?? null
+    if (this.rider) this.rider.visible = this.riderVisible
+  }
+  setRiderVisible(visible: boolean) {
+    this.riderVisible = visible
+    if (this.rider) this.rider.visible = visible
   }
   setExteriorVisible(visible: boolean) {
     if (this.exteriorVisible === visible) return

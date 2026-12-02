@@ -67,9 +67,10 @@ export function Help({ onClose }: { onClose: () => void }) {
         </div>
         <div className="help-note">
           <p>
-            Camera: drag the scenery to orbit in chase view or look around in bonnet view. Scroll to
-            zoom in chase view; double-click the scenery to reset. With mouse driving enabled, use
-            the middle mouse button to look around. Bonnet view centers again when released.
+            Camera: drag the scenery to orbit in chase view or look around in bonnet and cockpit
+            views. Scroll to zoom in chase view; double-click the scenery to reset. With mouse
+            driving enabled, use the middle mouse button to look around. Bonnet and cockpit views
+            center again when released.
           </p>
         </div>
         <div className="help-note">

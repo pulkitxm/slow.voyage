@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { cameraSlope, DrivingCamera } from './camera'
-import { driverEye } from './driver-eye'
+import { driverEye, hoodEye } from './driver-eye'
 import { hillGrade, swellGrade } from './field'
 import { renderedGround } from './ground-fixture'
 import { landscapeIds, landscapeProfiles } from './landscapes'
@@ -368,9 +368,25 @@ test.each(vehicles)(
       mount.position.set(subject.x, 0, -subject.s)
       mount.rotation.set(Math.sin(step / 9) * 0.06, subject.yaw, Math.sin(step / 13) * 0.5)
       shifted.updateMatrixWorld(true)
-      view.update(subject, world, 'bonnet', 1 / 60)
+      view.update(subject, world, 'cockpit', 1 / 60)
       const seated = new THREE.Vector3(eye.x, eye.y, eye.z).applyMatrix4(mount.matrix)
       expect(camera.position.distanceTo(seated)).toBeLessThan(1e-6)
     }
   },
 )
+
+test.each(vehicles)('%s bonnet camera rides ahead of the driver on the hood', (vehicle) => {
+  const world = new World({ ...defaults, vehicle })
+  const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
+  const view = new DrivingCamera(camera)
+  const subject = { x: 0, y: 0, s: 0, yaw: 0, speed: 20 }
+  view.update(subject, world, 'bonnet', 1 / 60)
+  const hood = hoodEye(vehicle)
+  expect(camera.position.distanceTo(new THREE.Vector3(hood.x, hood.y, hood.z))).toBeLessThan(1e-6)
+  view.hood = { x: 0, y: 1.5, z: -1 }
+  view.update(subject, world, 'bonnet', 1 / 60)
+  expect(camera.position.distanceTo(new THREE.Vector3(0, 1.5, -1))).toBeLessThan(1e-6)
+  view.update(subject, world, 'cockpit', 1 / 60)
+  const seat = driverEye(vehicle)
+  expect(camera.position.distanceTo(new THREE.Vector3(seat.x, seat.y, seat.z))).toBeLessThan(1e-6)
+})

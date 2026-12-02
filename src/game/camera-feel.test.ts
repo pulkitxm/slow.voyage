@@ -21,7 +21,7 @@ function drive(motion: number, turning: number, braking = 0) {
     subject.speed = Math.max(5, subject.speed - (braking * 1) / 60)
     subject.s += (subject.speed * Math.cos(subject.yaw)) / 60
     subject.x -= (subject.speed * Math.sin(subject.yaw)) / 60
-    view.update(subject, world, 'bonnet', 1 / 60)
+    view.update(subject, world, 'cockpit', 1 / 60)
     steepest = Math.max(steepest, Math.abs(roll(camera)))
     widest = Math.max(widest, camera.fov)
   }

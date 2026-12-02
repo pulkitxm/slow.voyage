@@ -29,7 +29,13 @@ const numericRanges = {
   controllerDeadzone: [0.05, 0.4],
   mouseSensitivity: [0.5, 2],
 } as const
-export const cameras = ['chase', 'bonnet', 'cinematic'] as const
+export const cameras = ['chase', 'bonnet', 'cockpit', 'cinematic'] as const
+export const cameraNames = {
+  chase: 'Chase',
+  bonnet: 'Bonnet',
+  cockpit: 'Cockpit',
+  cinematic: 'Cinematic',
+} as const
 export function decodeSettings(stored: unknown): Settings {
   try {
     if (!stored || typeof stored !== 'object') return { ...defaults }

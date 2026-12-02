@@ -328,13 +328,13 @@ describe('tyre signals', () => {
 describe('listening position and passing sounds', () => {
   it('hears mostly exhaust from behind and intake through a muffling cabin on the bonnet', () => {
     const chase = listening('chase', 'touring')
-    const bonnet = listening('bonnet', 'touring')
+    const bonnet = listening('cockpit', 'touring')
     expect(chase.exhaust).toBeGreaterThan(chase.bay * 2)
     expect(bonnet.bay).toBeGreaterThan(bonnet.exhaust)
     expect(bonnet.muffle).toBeLessThan(4000)
     expect(chase.muffle).toBeGreaterThanOrEqual(20000)
     expect(bonnet.cabin).toBeGreaterThan(chase.cabin)
-    expect(listening('bonnet', 'motorcycle').muffle).toBeGreaterThanOrEqual(20000)
+    expect(listening('cockpit', 'motorcycle').muffle).toBeGreaterThanOrEqual(20000)
   })
 
   it('raises the pitch of what approaches and lowers what recedes', () => {
