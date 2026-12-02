@@ -332,6 +332,25 @@ test.each(vehicles)(
   },
 )
 
+test.each(vehicles.filter((vehicle) => vehicleMetrics[vehicle].drivetrain === 'rear'))(
+  '%s keeps climbing a 28 percent grass hill on full throttle as its weight settles onto the driven rear wheels',
+  (vehicle) => {
+    const { settings, body } = offroad(vehicle, false, 0.28)
+    let slowest = Number.POSITIVE_INFINITY
+    for (let frame = 0; frame < 30 * 120; frame++) {
+      body.update(step, { ...coast, throttle: 1 }, settings)
+      if (frame >= 10 * 120) slowest = Math.min(slowest, body.speed)
+    }
+    const axle = (front: boolean) =>
+      body.suspension.wheels
+        .filter((wheel) => wheel.front === front)
+        .reduce((sum, wheel) => sum + wheel.load, 0)
+    expect(slowest).toBeGreaterThan(1.2)
+    expect(body.s).toBeGreaterThan(35)
+    expect(axle(false)).toBeGreaterThan(axle(true) * 1.1)
+  },
+)
+
 test.each(vehicles.filter((vehicle) => vehicleMetrics[vehicle].drivetrain !== 'all'))(
   '%s still stalls on genuinely steep grass that four-wheel drive climbs',
   (vehicle) => {

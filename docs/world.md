@@ -234,6 +234,10 @@ that rough ground allows, about 70 to 95 km/h on grass depending on the
 vehicle, and then resist steeply. The drag on each wheel tops out at 2 g and
 fades on a wheel that only grazes the ground, so a car running onto the verge
 at 600 km/h scrubs speed and shakes instead of digging in and flipping.
+Climbing a slope settles the car's weight onto its rear wheels and a descent
+moves it forward, so a rear-drive car keeps crawling up grass hills of about 30
+percent while a front-drive car gives out sooner, near 25 percent. Only
+all-wheel drive climbs much steeper ground.
 
 ## Features
 

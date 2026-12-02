@@ -178,6 +178,8 @@ export function solveTires(
     lateralBefore = pose.lateralSpeed
   const capacities: number[] = []
   const pulled = gravityShare(pose.speed)
+  let slopeForward = 0,
+    slopeLateral = 0
   for (const wheel of wheels) {
     const planing = clamp(Math.abs(pose.speed) / standingWater.planing, 0, 1)
     const friction =
@@ -197,6 +199,8 @@ export function solveTires(
       -wheel.load *
       pulled *
       (-wheel.slopeX * Math.sin(pose.yaw) + wheel.slopeS * Math.cos(pose.yaw))
+    slopeLateral += rightGravity * inverseMass
+    slopeForward += forwardGravity * inverseMass
     pose.lateralSpeed += rightGravity * inverseMass * dt
     pose.speed += forwardGravity * inverseMass * dt
     pose.yawRate +=
@@ -352,8 +356,8 @@ export function solveTires(
   pose.speed *= 1 - drag * (airDrag > 0 ? 1 - carried / airDrag : 1)
   pose.lateralSpeed *= 1 - drag
   return {
-    forward: (pose.speed - speedBefore) / dt,
-    lateral: (pose.lateralSpeed - lateralBefore) / dt,
+    forward: (pose.speed - speedBefore) / dt - slopeForward,
+    lateral: (pose.lateralSpeed - lateralBefore) / dt - slopeLateral,
     antilock: antilockActive,
     traction: tractionActive,
   }
