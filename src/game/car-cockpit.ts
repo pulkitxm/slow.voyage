@@ -577,6 +577,8 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     if (object instanceof THREE.Mesh) object.receiveShadow = true
   })
   const steeringRatio = 2.2
+  for (const material of theme.materials)
+    if (!materials.includes(material)) materials.push(material)
   return {
     group,
     materials,

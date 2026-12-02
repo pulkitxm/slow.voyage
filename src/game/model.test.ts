@@ -570,3 +570,43 @@ test.each(['touring', 'roadster', 'hatchback', 'pickup', 'supercar', 'bus'] as c
     }
   },
 )
+
+test.each(['touring', 'supercar', 'bus', 'motorcycle'] as const)(
+  '%s software cockpit releases its printed dials with the model',
+  (vehicle) => {
+    const idle = () => {}
+    const context = {
+      fillStyle: '',
+      translate: idle,
+      scale: idle,
+      rotate: idle,
+      save: idle,
+      restore: idle,
+      fillRect: idle,
+      beginPath: idle,
+      moveTo: idle,
+      lineTo: idle,
+      closePath: idle,
+      fill: idle,
+      getImageData: () => ({ data: new Uint8ClampedArray(512 * 512 * 4) }),
+    }
+    const canvas = { width: 0, height: 0, getContext: () => context }
+    Object.assign(globalThis, { document: { createElement: () => canvas } })
+    try {
+      const model = createVehicleModel({ ...defaults, vehicle }, true)
+      const printed: THREE.Material[] = []
+      model.firstPerson.traverse((object) => {
+        if (object instanceof THREE.Mesh && object.name === 'printed-dial')
+          printed.push(object.material as THREE.Material)
+      })
+      expect(printed.length).toBeGreaterThan(0)
+      const released = new Set<THREE.Material>()
+      for (const material of printed)
+        material.addEventListener('dispose', () => released.add(material))
+      model.dispose()
+      expect(released.size).toBe(printed.length)
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+    }
+  },
+)

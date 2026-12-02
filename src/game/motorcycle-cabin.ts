@@ -406,6 +406,8 @@ export function createMotorcycleCabin(
   group.traverse((object) => {
     if (object instanceof THREE.Mesh) object.receiveShadow = true
   })
+  for (const material of theme.materials)
+    if (!materials.includes(material)) materials.push(material)
   return {
     group,
     materials,

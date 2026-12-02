@@ -12,6 +12,7 @@ import { createPaint } from './paint'
 import { glassFace, reflectSkyline } from './skyline'
 import { subdividePlanarSurface } from './surface-subdivide'
 import type { WheelState } from './suspension'
+import { textured } from './trim'
 import { vehicleMetrics } from './vehicles'
 import type { Settings } from './world'
 
@@ -279,7 +280,9 @@ export class CarModel {
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.castShadow =
-          o.material !== glass && (Array.isArray(o.material) || !o.material.transparent)
+          o.material !== glass &&
+          (Array.isArray(o.material) || !o.material.transparent) &&
+          !textured(o.material)
         o.receiveShadow = true
       }
     })

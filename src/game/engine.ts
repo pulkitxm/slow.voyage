@@ -85,6 +85,8 @@ import { SoftwareAntialias } from './software-antialias'
 import { specimens } from './specimens'
 import { keepBumpsFinite } from './steady-bump'
 import { Terrain } from './terrain'
+import { cockpitLooks } from './trim'
+import { allTrimTextures } from './trim-textures'
 import { SkidMarks, trailLayout } from './tyre-trail'
 import type { UltraPipeline } from './ultra'
 import { Wake, wakeStrength } from './wake'
@@ -285,6 +287,7 @@ export class RoadEngine {
   lastPace = 0
   workshop: Workshop
   bikeLooks: ReturnType<typeof bikeLooks>
+  cockpitLooks = cockpitLooks()
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
   handLook = new THREE.Vector3()
@@ -679,10 +682,12 @@ export class RoadEngine {
       ...this.terrain.specimens(),
       ...(this.terrain.boulders?.specimens() ?? []),
       ...this.workshop.sites.specimens(),
+      ...this.cockpitLooks.specimens(),
     ])
     warming.group.position.set(p.x, p.y, -p.s)
     this.scene.add(warming.group)
     await this.renderer.compileAsync(this.scene, this.camera)
+    for (const texture of allTrimTextures()) this.renderer.initTexture(texture)
     this.renderer.setRenderTarget(null)
     await this.settleGraphics()
     if (this.disposed) return warming.dispose()
@@ -1924,6 +1929,7 @@ export class RoadEngine {
     this.car.dispose()
     this.incoming?.dispose()
     this.bikeLooks.dispose()
+    this.cockpitLooks.dispose()
     this.effects?.dispose()
     this.workshop.dispose()
     this.lamps.dispose()

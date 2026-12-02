@@ -101,6 +101,15 @@ export function trimTextures(grain: TrimGrain) {
   return result
 }
 
+export function allTrimTextures() {
+  return (['leather', 'suede', 'carbon', 'wood', 'brushed', 'plastic'] as const).flatMap(
+    (grain) => {
+      const { map, normal } = trimTextures(grain)
+      return [map, normal]
+    },
+  )
+}
+
 export function boxUv(geometry: THREE.BufferGeometry, metresPerTile: number) {
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')

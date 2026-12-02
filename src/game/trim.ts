@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Specimen } from './specimens'
 import { type TrimGrain, trimTextures } from './trim-textures'
 
 export interface TrimFinish {
@@ -39,6 +40,12 @@ export function trimMaterial(finish: TrimFinish, glow: number, side: THREE.Side 
   return material
 }
 
+export function textured(material: THREE.Material | THREE.Material[]) {
+  return (
+    !Array.isArray(material) && material instanceof THREE.MeshStandardMaterial && !!material.map
+  )
+}
+
 export function glowShare(color: string) {
   const { r, g, b } = new THREE.Color(color)
   return 1 - 0.85 * Math.min(1, (0.2126 * r + 0.7152 * g + 0.0722 * b) * 4)
@@ -77,4 +84,29 @@ export function stitchLine(
   line.instanceMatrix.needsUpdate = true
   line.computeBoundingSphere()
   return line
+}
+
+export function cockpitLooks() {
+  const grains: TrimGrain[] = ['leather', 'suede', 'carbon', 'wood', 'brushed', 'plastic']
+  const trims = grains.flatMap((grain) =>
+    [THREE.FrontSide, THREE.DoubleSide].map((side) =>
+      trimMaterial({ color: '#808080', grain }, 0.5, side),
+    ),
+  )
+  const thread = new THREE.MeshStandardMaterial()
+  const plain = new THREE.MeshStandardMaterial()
+  const lens = new THREE.MeshStandardMaterial({ transparent: true })
+  const tint = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide })
+  const materials = [...trims, thread, plain, lens, tint]
+  return {
+    specimens: (): Specimen[] => [
+      ...[...trims, plain].map((material) => ({ material, shadowed: true })),
+      { material: thread, instanced: true, shadowed: true },
+      { material: lens },
+      { material: tint },
+    ],
+    dispose: () => {
+      for (const material of materials) material.dispose()
+    },
+  }
 }

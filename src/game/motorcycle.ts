@@ -46,12 +46,18 @@ export function bikeLooks(grime: GrimeUniforms) {
   const paint = shaded()
   const lamp = new THREE.MeshStandardMaterial()
   for (const grimy of [plated, paint, lamp]) applyGrime(grimy, grime)
-  const materials = [plain, clear, bare, plated, paint, lamp]
+  const trim = new THREE.MeshStandardMaterial()
+  const lens = new THREE.MeshStandardMaterial({ transparent: true })
+  const screen = new THREE.MeshStandardMaterial({ transparent: true, side: THREE.DoubleSide })
+  const materials = [plain, clear, bare, plated, paint, lamp, trim, lens, screen]
   return {
     specimens: (): Specimen[] => [
       ...[plain, clear, bare, plated, paint].map((material) => ({ material, rgba: true })),
       { material: paint },
       { material: lamp },
+      { material: trim },
+      { material: lens },
+      { material: screen },
     ],
     dispose: () => {
       for (const material of materials) material.dispose()
@@ -233,21 +239,7 @@ export class MotorcycleModel {
         : dress(part, part.material)
       if (part.geometry.hasAttribute('color')) this.body.vertexColors = true
     }
-    for (const part of parts) {
-      const paints = Array.isArray(part.material) ? part.material : [part.material]
-      if (
-        this.body.vertexColors &&
-        paints.includes(this.body) &&
-        !part.geometry.hasAttribute('color')
-      )
-        part.geometry.setAttribute(
-          'color',
-          new THREE.BufferAttribute(
-            new Float32Array(part.geometry.getAttribute('position').count * 3).fill(1),
-            3,
-          ),
-        )
-    }
+    this.fillPaintColours(parts)
     this.body.needsUpdate = true
     if (heads.length) this.headlightPositions = [averaged(heads)]
     if (tails.length) this.tailLightPositions = [averaged(tails)]
@@ -256,6 +248,24 @@ export class MotorcycleModel {
     this.exterior.add(shell)
     this.rider = shell.getObjectByName('Rider') ?? null
     if (this.rider) this.rider.visible = this.riderVisible
+  }
+  fillPaintColours(parts: readonly THREE.Mesh[] = []) {
+    const painted = [...parts]
+    this.firstPerson.traverse((part) => {
+      if (part instanceof THREE.Mesh && !(part instanceof THREE.InstancedMesh)) painted.push(part)
+    })
+    if (!this.body.vertexColors) return
+    for (const part of painted) {
+      const paints = Array.isArray(part.material) ? part.material : [part.material]
+      if (paints.includes(this.body) && !part.geometry.hasAttribute('color'))
+        part.geometry.setAttribute(
+          'color',
+          new THREE.BufferAttribute(
+            new Float32Array(part.geometry.getAttribute('position').count * 3).fill(1),
+            3,
+          ),
+        )
+    }
   }
   setRiderVisible(visible: boolean) {
     this.riderVisible = visible

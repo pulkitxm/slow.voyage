@@ -9,6 +9,7 @@ import { batchUntexturedMeshes } from './mesh-batch'
 import { createPaint } from './paint'
 import { glassFace, reflectSkyline } from './skyline'
 import type { WheelState } from './suspension'
+import { textured } from './trim'
 import { vehicleMetrics } from './vehicles'
 import type { Settings } from './world'
 
@@ -154,7 +155,7 @@ export class LoftCarModel {
     this.group.add(this.exterior, this.firstPerson)
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) {
-        object.castShadow = object.material !== glass
+        object.castShadow = object.material !== glass && !textured(object.material)
         object.receiveShadow = true
       }
     })
