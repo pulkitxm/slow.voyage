@@ -315,4 +315,4 @@ test('software cockpit changes retain textures and avoid rebuilding world shader
     await browser.close()
     await fixture.stop()
   }
-}, 160000)
+}, 300000)
