@@ -407,3 +407,30 @@ test('journey switches dissolve smoothly without a long frame stall', async () =
     expect(await page.locator('.drive').getAttribute('data-season')).not.toBe(before)
   })
 }, 60000)
+
+test('switching vehicle sets the next one down without a ghost of the old view', async () => {
+  await drive(async (page) => {
+    await page.waitForSelector('canvas[data-vehicle-shown="bus"]')
+    await page.waitForTimeout(1000)
+    const result = await page.evaluate(async () => {
+      const canvas = document.querySelector('canvas[data-vehicle-shown]') as HTMLCanvasElement
+      let veiled = 0
+      let running = true
+      const loop = () => {
+        veiled += document.querySelectorAll('.scene-veil').length
+        if (running) requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', key: 'v' }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyV', key: 'v' }))
+      const started = performance.now()
+      while (canvas.dataset.vehicleShown === 'bus' && performance.now() - started < 20000)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      running = false
+      return { veiled, shown: canvas.dataset.vehicleShown }
+    })
+    expect(result.shown).not.toBe('bus')
+    expect(result.veiled).toBe(0)
+  })
+}, 60000)

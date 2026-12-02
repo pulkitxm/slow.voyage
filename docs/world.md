@@ -596,8 +596,9 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   Monsoon Jungle is a seventh landscape of dense broadleaf canopy, leaning palms,
   and ferns.
 - Switching vehicle keeps the current one on screen until the next is loaded
-  and its shaders are compiled, then cross-fades to it while the camera glides
-  to the new distance.
+  and its shaders are compiled, still in its own paint, then sets the next one
+  down in its place while the camera glides to the new distance, with no
+  snapshot of the old view laid over the moving scene.
 - Pausing or opening the photo view freezes the camera: crash and speed shake
   stop instead of vibrating behind the menu.
 - The touring car, hatchback, supercar, and pickup wear modelled bodies over the

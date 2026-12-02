@@ -1000,8 +1000,7 @@ export class RoadEngine {
     if (refresh) this.terrain.refresh(this.settings, budget.detail)
     if (roadChange) this.water.shore?.reset()
     if (vehicleChange) this.swapVehicle()
-    tintPaint(this.car.body.color, settings.color)
-    if (this.incoming) tintPaint(this.incoming.body.color, settings.color)
+    tintPaint((this.incoming ?? this.car).body.color, settings.color)
     if (wheelChange && !vehicleChange) this.workshop.restyle()
     this.configureCinema(budget)
     this.applyRenderScale(budget)
@@ -1027,7 +1026,6 @@ export class RoadEngine {
     if (!dressing) ready()
     this.physics.suspension.configure(settings.vehicle, bodyFor(settings))
     this.physics.suspension.reset(this.physics)
-    tintPaint(this.car.body.color, settings.color)
     tintPaint(next.body.color, settings.color)
   }
   pixelRatio(budget: ReturnType<typeof graphicsBudget>) {
@@ -1120,7 +1118,6 @@ export class RoadEngine {
   mountVehicle(next: VehicleModel) {
     this.canvas.dataset.vehicleShown = this.settings.vehicle
     this.canvas.dataset.bodyShown = bodyFor(this.settings)?.id ?? ''
-    if (this.rendered) this.crossfade.capture(vehicleArrival.fade)
     this.strainGauge.hold()
     this.scene.remove(this.car.group)
     this.car.dispose()

@@ -27,7 +27,7 @@ export function createVehicleModel(settings: Settings, software = false): Vehicl
   return new CarModel(settings, software, body)
 }
 
-export const vehicleArrival = { duration: 0.55, lift: 0.12, shrink: 0.03, fade: 450 }
+export const vehicleArrival = { duration: 0.55, lift: 0.12, shrink: 0.03 }
 
 export function arrivalPose(elapsed: number) {
   const progress = clamp(elapsed / vehicleArrival.duration, 0, 1)
