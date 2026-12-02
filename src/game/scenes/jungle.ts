@@ -68,5 +68,6 @@ export const jungle: Scene = {
   dust: '#8f6a45',
   grime: '#8a6342',
   mud: '#3a2618',
+  damp: 0.5,
   sound: { climate: 'lush', snowUnderfoot: true },
 }

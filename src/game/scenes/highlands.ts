@@ -385,5 +385,6 @@ export const highlands: Scene = {
   dust: '#a09a86',
   grime: '#857f70',
   mud: '#33291f',
+  damp: 0.35,
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

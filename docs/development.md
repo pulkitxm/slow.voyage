@@ -104,9 +104,11 @@ Every car gathers dirt the way a real one does. Dry tarmac leaves only a slow,
 light road film, while driving off the road builds dust many times faster, more
 so at speed and when the wheels slip: half a minute across the desert at 50 km/h
 coats the lower body, the wheel arches and the whole tail in a clear layer of
-dust. Dust takes the colour of the ground: pale sand in the desert, red earth in
-the canyon, dark soil in the forest and jungle, and lush grass gives up little
-of it. Rain and storms wet the body and rinse loose dust away, faster at speed,
+dust. Dust takes the colour of the ground: sand in the desert, red earth in the
+canyon, dark soil in the forest and jungle, and lush grass gives up little of it.
+The jungle, highland, forest and fjord floors are damp, so part of what they
+throw up sticks as mud even on a dry day, most of all in the jungle, while the
+desert and canyon stay dry dust. Rain and storms wet the body and rinse loose dust away, faster at speed,
 and the body dries again in the airflow and under clear skies. While the body is
 wet, from rain, puddles or wading, dirt sticks several times faster and cakes on
 as dark mud. Falling rain keeps rinsing, so mud thrown up while it rains stays a
@@ -117,8 +119,13 @@ than dust. Wading washes the body but leaves it wet, so the far bank makes mud
 quickly. Spinning the wheels off the road throws flecks and streaks of dirt low
 on the body behind them. Winter roads leave a pale salt film. Dirt sits where it
 does on a real car: on the sills and lower doors, around the wheel arches, in a
-fan behind each wheel and across the tail, while the bonnet and roof never take
-more than a faint film. Wet mud is dark and glossy, dried crust is pale, matte
+fan behind each wheel and across the tail, while the bonnet and roof take only a
+light, patchy settling of dust once the car is properly dusty. It covers every
+outside surface, not just the paint: bumpers, trim, carbon and black cladding,
+plates, lamps, wheels and tyres all gather it, so dark and two-tone cars and the
+supercar bodies show it too, while the cabin stays clean. Dust is a matte coat
+that hides the paint's metallic shine and reflections, lighter than dark paint
+and darker than white, and wet paint looks deeper rather than brighter. Wet mud is dark and glossy, dried crust is pale, matte
 and cracked, and the glass gathers a light film that the wipers keep clear in
 two arcs on the windscreen. Dirt dulls the clear coat, it is kept per vehicle on
 the device, and only the garage wash removes all of it.

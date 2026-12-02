@@ -629,7 +629,8 @@ its name, subtitle and settings swatch, the road and relief numbers, coast,
 snow and tree lines, woodland, roadside tree and shrub counts, grass, ground and
 field palette, minimap tones, leaf tint, reflection tone, waterfalls, palms,
 roadside models, herds, landmark pool, the dirt colours (`dust` for the plume,
-`grime` for the film on the body, `mud` for wet mud) and sound character.
+`grime` for the film on the body, `mud` for wet mud, and `damp`, the share of
+off-road dirt that sticks as mud in dry weather) and sound character.
 The lake bed colour follows from the field soil and the ground tones.
 
 Work on one landscape should touch only three places: its scene file, its models

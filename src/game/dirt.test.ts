@@ -94,16 +94,43 @@ describe('dirt', () => {
 
   it('coats the body clearly within half a minute off the road, far beyond the highway', () => {
     const halfMinute = (landscape: Landscape, seconds = 30) => {
-      const { sand, grass } = landscapeProfiles[landscape]
-      return drive(cleanDirt(), track, seconds, { cover: groundCover(false, sand, false, grass) })
+      const { sand, grass, damp } = landscapeProfiles[landscape]
+      return drive(cleanDirt(), track, seconds, {
+        cover: groundCover(false, sand, false, grass),
+        damp,
+      })
     }
     expect(halfMinute('desert', 20).dust).toBeGreaterThan(0.35)
     expect(halfMinute('desert').dust).toBeGreaterThan(0.45)
-    expect(halfMinute('highlands').dust).toBeGreaterThan(0.25)
+    expect(dirtLevel(halfMinute('highlands'))).toBeGreaterThan(0.25)
     expect(halfMinute('canyon').dust).toBeGreaterThan(0.35)
     const highwayHalfMinute = dirtLevel(drive(cleanDirt(), highway, 30, { speed: 28 }))
     expect(highwayHalfMinute).toBeLessThan(0.01)
     expect(dirtLevel(halfMinute('highlands'))).toBeGreaterThan(highwayHalfMinute * 20)
+  })
+
+  it('throws dry dust off desert sand but cakes mud off the damp jungle and highland floor', () => {
+    const offRoad = (landscape: Landscape, season: 'summer' | 'winter' = 'summer') => {
+      const { sand, grass, damp } = landscapeProfiles[landscape]
+      const wheels = [{ contact: true, onRoad: false, sand, slip: 0, puddle: 0 }]
+      const ground = surveyGround(stillConditions(), wheels, 15, 0, grass, damp, {
+        weather: 'clear',
+        season,
+      })
+      return drive(cleanDirt(), ground, 40)
+    }
+    const desert = offRoad('desert')
+    expect(desert.mud + desert.crust).toBe(0)
+    expect(desert.dust).toBeGreaterThan(0.5)
+    for (const landscape of ['jungle', 'highlands'] as const) {
+      const damp = offRoad(landscape)
+      expect(damp.mud + damp.crust).toBeGreaterThan(0.3)
+      expect(damp.mud + damp.crust).toBeGreaterThan(damp.dust * 2)
+    }
+    expect(landscapeProfiles.jungle.damp).toBeGreaterThan(landscapeProfiles.highlands.damp)
+    expect(landscapeProfiles.highlands.damp).toBeGreaterThan(landscapeProfiles.canyon.damp)
+    const snowy = offRoad('jungle', 'winter')
+    expect(snowy.mud + snowy.crust).toBe(0)
   })
 
   it('follows the ground: sand and bare earth are dusty, lush grass is not', () => {
@@ -303,7 +330,7 @@ describe('dirt', () => {
       { ...wheel, onRoad: false, slip: 0.6 },
       { ...wheel, onRoad: false, sand: true, slip: 0.2 },
     ]
-    const seen = surveyGround(stillConditions(), wheels, -12, 0, 14000, {
+    const seen = surveyGround(stillConditions(), wheels, -12, 0, 14000, 0.5, {
       weather: 'rain',
       season: 'summer',
     })
@@ -314,12 +341,22 @@ describe('dirt', () => {
     expect(seen.cover).toBeCloseTo((groundCovers.lush + groundCovers.sand) / 2, 6)
     expect(seen.puddle).toBe(0.4)
     expect(seen.weather).toBe('rain')
-    const airborne = surveyGround(stillConditions(), [{ ...wheel, contact: false }], 20, -1, 0, {
-      weather: 'clear',
-      season: 'winter',
-    })
+    expect(seen.damp).toBe(0.5)
+    const airborne = surveyGround(
+      stillConditions(),
+      [{ ...wheel, contact: false }],
+      20,
+      -1,
+      0,
+      0.5,
+      {
+        weather: 'clear',
+        season: 'winter',
+      },
+    )
     expect(airborne.tarmac + airborne.offroad).toBe(0)
     expect(airborne.wading).toBe(0)
+    expect(airborne.damp).toBe(0)
     expect(dirtLevel(drive(cleanDirt(), airborne, 60))).toBe(0)
   })
 
@@ -383,6 +420,7 @@ describe('the dirt model never holds an invalid number', () => {
         'offroad',
         'tarmac',
         'wading',
+        'damp',
       ] as const) {
         const state = cleanDirt()
         state.dust = 0.3
@@ -394,6 +432,7 @@ describe('the dirt model never holds an invalid number', () => {
           offroad: 1,
           tarmac: 0,
           wading: 0,
+          damp: 0,
           weather: 'clear' as const,
           season: 'summer' as const,
           [field]: bad,
@@ -419,6 +458,7 @@ describe('the dirt model never holds an invalid number', () => {
       offroad: 0,
       tarmac: 1,
       wading: 0,
+      damp: 0,
       weather: 'clear' as const,
       season: 'summer' as const,
     }
