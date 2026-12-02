@@ -17,6 +17,7 @@ interface CameraSubject {
 
 export const cameraRush = { fov: 5, fastShare: 0.4, distance: 0.5, rise: 2.2, fall: 0.9 }
 export const cameraReach = { fastest: 90 }
+export const cameraSlope = { road: 0.1 }
 export const impactShake = { pitch: 0.025, roll: 0.035 }
 export const cameraFeel = {
   lean: 0.0032,
@@ -57,6 +58,7 @@ export class DrivingCamera {
   private ready = false
   private mode: CameraMode = 'cinematic'
   private anchor = new THREE.Vector3()
+  private pivot = new THREE.Vector3()
   private position = new THREE.Vector3()
   readonly target = new THREE.Vector3()
   private forward = new THREE.Vector3()
@@ -168,6 +170,10 @@ export class DrivingCamera {
         : aheadSurface.height
     const grade = clamp((ahead - subject.y) / lookahead, -0.7, 0.7)
     this.grade = this.ready ? damp(this.grade, grade, 4, dt) : grade
+    const steep = clamp(Math.abs(this.grade) / cameraSlope.road - 1, 0, 1)
+    const roadGrade =
+      clamp(this.grade, -cameraSlope.road, cameraSlope.road) * (1 - steep * steep * (3 - 2 * steep))
+    const tilt = Math.atan(this.grade) - Math.atan(roadGrade)
     this.rush = damp(
       this.rush,
       subject.boosting ? 1 : 0,
@@ -206,7 +212,7 @@ export class DrivingCamera {
         (baseDistance + cameraRush.distance * this.rush) * Math.max(1, 0.9 / camera.aspect)
       const height = bus ? 4.7 : bike ? 1.8 : (loft?.chase.height ?? 2)
       const pitch = 0.3 - clamp(Math.abs(subject.speed) / metrics.maxSpeed, 0, 1) * 0.1
-      const slope = (this.grade * 2) / 3
+      const slope = (roadGrade * 2) / 3
       target.y += bus
         ? 1 + (3.7 * baseDistance) / (baseDistance + 15)
         : clamp(height + baseDistance * (slope - Math.tan(pitch)), 0.55, height + 1.2)
@@ -219,6 +225,11 @@ export class DrivingCamera {
         target.y + radius * Math.sin(elevation),
         target.z + Math.cos(yaw) * radius * Math.cos(elevation),
       )
+    }
+    if (mode !== 'bonnet' && tilt) {
+      const pivot = this.pivot.set(subject.x, subject.y, -subject.s)
+      position.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
+      target.sub(pivot).applyAxisAngle(side, tilt).add(pivot)
     }
     if (this.ready) camera.position.addScaledVector(this.anchor, -1)
     this.anchor.set(subject.x, subject.y, -subject.s)
