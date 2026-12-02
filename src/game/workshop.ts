@@ -36,6 +36,7 @@ import { originAlong } from './origin'
 import { tintPaint } from './paint'
 import type { CarPhysics, Input } from './physics'
 import { engineProfileFor } from './powertrain'
+import type { Specimen } from './specimens'
 import type { SupercarModel } from './supercars'
 import { vehicleMetrics } from './vehicles'
 import { restyles, styleSpin, styleWheel, styleWheels } from './wheel-styling'
@@ -353,10 +354,22 @@ export class Workshop {
     applyGrime(model.body, this.grime)
     grimeVehicle(model.exterior ?? model.group, this.grime)
   }
-  dressed(model: VehicleModel) {
-    const settings = this.settings()
+  specimens(): Specimen[] {
+    return [...this.sites.specimens(), { material: this.flameMaterial }]
+  }
+  finish(model: VehicleModel, settings: Settings) {
     styleWheels(model, settings.vehicle, settings.wheelStyle, settings.rimFinish)
     this.outfit(model)
+    ;(model.exterior ?? model.group).traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return
+      for (const look of Array.isArray(part.material) ? part.material : [part.material])
+        if (look.userData.glass === true && look instanceof THREE.MeshStandardMaterial)
+          applyGlassFilm(look, this.grime)
+    })
+  }
+  dressed(model: VehicleModel) {
+    const settings = this.settings()
+    this.finish(model, settings)
     model.group.updateMatrixWorld(true)
     const inverse = model.group.matrixWorld.clone().invert()
     const bounds = new THREE.Box3()
@@ -435,7 +448,6 @@ export class Workshop {
       turned.setFromMatrix4(placement)
       for (const [slot, look] of looks.entries()) {
         if (look.userData.glass !== true || !(look instanceof THREE.MeshStandardMaterial)) continue
-        applyGlassFilm(look, this.grime)
         if (!positions || !normals) continue
         const ranges = Array.isArray(part.material)
           ? geometry.groups.filter((group) => (group.materialIndex ?? 0) === slot)

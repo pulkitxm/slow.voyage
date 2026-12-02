@@ -9,7 +9,7 @@ import supercarGrandUrl from '../assets/models/cars/supercar-grand.glb?url'
 import supercarLongtailUrl from '../assets/models/cars/supercar-longtail.glb?url'
 import supercarTrackUrl from '../assets/models/cars/supercar-track.glb?url'
 import touringUrl from '../assets/models/cars/touring.glb?url'
-import { type BodyChoice, bodyFor, type CarBody, retireBody } from './car-bodies'
+import { type BodyChoice, bodyFor, type CarBody } from './car-bodies'
 import type { VehicleModel } from './model'
 import { MotorcycleModel } from './motorcycle'
 import { glassFace, reflectSkyline } from './skyline'
@@ -169,7 +169,7 @@ export function dressVehicle(
   model: VehicleModel,
   settings: CoachworkChoice,
   onReady?: () => void,
-  onMissing?: () => void,
+  onMissing?: (body: CarBody) => void,
 ) {
   const vehicle = settings.vehicle
   if (model instanceof MotorcycleModel) {
@@ -178,8 +178,7 @@ export function dressVehicle(
   }
   const chosen = bodyFor(settings)
   if (chosen && !bodyUrl(chosen.id)) {
-    retireBody(chosen.id)
-    queueMicrotask(() => onMissing?.())
+    queueMicrotask(() => onMissing?.(chosen))
     return false
   }
   const spec = coachworkFor(settings)
@@ -230,10 +229,8 @@ export function dressVehicle(
       const rears = wheels.filter((wheel) => !spec.front.test(wheel.node.name))
       if (wheels.length !== model.wheels.length || !fronts.length || !rears.length) {
         exterior.remove(shell)
-        if (spec.body) {
-          retireBody(spec.body.id)
-          onMissing?.()
-        }
+        if (spec.body) onMissing?.(spec.body)
+        else onReady?.()
         return
       }
       const mean = (list: typeof wheels) =>
@@ -381,10 +378,8 @@ export function dressVehicle(
     undefined,
     () => {
       if (cancelled) return
-      if (spec.body) {
-        retireBody(spec.body.id)
-        onMissing?.()
-      } else onReady?.()
+      if (spec.body) onMissing?.(spec.body)
+      else onReady?.()
     },
   )
   return true
