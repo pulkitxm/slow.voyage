@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
-import { DrivingCamera } from './camera'
+import { cameraSlope, DrivingCamera } from './camera'
+import { hillGrade, swellGrade } from './field'
 import { renderedGround } from './ground-fixture'
+import { landscapeIds, landscapeProfiles } from './landscapes'
 import { createVehicleModel } from './model'
 import { defaults, vehicles, World } from './world'
 
@@ -278,3 +280,68 @@ test('a paused camera holds perfectly still after a crash at speed', () => {
     expect(camera.quaternion.angleTo(held)).toBeLessThan(1e-6)
   }
 })
+
+test.each(vehicles)('%s follow views look past the car up and down steep slopes', (vehicle) => {
+  const model = createVehicleModel({ ...defaults, vehicle })
+  const roof = new THREE.Box3().setFromObject(model.group).max.y
+  model.dispose()
+  const pose = (grade: number, mode: 'chase' | 'cinematic') => {
+    const world = new World({ ...defaults, vehicle })
+    world.surface = (_x, s) => ({
+      height: grade * s,
+      slopeX: 0,
+      slopeS: grade,
+      onRoad: false,
+      sand: false,
+    })
+    const camera = new THREE.PerspectiveCamera(68, 16 / 9, 0.1, 3600)
+    const view = new DrivingCamera(camera)
+    const subject = { x: 0, y: 0, s: 0, yaw: 0, speed: 12 }
+    for (let frame = 0; frame < 240; frame++) {
+      subject.s += subject.speed / 60
+      subject.y = grade * subject.s
+      view.update(subject, world, mode, 1 / 60)
+    }
+    camera.updateMatrixWorld()
+    const angle = Math.atan(grade)
+    const along = new THREE.Vector3(0, Math.sin(angle), -Math.cos(angle))
+    const normal = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle))
+    const car = new THREE.Vector3(subject.x, subject.y, -subject.s)
+    const offset = camera.position.clone().sub(car)
+    return {
+      behind: -offset.dot(along),
+      above: offset.dot(normal),
+      clearance: camera.position.y - world.surface(camera.position.x, -camera.position.z).height,
+      body: car
+        .clone()
+        .addScaledVector(normal, roof / 2)
+        .project(camera),
+      top: car.clone().addScaledVector(normal, roof).project(camera),
+      ahead: car.clone().addScaledVector(along, 40).project(camera),
+    }
+  }
+  for (const mode of ['chase', 'cinematic'] as const) {
+    const level = pose(0, mode)
+    for (const grade of [-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6]) {
+      const view = pose(grade, mode)
+      expect(view.behind).toBeGreaterThan(level.behind * 0.6)
+      expect(view.above).toBeGreaterThan(roof * 0.6)
+      expect(view.above).toBeLessThan(level.above + 1.5)
+      expect(view.clearance).toBeGreaterThanOrEqual(0.349)
+      expect(Math.abs(view.body.x - level.body.x)).toBeLessThan(0.05)
+      expect(Math.abs(view.body.y - level.body.y)).toBeLessThan(0.1)
+      expect(view.body.y).toBeGreaterThan(-0.55)
+      expect(view.body.y).toBeLessThan(0.1)
+      if (mode === 'chase') expect(view.ahead.y).toBeGreaterThan(view.top.y)
+      expect(Math.abs(view.ahead.y - level.ahead.y)).toBeLessThan(0.15)
+    }
+  }
+})
+
+test.each(landscapeIds)(
+  'the %s road never reaches the grade that lays the view along a slope',
+  (landscape) => {
+    const [, swell, hills] = landscapeProfiles[landscape].road
+    expect(hills * hillGrade + swell * swellGrade).toBeLessThan(cameraSlope.road * 0.85)
+  },
+)
