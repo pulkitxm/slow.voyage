@@ -46,8 +46,8 @@ export function bonnetGeometry(paint: THREE.BufferGeometry, cowl: number) {
   return geometry
 }
 
-export function cockpitFrame(vehicle: CarCockpitVehicle): CockpitFrame {
-  const eye = driverEye(vehicle)
+export function cockpitFrame(vehicle: CarCockpitVehicle, rightHand = false): CockpitFrame {
+  const eye = driverEye(vehicle, 'bullet350', rightHand)
   if (vehicle === 'touring')
     return {
       eye,
@@ -93,16 +93,20 @@ export function createBonnet(
   bonnet?: THREE.BufferGeometry,
 ) {
   const { vehicle } = settings
-  if (vehicle === 'bus') return createBusCabin(trim, raster)
+  if (vehicle === 'bus') return createBusCabin(trim, raster, settings.rightHandDrive)
   if (vehicle === 'motorcycle') return createMotorcycleCabin(settings, paint, raster)
   const profile = engineProfileFor(settings)
-  return createCarCockpit(cockpitFrame(vehicle), cockpitStyle(vehicle, settings), {
-    paint,
-    trim,
-    bonnet: bonnet ?? (isLoftVehicle(vehicle) ? undefined : classicBonnet()),
-    speedMaximum: speedMaximum(vehicleMetrics[vehicle].maxSpeed),
-    revsMaximum: revsMaximum(profile.redline),
-    redline: profile.redline,
-    raster,
-  })
+  return createCarCockpit(
+    cockpitFrame(vehicle, settings.rightHandDrive),
+    cockpitStyle(vehicle, settings),
+    {
+      paint,
+      trim,
+      bonnet: bonnet ?? (isLoftVehicle(vehicle) ? undefined : classicBonnet()),
+      speedMaximum: speedMaximum(vehicleMetrics[vehicle].maxSpeed),
+      revsMaximum: revsMaximum(profile.redline),
+      redline: profile.redline,
+      raster,
+    },
+  )
 }

@@ -111,6 +111,7 @@ export function decodeSettings(stored: unknown): Settings {
       'tractionControl',
       'controllerEnabled',
       'mouseEnabled',
+      'rightHandDrive',
       'blood',
       'rocks',
       'tachometer',
@@ -140,11 +141,20 @@ export function freshSeed(roll = Math.random) {
   return lowest + Math.min(highest - lowest, Math.floor(roll() * (highest - lowest + 1)))
 }
 
+const rightHandZones = ['Asia/Kolkata', 'Asia/Calcutta']
+
+export function drivesOnTheLeft(
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  languages: readonly string[] = globalThis.navigator?.languages ?? [],
+) {
+  return rightHandZones.includes(zone) || languages.some((language) => /-IN$/i.test(language))
+}
+
 export function loadSettings(roll = Math.random): Settings {
   try {
-    const settings = decodeSettings(
-      JSON.parse(localStorage.getItem('slow-voyage-settings') ?? 'null'),
-    )
+    const stored = JSON.parse(localStorage.getItem('slow-voyage-settings') ?? 'null')
+    const settings = decodeSettings(stored)
+    if (typeof stored?.rightHandDrive !== 'boolean') settings.rightHandDrive = drivesOnTheLeft()
     const offered = localStorage.getItem('slow-voyage-ultra') !== null
     if (!offered) localStorage.setItem('slow-voyage-ultra', 'offered')
     return { ...offerUltra(settings, offered), seed: freshSeed(roll) }

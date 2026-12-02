@@ -455,12 +455,13 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
   ]
   const foot = glassAt(frame.roof ? 0.76 : 0.97)
   const rear = new THREE.Group()
-  rear.position.set(0.03, foot[1] - 0.06, foot[2] + 0.045)
-  rear.rotation.set(-0.06, -0.24, 0)
+  const toward = Math.sign(eye.x) || -1
+  rear.position.set(-toward * 0.03, foot[1] - 0.06, foot[2] + 0.045)
+  rear.rotation.set(-0.06, toward * 0.24, 0)
   group.add(rear)
   add(new RoundedBoxGeometry(0.22, 0.062, 0.032, 4, 0.015), black, [0, 0, 0], rear)
   add(new THREE.PlaneGeometry(0.2, 0.047), mirror, [0, 0, 0.0165], rear)
-  beam(foot, [0.03, foot[1] - 0.045, foot[2] + 0.04], 0.016, 0.016, black)
+  beam(foot, [-toward * 0.03, foot[1] - 0.045, foot[2] + 0.04], 0.016, 0.016, black)
   if (parts.bonnet) group.add(new THREE.Mesh(parts.bonnet, parts.paint))
 
   batchUntexturedMeshes(group, animated)

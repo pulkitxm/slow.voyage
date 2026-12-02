@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { decodeSettings, freshSeed, loadSettings, offerUltra } from './settings'
+import { decodeSettings, drivesOnTheLeft, freshSeed, loadSettings, offerUltra } from './settings'
 import { defaults } from './world'
 
 describe('saved preferences', () => {
@@ -163,4 +163,13 @@ describe('fresh drives', () => {
       Reflect.set(globalThis, 'localStorage', previous)
     }
   })
+})
+
+test('right-hand drive follows an Indian timezone or language until chosen', () => {
+  expect(drivesOnTheLeft('Asia/Kolkata', ['en-US'])).toBe(true)
+  expect(drivesOnTheLeft('Asia/Calcutta', [])).toBe(true)
+  expect(drivesOnTheLeft('Europe/Berlin', ['hi-IN', 'en'])).toBe(true)
+  expect(drivesOnTheLeft('America/New_York', ['en-US'])).toBe(false)
+  expect(decodeSettings({ rightHandDrive: true }).rightHandDrive).toBe(true)
+  expect(decodeSettings({ rightHandDrive: 'yes' }).rightHandDrive).toBe(false)
 })

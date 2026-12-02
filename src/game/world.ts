@@ -90,6 +90,7 @@ export interface Settings {
   controllerBindings: ControllerBindings
   mouseEnabled: boolean
   mouseSensitivity: number
+  rightHandDrive: boolean
 }
 export const defaults: Settings = {
   landscape: 'highlands',
@@ -136,6 +137,7 @@ export const defaults: Settings = {
   controllerBindings: {},
   mouseEnabled: false,
   mouseSensitivity: 1,
+  rightHandDrive: false,
 }
 export const shoreHeight = 1.2
 export const fordDepth = -0.3

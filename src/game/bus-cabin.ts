@@ -16,10 +16,11 @@ import { createSteeringWheel } from './steering-wheel'
 
 type Point = readonly [number, number, number]
 
-export function createBusCabin(trim: THREE.Material, rasterInstruments = false) {
+export function createBusCabin(trim: THREE.Material, rasterInstruments = false, rightHand = false) {
+  const driverX = rightHand ? -busLayout.driver.x : busLayout.driver.x
   const group = new THREE.Group()
   group.visible = false
-  group.position.set(busLayout.driver.x, busLayout.driver.y, busLayout.driver.z)
+  group.position.set(driverX, busLayout.driver.y, busLayout.driver.z)
   const pad = new THREE.MeshStandardMaterial({ color: '#424944', roughness: 0.96 })
   const pillar = new THREE.MeshStandardMaterial({ color: '#b9bdb6', roughness: 0.9 })
   const mirror = new THREE.MeshStandardMaterial({
@@ -47,7 +48,7 @@ export function createBusCabin(trim: THREE.Material, rasterInstruments = false) 
     mesh.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize())
     return mesh
   }
-  const centre = -busLayout.driver.x
+  const centre = -driverX
   box([2.13, 0.29, 0.35], [centre, -0.53, -1.02], trim)
   box([2.1, 0.065, 0.38], [centre, -0.375, -1.02], pad)
   box([2.04, 0.009, 0.025], [centre, -0.355, -0.86], metal)

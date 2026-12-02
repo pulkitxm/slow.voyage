@@ -112,7 +112,14 @@ export class CarModel {
       this.exterior.add(
         createCarBody(this.wheelbase, this.wheelRadius, this.body, black, wheelWell),
       )
-      const cabin = createCarCabin(isRoadster, this.body, glass, black, upholstery)
+      const cabin = createCarCabin(
+        isRoadster,
+        this.body,
+        glass,
+        black,
+        upholstery,
+        settings.rightHandDrive,
+      )
       this.exterior.add(cabin)
       this.cabinSteering = cabin.getObjectByName('exterior-steering-wheel')
     }

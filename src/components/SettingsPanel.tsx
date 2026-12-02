@@ -624,6 +624,17 @@ export function SettingsPanel({
               </div>
             </section>
             <section className="setting-section">
+              <label className="check-option">
+                <input
+                  type="checkbox"
+                  checked={settings.rightHandDrive}
+                  onChange={(event) => update('rightHandDrive', event.target.checked)}
+                />
+                Right-hand drive
+              </label>
+              <p>Sit on the right, as in India, the UK and Japan.</p>
+            </section>
+            <section className="setting-section">
               <h3>Camera motion</h3>
               <div className="segmented">
                 {(['full', 'calm'] as const).map((item) => (

@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { DrivingCamera } from './camera'
 import { CarModel } from './car'
+import { driverEye } from './driver-eye'
 import { arrivalPose, createVehicleModel, vehicleArrival } from './model'
 import { levelRoad } from './road-fixture'
 import { Suspension } from './suspension'
@@ -551,3 +552,21 @@ test('a switched vehicle eases down onto the road without bouncing and settles e
   expect(arrivalPose(vehicleArrival.duration)).toEqual({ lift: 0, scale: 1 })
   expect(arrivalPose(vehicleArrival.duration * 4)).toEqual({ lift: 0, scale: 1 })
 })
+
+test.each(['touring', 'roadster', 'hatchback', 'pickup', 'supercar', 'bus'] as const)(
+  '%s right-hand drive moves the seat, wheel and cluster to the right',
+  (vehicle) => {
+    for (const rightHandDrive of [false, true]) {
+      const model = createVehicleModel({ ...defaults, vehicle, rightHandDrive })
+      model.group.updateMatrixWorld(true)
+      const wheel = model.firstPerson.getObjectByName('steering-wheel')
+      const speed = model.firstPerson.getObjectByName('speed-needle')
+      if (!wheel || !speed) throw new Error('Cockpit is incomplete')
+      const side = rightHandDrive ? 1 : -1
+      expect(wheel.getWorldPosition(new THREE.Vector3()).x * side).toBeGreaterThan(0.25)
+      expect(speed.getWorldPosition(new THREE.Vector3()).x * side).toBeGreaterThan(0.1)
+      expect(driverEye(vehicle, 'bullet350', rightHandDrive).x * side).toBeGreaterThan(0.25)
+      model.dispose()
+    }
+  },
+)

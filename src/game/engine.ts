@@ -954,6 +954,7 @@ export class RoadEngine {
       settings.seed !== this.settings.seed
     const vehicleChange =
       settings.vehicle !== this.settings.vehicle ||
+      settings.rightHandDrive !== this.settings.rightHandDrive ||
       bodyFor(settings) !== bodyFor(this.settings) ||
       (settings.vehicle === 'supercar' && settings.supercarModel !== this.settings.supercarModel) ||
       (settings.vehicle === 'motorcycle' && settings.bike !== this.settings.bike)

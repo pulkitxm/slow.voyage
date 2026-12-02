@@ -10,6 +10,7 @@ export function createCarCabin(
   glass: THREE.Material,
   trim: THREE.Material,
   upholstery: THREE.Material,
+  rightHand = false,
 ) {
   const group = new THREE.Group()
   group.name = 'cabin'
@@ -100,7 +101,7 @@ export function createCarCabin(
     steering.add(spoke)
   }
   const column = new THREE.Group()
-  column.position.set(-0.34, 0.82, -0.39)
+  column.position.set(rightHand ? 0.34 : -0.34, 0.82, -0.39)
   column.rotation.x = -0.35
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.22, 10), trim)
   shaft.rotation.x = Math.PI / 2

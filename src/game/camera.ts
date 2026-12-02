@@ -199,7 +199,7 @@ export class DrivingCamera {
     if (seated(mode)) {
       const eye =
         mode === 'cockpit'
-          ? driverEye(vehicle, world.settings.bike)
+          ? driverEye(vehicle, world.settings.bike, world.settings.rightHandDrive)
           : { ...hoodEye(vehicle, world.settings.bike), ...(this.hood ?? {}) }
       if (this.mount) {
         this.mount.updateMatrix()
