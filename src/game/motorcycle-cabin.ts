@@ -41,6 +41,11 @@ export function createMotorcycleCabin(
     roughness: 0.16,
   })
   const black = new THREE.MeshStandardMaterial({ color: '#111213', roughness: 0.55 })
+  const satin = new THREE.MeshStandardMaterial({
+    color: '#8a9094',
+    metalness: 0.6,
+    roughness: 0.5,
+  })
   const rubber = new THREE.MeshStandardMaterial({ color: '#191a1b', roughness: 0.95 })
   const mirror = new THREE.MeshStandardMaterial({ color: '#aab4bb', metalness: 1, roughness: 0.04 })
   const tint = new THREE.MeshStandardMaterial({
@@ -52,7 +57,15 @@ export function createMotorcycleCabin(
     side: THREE.DoubleSide,
     depthWrite: false,
   })
-  const materials: THREE.Material[] = [chrome, black, rubber, mirror, tint, ...theme.materials]
+  const materials: THREE.Material[] = [
+    chrome,
+    satin,
+    black,
+    rubber,
+    mirror,
+    tint,
+    ...theme.materials,
+  ]
   const barMetal = bar.finish === 'chrome' ? chrome : black
   const yoke = new THREE.Group()
   yoke.position.copy(head)
@@ -116,7 +129,7 @@ export function createMotorcycleCabin(
   const forkX = style.bars === 'clipon' ? 0.095 : 0.1
   const crown = bar.y - (style.bars === 'clipon' ? -0.03 : 0.06)
   for (const side of [-1, 1])
-    rod([side * forkX, 0.7, head.z - 0.1], [side * forkX, crown, bar.z - 0.02], 0.022, chrome, bars)
+    rod([side * forkX, 0.7, head.z - 0.1], [side * forkX, crown, bar.z - 0.02], 0.022, satin, bars)
   box([forkX * 2 + 0.06, 0.018, 0.07], [0, crown - 0.03, bar.z - 0.03], black, bars)
   const ends: [THREE.Vector3, THREE.Vector3][] = []
   if (style.bars === 'clipon')
@@ -355,22 +368,7 @@ export function createMotorcycleCabin(
     placeDial('speed', 0.055, [0, 0.02, 0], clocks)
   }
   if (style.fairing) {
-    const shell = add(
-      new THREE.SphereGeometry(
-        0.24,
-        32,
-        16,
-        Math.PI * 0.15,
-        Math.PI * 0.7,
-        Math.PI * 0.18,
-        Math.PI * 0.4,
-      ),
-      paint,
-      [0, bar.y - 0.02, bar.z - 0.12],
-      group,
-    )
-    shell.rotation.set(Math.PI / 2 + 0.25, 0, Math.PI)
-    shell.scale.set(1.2, 1, 0.9)
+    box([0.46, 0.04, 0.2], [0, bar.y + 0.01, bar.z - 0.17], black, group)
     const screen = add(
       new THREE.SphereGeometry(
         0.3,

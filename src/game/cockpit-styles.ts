@@ -215,8 +215,8 @@ const supercarWheel = (letter: string, enamel: string, stripe: string): WheelSty
 })
 
 const supercarBase = {
-  dash: '#1a1b1d',
-  upper: '#141516',
+  dash: '#2a2b2e',
+  upper: '#202124',
   accent: '#26282b',
   accentFinish: 'carbon',
   pillar: '#3a3b3e',
@@ -225,7 +225,7 @@ const supercarBase = {
   wheelDrop: 0.31,
   wheelReach: 0.5,
   wheelTilt: 0.3,
-  lipDrop: 0.24,
+  lipDrop: 0.22,
 } as const
 
 const supercars: Record<SupercarModel, Omit<CockpitStyle, keyof typeof supercarBase>> = {

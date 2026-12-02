@@ -109,8 +109,8 @@ export function createSteeringWheel(
   if (style.paddles)
     for (const side of [-1, 1]) {
       const paddle = new THREE.Mesh(
-        new RoundedBoxGeometry(radius * 0.36, radius * 0.5, 0.008, 2, 0.003),
-        metal,
+        new RoundedBoxGeometry(radius * 0.22, radius * 0.4, 0.008, 2, 0.003),
+        trim,
       )
       paddle.position.set(side * radius * 0.78, radius * 0.08, -grip * 2.2)
       paddle.rotation.z = side * 0.2

@@ -95,7 +95,7 @@ export const bikeCockpits: Record<BikeId, BikeCockpit> = {
   hunter350: { clocks: 'single', bars: 'flat', palette: 'amber' },
   meteor350: { clocks: 'twin', bars: 'cruiser', palette: 'heritage' },
   scram440: { clocks: 'single', bars: 'adventure', palette: 'amber' },
-  himalayan450: { clocks: 'round-screen', bars: 'adventure', palette: 'modern', fairing: true },
+  himalayan450: { clocks: 'round-screen', bars: 'adventure', palette: 'modern' },
   guerrilla450: { clocks: 'round-screen', bars: 'flat', palette: 'modern' },
   interceptor650: { clocks: 'twin', bars: 'classic', palette: 'heritage' },
   continental650: { clocks: 'twin', bars: 'clipon', palette: 'heritage' },

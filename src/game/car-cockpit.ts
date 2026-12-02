@@ -244,7 +244,7 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     ? -Math.atan2(eye.y - clusterCentre[1], eye.z - clusterCentre[2])
     : -faceAngle
   group.add(binnacle)
-  box([cluster.width, cluster.height, 0.012], [0, 0, -0.006], theme.face, binnacle)
+  box([cluster.width, cluster.height, 0.012], [0, 0, -0.006], black, binnacle)
   if (hooded) {
     box([cluster.width + 0.04, cluster.height + 0.03, 0.1], [0, 0, -0.06], dash, binnacle)
     const radius = cluster.width / 2 + 0.02

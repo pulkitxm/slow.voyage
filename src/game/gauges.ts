@@ -86,7 +86,7 @@ export function createInstrumentMaterials(palette: InstrumentPalette = instrumen
     color: palette.face,
     roughness: 0.85,
     emissive: palette.face,
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.1,
   })
   const ring = new THREE.MeshStandardMaterial({
     color: palette.bezel,
@@ -96,7 +96,7 @@ export function createInstrumentMaterials(palette: InstrumentPalette = instrumen
   const markings = new THREE.MeshStandardMaterial({
     color: palette.markings,
     emissive: palette.glow,
-    emissiveIntensity: 0.15,
+    emissiveIntensity: 0.3,
     roughness: 0.9,
   })
   const pointer = new THREE.MeshStandardMaterial({
@@ -154,7 +154,7 @@ export function createInstrumentMaterials(palette: InstrumentPalette = instrumen
       return material
     },
     setNight(night: boolean) {
-      markings.emissiveIntensity = night ? 0.8 : 0.15
+      markings.emissiveIntensity = night ? 0.8 : 0.3
       for (const material of printedMaterials)
         material.emissiveIntensity = markings.emissiveIntensity
       pointer.emissiveIntensity = night ? 0.8 : 0.2
