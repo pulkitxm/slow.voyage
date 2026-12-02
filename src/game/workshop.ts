@@ -21,7 +21,14 @@ import { type BayCar, liftGeometry, liftReach } from './garage-plan'
 import { type GarageJob, GarageSession, type GarageStatus, type SurfaceHit } from './garage-session'
 import { GarageSites } from './garage-sites'
 import { type Garage, garageFrame, garageLayout, garageSpot, nearestGarage } from './garages'
-import { applyGlassFilm, applyGrime, coverKinds, GrimeUniforms, ScreenSpan } from './grime'
+import {
+  applyGlassFilm,
+  applyGrime,
+  coverKinds,
+  GrimeUniforms,
+  grimeVehicle,
+  ScreenSpan,
+} from './grime'
 import { groundSurface } from './ground-grid'
 import { landscapeProfiles } from './landscapes'
 import type { VehicleModel } from './model'
@@ -250,7 +257,10 @@ export class Workshop {
         this.clearSweeps()
         this.restyle()
       },
-      wheelSwap: (index, style, finish) => styleWheel(this.car(), index, style, finish),
+      wheelSwap: (index, style, finish) => {
+        styleWheel(this.car(), index, style, finish)
+        this.outfit(this.car())
+      },
       wheelsFitted: (wheelStyle, rimFinish) => this.onCustomize?.({ wheelStyle, rimFinish }),
       wheelProp: (index, style, finish) => {
         const holder = new THREE.Group()
@@ -341,10 +351,12 @@ export class Workshop {
   }
   outfit(model: VehicleModel) {
     applyGrime(model.body, this.grime)
+    grimeVehicle(model.exterior ?? model.group, this.grime)
   }
   dressed(model: VehicleModel) {
     const settings = this.settings()
     styleWheels(model, settings.vehicle, settings.wheelStyle, settings.rimFinish)
+    this.outfit(model)
     model.group.updateMatrixWorld(true)
     const inverse = model.group.matrixWorld.clone().invert()
     const bounds = new THREE.Box3()
@@ -482,6 +494,7 @@ export class Workshop {
   restyle() {
     const settings = this.settings()
     styleWheels(this.car(), settings.vehicle, settings.wheelStyle, settings.rimFinish)
+    this.outfit(this.car())
   }
   refresh() {
     const active = this.session.active
