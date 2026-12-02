@@ -11,7 +11,7 @@ import {
   sunOffset,
 } from './atmosphere'
 import { DriveAudio } from './audio'
-import { away, idleTime, resting } from './away'
+import { away, idleTime, untouched } from './away'
 import { type Bend, nextBend } from './bends'
 import { DrivingCamera } from './camera'
 import { bodyFootprint, bodyFor, withholdBodies } from './car-bodies'
@@ -1494,7 +1494,8 @@ export class RoadEngine {
     }
     this.lastTime = time
     this.pollController()
-    let input = this.manualInput()
+    const controls = this.manualInput()
+    let input = controls
     if (
       !this.paused &&
       !this.photo &&
@@ -1558,7 +1559,7 @@ export class RoadEngine {
         !this.controlsBlocked &&
         !this.workshop.session.active &&
         this.assistance !== 'full' &&
-        resting({ ...input, speed: this.physics.speed }),
+        untouched(controls),
     )
     if (this.idle > away.idle) this.rest()
     if (this.started && !this.paused && !this.photo && !document.hidden) this.advanceSky(dt)
