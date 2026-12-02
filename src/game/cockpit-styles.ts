@@ -58,8 +58,8 @@ const twin = (radius: number, gap: number): GaugePlacement[] => [
 
 const touring: CockpitStyle = {
   marque: 'HALDEN',
-  dash: '#2a2420',
-  upper: '#1e1b19',
+  dash: '#3d342e',
+  upper: '#2f2925',
   accent: '#5b3119',
   accentFinish: 'wood',
   pillar: '#cfc6b6',
@@ -94,8 +94,8 @@ const touring: CockpitStyle = {
 
 const roadster: CockpitStyle = {
   marque: 'LISCA',
-  dash: '#191919',
-  upper: '#141414',
+  dash: '#2c2c2c',
+  upper: '#242424',
   accent: '#000000',
   accentFinish: 'paint',
   pillar: '#c7ccd0',
@@ -131,8 +131,8 @@ const roadster: CockpitStyle = {
 
 const hatchback: CockpitStyle = {
   marque: 'PICO',
-  dash: '#2b2e31',
-  upper: '#1f2224',
+  dash: '#3c4044',
+  upper: '#303336',
   accent: '#9aa1a6',
   accentFinish: 'metal',
   pillar: '#8d9094',
@@ -164,8 +164,8 @@ const hatchback: CockpitStyle = {
 
 const pickup: CockpitStyle = {
   marque: 'KESTREL',
-  dash: '#33302c',
-  upper: '#262420',
+  dash: '#47423c',
+  upper: '#3a3631',
   accent: '#55524c',
   accentFinish: 'metal',
   pillar: '#77736b',
@@ -215,11 +215,11 @@ const supercarWheel = (letter: string, enamel: string, stripe: string): WheelSty
 })
 
 const supercarBase = {
-  dash: '#2a2b2e',
-  upper: '#202124',
+  dash: '#45474c',
+  upper: '#3a3c40',
   accent: '#26282b',
   accentFinish: 'carbon',
-  pillar: '#3a3b3e',
+  pillar: '#55575c',
   stack: 'switches',
   vents: 'round',
   wheelDrop: 0.31,

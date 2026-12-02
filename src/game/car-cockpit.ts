@@ -42,7 +42,7 @@ export interface CockpitParts {
   raster?: boolean
 }
 
-export const cabinGlow = { day: 0.5, night: 0.03 }
+export const cabinGlow = { day: 0.9, night: 0.04 }
 
 export function gearLabel(gear: number, speed: number) {
   if (speed < -0.3) return 'r'
@@ -113,6 +113,15 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     roughness: 0.04,
   })
   const black = new THREE.MeshStandardMaterial({ color: '#0c0d0e', roughness: 0.6 })
+  const tint = new THREE.MeshStandardMaterial({
+    color: '#1f2a30',
+    metalness: 0.2,
+    roughness: 0.05,
+    transparent: true,
+    opacity: 0.12,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  })
   const materials: THREE.Material[] = [
     dash,
     upper,
@@ -121,6 +130,7 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     satin,
     mirror,
     black,
+    tint,
     ...(accent ? [accent] : []),
     ...theme.materials,
   ]
@@ -363,25 +373,54 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
   for (const side of [-1, 1]) {
     const foot: Point = [side * (base.half - 0.04), base.y + 0.01, base.z + 0.02]
     const head: Point = [side * (top.half - 0.05), top.y - 0.02, top.z + 0.03]
-    if (frame.roof) beam(foot, head, 0.06, 0.045, pillar)
+    if (frame.roof) beam(foot, head, 0.05, 0.04, pillar)
     else beam(foot, head, 0.03, 0.025, metal)
-    const card: Point = [side * frame.door, frame.belt - 0.22, (base.z + 0.3 + eye.z + 0.55) / 2]
-    box([0.05, 0.42, eye.z + 0.25 - base.z], card, dash)
-    box([0.1, 0.05, eye.z + 0.25 - base.z], [card[0] - side * 0.01, frame.belt, card[2]], upper)
+    const back = eye.z + 0.55
+    const sill = side * (frame.door + 0.02)
+    const card: Point = [side * frame.door, frame.belt - 0.22, (foot[2] + back) / 2]
+    box([0.05, 0.42, back - foot[2]], card, dash)
+    box([0.12, 0.045, back - foot[2]], [sill, frame.belt, card[2]], upper)
+    const sail = new THREE.Mesh(
+      sheet([
+        [foot, [sill, frame.belt + 0.02, foot[2] + 0.02]],
+        [
+          [side * (base.half - 0.03), base.y + 0.13, base.z + 0.08],
+          [sill, frame.belt + 0.03, foot[2] + 0.2],
+        ],
+      ]),
+      black,
+    )
+    group.add(sail)
     const housing = new THREE.Group()
-    housing.position.set(side * (base.half + 0.13), base.y + 0.07, base.z + 0.2)
+    housing.position.set(side * (base.half + 0.15), base.y + 0.09, base.z + 0.17)
     housing.rotation.y = side * 0.18
     group.add(housing)
     add(new RoundedBoxGeometry(0.19, 0.11, 0.07, 4, 0.034), parts.paint, [0, 0, 0], housing)
     add(new RoundedBoxGeometry(0.17, 0.09, 0.01, 2, 0.004), black, [0, 0, 0.033], housing)
     add(new THREE.PlaneGeometry(0.155, 0.076), mirror, [0, 0, 0.0385], housing)
     beam(
-      [side * (base.half - 0.02), base.y + 0.02, base.z + 0.22],
-      [side * (base.half + 0.06), base.y + 0.05, base.z + 0.2],
-      0.03,
-      0.03,
-      parts.paint,
+      [side * (base.half - 0.01), base.y + 0.07, base.z + 0.1],
+      [side * (base.half + 0.07), base.y + 0.08, base.z + 0.15],
+      0.035,
+      0.025,
+      black,
     )
+    if (frame.roof) {
+      const rail: Point = [side * (top.half - 0.03), top.y - 0.03, (head[2] + back) / 2]
+      box([0.06, 0.05, back - head[2]], rail, pillar)
+      group.add(
+        new THREE.Mesh(
+          sheet([
+            [foot, head],
+            [
+              [sill, frame.belt + 0.02, back],
+              [side * (top.half - 0.03), top.y - 0.05, back],
+            ],
+          ]),
+          tint,
+        ),
+      )
+    }
   }
   for (const start of [-0.6, -0.04])
     beam(
@@ -406,8 +445,7 @@ export function createCarCockpit(frame: CockpitFrame, style: CockpitStyle, parts
     ])
     lining.rotation.x = Math.PI / 2
     for (const side of [-1, 1]) {
-      const visor = box([0.36, 0.014, 0.17], [side * 0.36, top.y - 0.04, top.z + 0.14], pillar)
-      visor.rotation.x = 0.08
+      box([0.34, 0.012, 0.15], [side * 0.34, top.y - 0.022, top.z + 0.18], pillar)
     }
   } else beam([-top.half + 0.03, top.y, top.z], [top.half - 0.03, top.y, top.z], 0.03, 0.025, metal)
   const glassAt = (share: number): Point => [

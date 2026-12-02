@@ -368,8 +368,8 @@ export function dressVehicle(
       }
       if (tailSpots) model.tailLightPositions = tailSpots
       const drive = model.update.bind(model)
-      model.update = (wheelStates, braking, night, speed) => {
-        drive(wheelStates, braking, night, speed)
+      model.update = (wheelStates, braking, night, speed, rpm, gear) => {
+        drive(wheelStates, braking, night, speed, rpm, gear)
         for (const glow of tails)
           glow.emissiveIntensity = braking ? 3.2 : night ? 0.9 : lensGlow.tail
         for (const glow of heads) glow.emissiveIntensity = night ? 2.4 : lensGlow.head
