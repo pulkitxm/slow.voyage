@@ -96,7 +96,18 @@ export interface Outcome {
   finalOffset: number
   finalHeading: number
   passed: boolean
-  trace: { t: number; x: number; s: number; offset: number; speed: number; yaw: number }[]
+  trace: {
+    t: number
+    x: number
+    s: number
+    offset: number
+    speed: number
+    yaw: number
+    mode: string
+    grade: number
+    throttle: number
+    brake: number
+  }[]
 }
 
 export const verdict = { rejoinBy: 30, advance: 120, stall: 6, stallDistance: 2 }
@@ -138,7 +149,8 @@ export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
   const startHits = car.hits
   for (let i = 0; i < seconds / step; i++) {
     const t = i * step
-    car.update(step, pilot.drive(car, step), settings)
+    const input = pilot.drive(car, step)
+    car.update(step, input, settings)
     const frame = roadCoordinates(world, car.x, car.s)
     const aligned = Math.abs(angleDifference(car.yaw, frame.road.yaw)) < 0.5
     if (
@@ -157,7 +169,7 @@ export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
       if (t - first.t >= verdict.stall - 0.2 && frame.s - first.s < verdict.stallDistance)
         longestStall = Math.max(longestStall, t - first.t)
     }
-    if (i % 60 === 0)
+    if (i % 30 === 0)
       trace.push({
         t: Math.round(t * 10) / 10,
         x: Math.round(car.x * 10) / 10,
@@ -165,6 +177,15 @@ export function runTrial(trial: Trial, pilot = new Pilot(5)): Outcome {
         offset: Math.round(frame.distance * 10) / 10,
         speed: Math.round(car.speed * 10) / 10,
         yaw: Math.round(angleDifference(car.yaw, frame.road.yaw) * 100) / 100,
+        mode: pilot.mode,
+        grade:
+          Math.round(
+            (-Math.sin(car.yaw) * world.surface(car.x, car.s).slopeX +
+              Math.cos(car.yaw) * world.surface(car.x, car.s).slopeS) *
+              100,
+          ) / 100,
+        throttle: Math.round(input.throttle * 100) / 100,
+        brake: Math.round(input.brake * 100) / 100,
       })
   }
   const frame = roadCoordinates(world, car.x, car.s)
