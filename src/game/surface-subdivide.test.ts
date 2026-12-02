@@ -65,3 +65,22 @@ test('curved surface subdivision preserves shared edges and window boundaries', 
   geometry.dispose()
   source.dispose()
 })
+
+test('repeated subdivisions are reused but handed out as independent copies', () => {
+  const shape = new THREE.Shape([
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(1.3, 0),
+    new THREE.Vector2(1.1, 0.7),
+    new THREE.Vector2(0.2, 0.6),
+  ])
+  const first = subdividePlanarSurface(new THREE.ShapeGeometry(shape), 0.21)
+  const positions = first.getAttribute('position')
+  const original = Array.from(positions.array)
+  positions.setZ(0, 5)
+  const second = subdividePlanarSurface(new THREE.ShapeGeometry(shape), 0.21)
+  expect(second).not.toBe(first)
+  expect(Array.from(second.getAttribute('position').array)).toEqual(original)
+  expect(Array.from(second.index?.array ?? [])).toEqual(Array.from(first.index?.array ?? []))
+  const finer = subdividePlanarSurface(new THREE.ShapeGeometry(shape), 0.1)
+  expect(finer.getAttribute('position').count).toBeGreaterThan(positions.count)
+})

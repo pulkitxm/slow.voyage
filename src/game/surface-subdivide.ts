@@ -1,8 +1,20 @@
 import * as THREE from 'three'
 
+const subdivided = new Map<string, THREE.BufferGeometry>()
+
 export function subdividePlanarSurface(source: THREE.BufferGeometry, edgeLength: number) {
   if (!Number.isFinite(edgeLength) || edgeLength <= 0)
     throw new Error('Surface edge length must be positive and finite')
+  const key = `${edgeLength}|${source.getAttribute('position').array.join(',')}|${source.index?.array.join(',') ?? ''}`
+  let surface = subdivided.get(key)
+  if (!surface) {
+    surface = subdivide(source, edgeLength)
+    subdivided.set(key, surface)
+  }
+  return surface.clone()
+}
+
+function subdivide(source: THREE.BufferGeometry, edgeLength: number) {
   const attribute = source.getAttribute('position')
   const points: [number, number][] = Array.from({ length: attribute.count }, (_, index) => [
     attribute.getX(index),
