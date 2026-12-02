@@ -238,9 +238,15 @@ vehicle, and then resist steeply. The drag on each wheel tops out at 2 g and
 fades on a wheel that only grazes the ground, so a car running onto the verge
 at 600 km/h scrubs speed and shakes instead of digging in and flipping.
 Climbing a slope settles the car's weight onto its rear wheels and a descent
-moves it forward, so a rear-drive car keeps crawling up grass hills of about 30
-percent while a front-drive car gives out sooner, near 25 percent. Only
-all-wheel drive climbs much steeper ground.
+moves it forward. Off the road at walking pace, crawl control steps in on
+slopes: the driven wheels may pull up to 0.72 g between them whatever the
+drivetrain, so every vehicle keeps crawling up grass, sand or dirt at about 8
+to 11 km/h on slopes up to 60 percent. The help is full below 7 km/h, gone by
+18 km/h, scales with the slope up to 35 percent and never acts on the road or
+on flat ground. Near 70 percent a car stops climbing, and the same control holds
+every wheel against rolling back, with up to 1.2 g of grip on steep loose
+ground, so a stalled car stays where it is until the driver reverses or turns
+away. Ground steeper than 95 percent is a rock face that pushes the car back.
 
 ## Features
 
