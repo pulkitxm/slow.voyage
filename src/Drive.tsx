@@ -25,7 +25,16 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { Cluster, MouseBar, RoadFinder, Speed, Trip, TurnBack } from './components/Dashboard'
+import { carPictureFor, warmCarPicture } from './components/CarPicture'
+import {
+  Cluster,
+  MouseBar,
+  NextBend,
+  RoadFinder,
+  Speed,
+  Trip,
+  TurnBack,
+} from './components/Dashboard'
 import { GaragePanel } from './components/GaragePanel'
 import { Help } from './components/Help'
 import { IconButton } from './components/IconButton'
@@ -34,7 +43,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { bodyFor } from './game/car-bodies'
 import { assistanceLabels } from './game/controls'
 import { fitCar } from './game/engines'
-import { mapReach } from './game/minimap'
+import { freshSeed } from './game/settings'
 import { vehicleNames } from './game/vehicles'
 import type { Vehicle } from './game/world'
 import { useDrive } from './useDrive'
@@ -118,7 +127,10 @@ export function Drive() {
     apply()
     return telemetry.subscribe(apply)
   }, [telemetry])
-  const mapUnit = settings.units === 'km' ? 1000 : 1609.344
+  const shownPicture = carPictureFor(settings)
+  useEffect(() => {
+    if (started) warmCarPicture(shownPicture)
+  }, [started, shownPicture])
   return (
     <main
       ref={root}
@@ -229,12 +241,7 @@ export function Drive() {
           <aside className="minimap" aria-label="Map of the road around you">
             <canvas ref={minimap} />
             <div className="minimap-caption">
-              <span>
-                NEXT{' '}
-                {settings.units === 'km'
-                  ? `${Math.round(mapReach.ahead / 50) * 50} m`
-                  : `${(mapReach.ahead / mapUnit).toFixed(1)} mi`}
-              </span>
+              <NextBend store={telemetry} units={settings.units} />
               {state.found > 0 && <span>FOUND {state.found}</span>}
             </div>
             <RoadFinder store={telemetry} units={settings.units} />
@@ -367,7 +374,7 @@ export function Drive() {
           controller={state.controller}
           onClose={() => setPanel(false)}
           onNewJourney={() => {
-            update('seed', Math.floor(Math.random() * 99999))
+            update('seed', freshSeed())
             engine.current?.reset()
             announce('A new road, just for you.')
           }}

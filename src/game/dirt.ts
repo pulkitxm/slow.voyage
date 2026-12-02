@@ -5,17 +5,17 @@ import type { Settings, Vehicle } from './world'
 export const dirtRates = {
   film: { perKm: 0.004, ceiling: 0.14 },
   salt: { perKm: 0.045, ceiling: 0.7, snowfall: 1.6 },
-  loose: { perSecond: 0.0055, ceiling: 0.62, fullPace: 24, slip: 0.6 },
+  loose: { perSecond: 0.038, ceiling: 0.62, fullPace: 24, slip: 0.6 },
   sticky: 5,
   mire: 0.45,
-  roost: { perSecond: 0.02, slipFrom: 0.3, slipFull: 0.9, sticky: 1 },
+  roost: { perSecond: 0.05, slipFrom: 0.3, slipFull: 0.9, sticky: 1 },
   soak: { rain: 0.3, storm: 0.6, puddle: 1.5, wading: 3, splashPace: 30 },
   dry: {
     perSecond: 1 / 80,
     airflow: 14,
     weather: { clear: 1, overcast: 0.6, fog: 0.35, rain: 0.25, storm: 0.25 },
   },
-  rinse: { rain: 0.005, storm: 0.009, airflow: 20, mud: 0.3, soften: 4 },
+  rinse: { rain: 0.01, storm: 0.016, airflow: 20, mud: 0.3, soften: 4, held: 0.4 },
   cure: { perSecond: 1 / 150, damp: 0.4 },
   shed: { perSecond: 0.004, from: 12, full: 30 },
   wade: { rinse: 0.22, reach: 0.5, puddle: 0.03 },
@@ -100,6 +100,7 @@ export interface DirtConditions {
   cover: number
   puddle: number
   wading: number
+  damp: number
   weather: Settings['weather']
   season: Settings['season']
 }
@@ -113,6 +114,7 @@ export function stillConditions(): DirtConditions {
     cover: 0,
     puddle: 0,
     wading: 0,
+    damp: 0,
     weather: 'clear',
     season: 'summer',
   }
@@ -126,6 +128,7 @@ export function surveyGround(
   speed: number,
   wading: number,
   grass: number,
+  damp: number,
   settings: Pick<Settings, 'weather' | 'season'>,
 ) {
   const snowy = settings.season === 'winter'
@@ -154,6 +157,7 @@ export function surveyGround(
   out.cover = offroad ? cover / offroad : 0
   out.puddle = puddle
   out.wading = Math.max(0, wading)
+  out.damp = snowy ? 0 : clamp01(damp)
   out.weather = settings.weather
   out.season = settings.season
   return out
@@ -187,8 +191,10 @@ export function stepDirt(state: DirtState, conditions: DirtConditions, dt: numbe
   else state.wet = Math.max(0, state.wet - dirtRates.dry.perSecond * air * dt)
 
   const cover = Math.max(0, finite(conditions.cover))
-  const ground = rain ? dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, cover) : cover
-  const stuck = rain ? 1 : state.wet
+  const soggy = rain ? 1 : clamp01(conditions.damp)
+  const mired = dirtRates.mire + (1 - dirtRates.mire) * Math.min(1, cover)
+  const ground = cover + (mired - cover) * soggy
+  const stuck = Math.max(rain ? 1 : state.wet, soggy)
   const slip = clamp01(conditions.slip)
   const pace = clamp01(speed / loose.fullPace)
   const pickup = loose.perSecond * offroad * ground * pace * (1 + loose.slip * slip) * dt
@@ -199,7 +205,7 @@ export function stepDirt(state: DirtState, conditions: DirtConditions, dt: numbe
   state.mud = gather(
     state.mud,
     (pickup * dirtRates.sticky + thrown * roost.sticky) * stuck,
-    1 - state.crust,
+    (rain ? rinse.held : 1) - state.crust,
   )
 
   const km = (speed * dt) / 1000

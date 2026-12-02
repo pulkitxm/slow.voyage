@@ -50,8 +50,6 @@ export interface Waterfall {
 
 export const waterfallStretch = 12000
 
-let cached: { key: string; stretches: Map<number, Waterfall[]> } | null = null
-
 function slopeAt(world: World, x: number, s: number) {
   const reach = 1.5
   return {
@@ -181,15 +179,81 @@ export function waterfallsNear(world: World, s: number, reach = 400): Waterfall[
   return [...stretchWaterfalls(world, first), ...stretchWaterfalls(world, last)]
 }
 
-export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
-  const { landscape, seed } = world.settings
+interface Search<T> {
+  steps: Generator<undefined, T, undefined>
+  partial: T
+}
+
+interface Remembered {
+  key: string
+  stretches: Map<number, Waterfall[]>
+  searches: Map<number, Search<Waterfall[]>>
+  active: Set<number>
+}
+
+let cached: Remembered | null = null
+
+function remembered(world: World) {
   const key = world.course
-  if (cached?.key !== key) cached = { key, stretches: new Map() }
-  const known = cached.stretches.get(stretch)
+  if (cached?.key !== key)
+    cached = { key, stretches: new Map(), searches: new Map(), active: new Set() }
+  return cached
+}
+
+function advanceWaterfalls(world: World, stretch: number, deadline: number) {
+  const memory = remembered(world)
+  const known = memory.stretches.get(stretch)
   if (known) return known
-  const list: Waterfall[] = []
-  if (cached.stretches.size >= waterfallLayout.remembered) cached.stretches.clear()
-  cached.stretches.set(stretch, list)
+  let search = memory.searches.get(stretch)
+  if (search && memory.active.has(stretch)) return search.partial
+  if (!search) {
+    const partial: Waterfall[] = []
+    search = { steps: searchWaterfalls(world, stretch, partial), partial }
+    memory.searches.set(stretch, search)
+  }
+  memory.active.add(stretch)
+  try {
+    for (;;) {
+      if (search.steps.next().done) break
+      if (performance.now() >= deadline) return null
+    }
+  } finally {
+    memory.active.delete(stretch)
+  }
+  memory.searches.delete(stretch)
+  if (memory.stretches.size >= waterfallLayout.remembered) memory.stretches.clear()
+  memory.stretches.set(stretch, search.partial)
+  return search.partial
+}
+
+export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
+  const memory = remembered(world)
+  const known = memory.stretches.get(stretch)
+  if (known) return known
+  return advanceWaterfalls(world, stretch, Number.POSITIVE_INFINITY) ?? []
+}
+
+export function* readyWaterfalls(world: World, s: number, reach = 400) {
+  const first = Math.floor((s - reach) / waterfallStretch)
+  const last = Math.floor((s + reach) / waterfallStretch)
+  for (let stretch = first; stretch <= last; stretch++)
+    while (!advanceWaterfalls(world, stretch, 0)) yield
+}
+
+export function prepareWaterfalls(world: World, from: number, to: number, deadline: number) {
+  const first = Math.floor(from / waterfallStretch)
+  const last = Math.floor(to / waterfallStretch)
+  for (let stretch = first; stretch <= last; stretch++)
+    if (!advanceWaterfalls(world, stretch, deadline)) return false
+  return true
+}
+
+function* searchWaterfalls(
+  world: World,
+  stretch: number,
+  list: Waterfall[],
+): Generator<undefined, Waterfall[], undefined> {
+  const { landscape, seed } = world.settings
   const { falls: wanted, sheer } = landscapeProfiles[landscape]
   const rng = random(
     seed * 4253 + landscapeIds.indexOf(landscape) * 977 + 29 + Math.imul(stretch, 7919),
@@ -197,6 +261,7 @@ export function stretchWaterfalls(world: World, stretch: number): Waterfall[] {
   const { nearest, farthest, drop, steepness, apart, width, shelf, tallest, lowest } =
     waterfallLayout
   for (let attempt = 0; attempt < wanted * 60 && list.length < wanted; attempt++) {
+    if (attempt) yield
     const s = stretch * waterfallStretch + apart / 2 + rng() * (waterfallStretch - apart)
     const side = rng() > 0.5 ? 1 : -1
     const reach = nearest + rng() * (farthest - nearest)

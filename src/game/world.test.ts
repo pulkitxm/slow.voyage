@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
+import { landscapeIds } from './landscapes'
+import { roadCoordinates } from './road'
 import { woodlandTrees } from './woodland'
-import { defaults, World } from './world'
+import { defaults, shoreHeight, World } from './world'
 
 test('road generation is deterministic at arbitrary distances and query orders', () => {
   const world = new World({ ...defaults })
@@ -53,6 +55,40 @@ test('distant road sections do not repeat the initial curve', () => {
     expect([0, 50, 100, 150].map((s) => world.road(s + offset).dx)).not.toEqual(initial)
 })
 
+test('the same seed lays a different road and land in every landscape', () => {
+  for (const seed of [42, 1234]) {
+    const roads = landscapeIds.map((landscape) => {
+      const world = new World({ ...defaults, landscape, seed })
+      return [0, 400, 5000].map((s) => world.road(s).x)
+    })
+    const slopes = landscapeIds.map((landscape) => {
+      const world = new World({ ...defaults, landscape, seed })
+      return [0, 5000].map((s) => {
+        const road = world.road(s)
+        return Math.sign(world.natural(road.x + 30, s) - world.natural(road.x - 30, s))
+      })
+    })
+    for (let a = 0; a < landscapeIds.length; a++)
+      for (let b = a + 1; b < landscapeIds.length; b++)
+        for (const [index, x] of (roads[a] ?? []).entries())
+          expect(Math.abs(x - (roads[b]?.[index] ?? x))).toBeGreaterThan(0.5)
+    expect(new Set(slopes.map((sides) => sides.join())).size).toBeGreaterThan(1)
+  }
+})
+
+test('a fresh drive opens on dry, gentle road whatever the seed', () => {
+  for (const landscape of landscapeIds)
+    for (let seed = 0; seed <= 99999; seed += 4999) {
+      const world = new World({ ...defaults, landscape, seed })
+      for (let s = 0; s <= 300; s += 20) {
+        const road = world.road(s)
+        expect(road.y).toBeGreaterThan(shoreHeight + 2)
+        expect(Math.abs(road.dy)).toBeLessThan(0.08)
+        expect(world.surface(road.x, s).onRoad).toBe(true)
+      }
+    }
+})
+
 test('the road, terrain and woodland never repeat', () => {
   for (const landscape of ['highlands', 'alpine', 'desert'] as const) {
     for (const seed of [42, 7, 90210]) {
@@ -90,5 +126,43 @@ test('terrain stays continuous far from the road in every direction', () => {
         expect(Number.isFinite(world.height(x, s))).toBe(true)
         expect(Math.abs(inside - beyond)).toBeLessThan(0.02)
       }
+  }
+})
+
+test('the course name follows every change of landscape, road, width and seed', () => {
+  const world = new World({ ...defaults })
+  const first = world.course
+  expect(world.course).toBe(first)
+  world.settings = { ...world.settings, season: 'winter' }
+  expect(world.course).toBe(first)
+  world.settings = { ...world.settings, seed: 43 }
+  expect(world.course).toBe('highlands/winding/normal/43')
+  world.settings.roadWidth = 'wide'
+  expect(world.course).toBe('highlands/winding/wide/43')
+  world.settings = { ...world.settings, landscape: 'desert', roadMode: 'straight' }
+  expect(world.course).toBe('desert/straight/wide/43')
+})
+
+test('a height reading beside the road reuses its first road lookup', () => {
+  const world = new World({ ...defaults, landscape: 'jungle' })
+  let lookups = 0
+  const road = world.road.bind(world)
+  world.road = (s: number) => {
+    lookups++
+    return road(s)
+  }
+  for (const [x, s] of [
+    [3, 500],
+    [14, 1200],
+    [-12, 4000],
+  ] as const) {
+    const across = road(s).x + x
+    world.height(across, s)
+    lookups = 0
+    world.height(across, s)
+    const reading = lookups
+    lookups = 0
+    roadCoordinates(world, across, s)
+    expect(reading).toBe(lookups)
   }
 })

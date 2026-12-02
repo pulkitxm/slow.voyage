@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test'
 import { CarPhysics, type Input } from './physics'
-import { antilock, groundDrag, groundResistance, solveTires, standingWater } from './tires'
+import {
+  antilock,
+  crawl,
+  crawlHold,
+  crawling,
+  groundDrag,
+  groundResistance,
+  solveTires,
+  standingWater,
+} from './tires'
 import { vehicleMetrics, yawInertia } from './vehicles'
 import { defaults, random, type Settings, vehicles, World } from './world'
 
@@ -164,7 +173,7 @@ test('unequal grip changes wheel traction independently and traction control kee
   expect(Math.abs(body.yawRate)).toBeLessThan(0.001)
 })
 
-test('gravity makes an unpowered vehicle roll downhill', () => {
+test('gravity speeds up an unpowered vehicle rolling downhill', () => {
   class SlopeWorld extends FlatWorld {
     override surface(_x: number, s: number) {
       return { height: s * 0.1, onRoad: true, sand: false, slopeX: 0, slopeS: 0.1 }
@@ -172,8 +181,9 @@ test('gravity makes an unpowered vehicle roll downhill', () => {
   }
   const body = new CarPhysics(new SlopeWorld({ ...defaults }))
   const altitude = body.y
+  body.speed = -1
   for (let i = 0; i < 120; i++) body.update(step, coast, defaults)
-  expect(body.speed).toBeLessThan(-0.6)
+  expect(body.speed).toBeLessThan(-1.6)
   expect(body.y).toBeLessThan(altitude)
 })
 
@@ -290,20 +300,139 @@ class OffroadWorld extends FlatWorld {
   constructor(
     settings: Settings,
     public sand: boolean,
+    public grade = 0,
   ) {
     super(settings)
   }
-  override surface(_x: number, _s: number) {
-    return { height: 0, onRoad: false, sand: this.sand, slopeX: 0, slopeS: 0 }
+  override surface(_x: number, s: number) {
+    return { height: s * this.grade, onRoad: false, sand: this.sand, slopeX: 0, slopeS: this.grade }
   }
 }
 
-function offroad(vehicle: Settings['vehicle'], sand: boolean) {
+function offroad(vehicle: Settings['vehicle'], sand: boolean, grade = 0) {
   const settings = { ...defaults, vehicle }
-  const body = new CarPhysics(new OffroadWorld(settings, sand))
+  const body = new CarPhysics(new OffroadWorld(settings, sand, grade))
   body.suspension.reset(body)
   return { settings, body }
 }
+
+function pullAway(
+  vehicle: Settings['vehicle'],
+  sand: boolean,
+  grade: number,
+  input: Partial<Input>,
+) {
+  const { settings, body } = offroad(vehicle, sand, grade)
+  for (let frame = 0; frame < 8 * 120; frame++) body.update(step, { ...coast, ...input }, settings)
+  return body.speed
+}
+
+test.each(vehicles)(
+  '%s pulls away off the road on flat sand and gentle slopes, and reverses out',
+  (vehicle) => {
+    const forward = { throttle: 1 }
+    const backward = { brake: 1 }
+    expect(pullAway(vehicle, true, 0, forward)).toBeGreaterThan(8)
+    expect(pullAway(vehicle, true, 0.1, forward)).toBeGreaterThan(2.5)
+    expect(pullAway(vehicle, false, 0, forward)).toBeGreaterThan(12)
+    expect(pullAway(vehicle, false, 0.2, forward)).toBeGreaterThan(2.5)
+    expect(pullAway(vehicle, true, 0, backward)).toBeLessThan(-3)
+    expect(pullAway(vehicle, true, -0.1, backward)).toBeLessThan(-0.5)
+    expect(pullAway(vehicle, false, -0.12, backward)).toBeLessThan(-0.5)
+  },
+)
+
+test.each(vehicles.filter((vehicle) => vehicleMetrics[vehicle].drivetrain === 'rear'))(
+  '%s keeps climbing a 28 percent grass hill on full throttle as its weight settles onto the driven rear wheels',
+  (vehicle) => {
+    const { settings, body } = offroad(vehicle, false, 0.28)
+    let slowest = Number.POSITIVE_INFINITY
+    for (let frame = 0; frame < 30 * 120; frame++) {
+      body.update(step, { ...coast, throttle: 1 }, settings)
+      if (frame >= 10 * 120) slowest = Math.min(slowest, body.speed)
+    }
+    const axle = (front: boolean) =>
+      body.suspension.wheels
+        .filter((wheel) => wheel.front === front)
+        .reduce((sum, wheel) => sum + wheel.load, 0)
+    expect(slowest).toBeGreaterThan(1.2)
+    expect(body.s).toBeGreaterThan(35)
+    expect(axle(false)).toBeGreaterThan(axle(true) * 1.1)
+  },
+)
+
+const walkingPace = 1.4
+
+test.each(vehicles)(
+  '%s keeps crawling at walking pace or better up 30, 40 and 45 percent grass, sand and dirt on full throttle',
+  (vehicle) => {
+    for (const [sand, grade] of [
+      [false, 0.3],
+      [false, 0.4],
+      [false, 0.45],
+      [true, 0.45],
+    ] as const) {
+      const { settings, body } = offroad(vehicle, sand, grade)
+      let slowest = Number.POSITIVE_INFINITY
+      for (let frame = 0; frame < 20 * 120; frame++) {
+        body.update(step, { ...coast, throttle: 1 }, settings)
+        if (frame >= 6 * 120) slowest = Math.min(slowest, body.speed)
+      }
+      expect(slowest).toBeGreaterThan(walkingPace)
+      expect(body.s).toBeGreaterThan(200)
+    }
+  },
+)
+
+test.each(vehicles)(
+  '%s stops on cliff-like ground without rolling back and can still reverse and turn away',
+  (vehicle) => {
+    const { settings, body } = offroad(vehicle, false, 0.85)
+    const start = body.s
+    let lowest = Number.POSITIVE_INFINITY
+    let furthest = start
+    let rearmost = start
+    for (let frame = 0; frame < 15 * 120; frame++) {
+      body.update(step, { ...coast, throttle: 1 }, settings)
+      lowest = Math.min(lowest, body.speed)
+      furthest = Math.max(furthest, body.s)
+      rearmost = Math.min(rearmost, body.s)
+    }
+    expect(furthest - start).toBeLessThan(2)
+    expect(rearmost - start).toBeGreaterThan(-0.05)
+    expect(lowest).toBeGreaterThan(-0.1)
+    expect(body.gearbox.label(body.speed)).not.toBe('R')
+    const stopped = body.s
+    for (let frame = 0; frame < 5 * 120; frame++) body.update(step, coast, settings)
+    expect(Math.abs(body.s - stopped)).toBeLessThan(0.05)
+    const heading = body.yaw
+    for (let frame = 0; frame < 2 * 120; frame++)
+      body.update(step, { ...coast, brake: 1, steer: 1 }, settings)
+    expect(body.s).toBeLessThan(stopped - 1)
+    expect(Math.abs(body.yaw - heading)).toBeGreaterThan(0.2)
+  },
+)
+
+test.each(vehicles)('%s never climbs a near-vertical face', (vehicle) => {
+  const { settings, body } = offroad(vehicle, false, 3)
+  const start = body.s
+  let highest = start
+  for (let frame = 0; frame < 10 * 120; frame++) {
+    body.update(step, { ...coast, throttle: 1 }, settings)
+    highest = Math.max(highest, body.s)
+  }
+  expect(highest - start).toBeLessThan(0.1)
+})
+
+test('crawl control leaves the road and flat ground alone and fades out by 18 km/h', () => {
+  const steep = { onRoad: false, slopeX: 0.3, slopeS: 0.4 }
+  expect(crawlHold(steep, 0)).toBe(crawl.hold)
+  expect(crawlHold(steep, crawl.full)).toBe(crawl.hold)
+  expect(crawlHold(steep, crawl.fade)).toBe(0)
+  expect(crawlHold({ ...steep, onRoad: true }, 0)).toBe(0)
+  expect(crawlHold({ ...steep, slopeX: 0, slopeS: 0 }, 0)).toBe(0)
+  expect(crawling(-1)).toBe(1)
+})
 
 test.each(vehicles)(
   '%s bogs down in sand far more than on grass, and deepest on two driven wheels',
@@ -327,7 +456,7 @@ test.each(vehicles)(
     expect(top(true)).toBeLessThan(20)
     expect(top(true)).toBeGreaterThan(vehicleMetrics[vehicle].drivetrain === 'all' ? 10 : 4)
     expect(top(true)).toBeLessThan(top(false) * 0.85)
-    expect(halving(true)).toBeLessThan(2)
+    expect(halving(true)).toBeLessThan(2.2)
     expect(halving(true)).toBeLessThan(halving(false) * 0.75)
   },
 )

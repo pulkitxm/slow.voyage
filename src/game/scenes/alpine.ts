@@ -332,5 +332,6 @@ export const alpine: Scene = {
   dust: '#aca69a',
   grime: '#8d877b',
   mud: '#433e36',
+  damp: 0.1,
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

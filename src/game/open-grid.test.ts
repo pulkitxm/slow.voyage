@@ -136,6 +136,38 @@ test('ground that is not ready yet is covered by what was already showing', () =
   expect([...merged.show]).toEqual([nodeKey(parent)])
 })
 
+test('ground with nothing built over it asks for its outermost chunk first', () => {
+  const far = { level: 1, column: 6, row: 9 }
+  const top = { level: 4, column: 0, row: 1 }
+  const waiting = chooseShown([far], built([]), new Set())
+  expect(waiting.show.size).toBe(0)
+  expect(waiting.build).toEqual([far])
+  expect(waiting.cover).toEqual([top])
+  const covered = chooseShown([far], built([top]), waiting.show)
+  expect([...covered.show]).toEqual([nodeKey(top)])
+  expect(covered.cover).toEqual([])
+})
+
+test('finer ground already showing is kept over a coarser chunk until the merge is built', () => {
+  const parent = { level: 2, column: 0, row: 0 }
+  const grand = { level: 3, column: 0, row: 0 }
+  const children = [0, 1, 2, 3].map((index) => ({
+    level: 1,
+    column: index % 2,
+    row: Math.floor(index / 2),
+  }))
+  const shown = new Set(children.map(nodeKey))
+  const merging = chooseShown([parent], built([grand, ...children]), shown)
+  expect([...merging.show].sort()).toEqual([...shown].sort())
+  expect(merging.cover).toEqual([])
+  const partial = chooseShown(
+    [parent],
+    built([grand, ...children]),
+    new Set([nodeKey(children[0] as OpenNode)]),
+  )
+  expect([...partial.show]).toEqual([nodeKey(grand)])
+})
+
 test('a drive never shows overlapping ground or leaves a gap once nodes are built', () => {
   let shown = new Set<string>()
   const ready = new Map<string, OpenNode>()

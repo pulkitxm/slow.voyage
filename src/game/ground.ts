@@ -24,6 +24,35 @@ export function groundGeometry(
   }
 }
 
+export function edgeSkirt(ground: THREE.BufferGeometry, rows: number) {
+  const columns = ground.getAttribute('position').count / (rows + 1)
+  const edges: number[] = []
+  for (const column of [0, columns - 1])
+    for (let row = 0; row <= rows; row++) edges.push(row * columns + column)
+  const skirt = new THREE.BufferGeometry()
+  for (const [name, attribute] of Object.entries(ground.attributes)) {
+    const size = attribute.itemSize
+    const values = new Float32Array(edges.length * 2 * size)
+    for (const [index, vertex] of edges.entries())
+      for (let part = 0; part < size; part++) {
+        const value = attribute.array[vertex * size + part] ?? 0
+        values[index * 2 * size + part] = value
+        values[(index * 2 + 1) * size + part] =
+          name === 'position' && part === 1 ? value - openLayout.skirt : value
+      }
+    skirt.setAttribute(name, new THREE.BufferAttribute(values, size))
+  }
+  const indices: number[] = []
+  for (let row = 0; row < rows; row++) {
+    const left = row * 2
+    const right = (rows + 1 + row) * 2
+    indices.push(left, left + 1, left + 2, left + 2, left + 1, left + 3)
+    indices.push(right, right + 2, right + 1, right + 2, right + 3, right + 1)
+  }
+  skirt.setIndex(indices)
+  return skirt
+}
+
 export class GroundWriter {
   count = 0
   span = 0.2
@@ -85,6 +114,14 @@ export class GroundWriter {
     }
     this.groveCover.push(forest)
     return this.count++
+  }
+
+  heightAt(index: number) {
+    return this.positions[index * 3 + 1] ?? 0
+  }
+
+  lower(index: number, height: number) {
+    this.positions[index * 3 + 1] = Math.min(this.heightAt(index), height)
   }
 
   skirt(index: number, drop: number) {

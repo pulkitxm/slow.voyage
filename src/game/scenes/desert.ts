@@ -439,7 +439,8 @@ export const desert: Scene = {
   herds: { species: ['deer', 'horse', 'deer', 'elephant'] },
   landmarks: ['tower', 'mast', 'cabin', 'cairn'],
   dust: '#e0c08a',
-  grime: '#c8b28c',
+  grime: '#b39069',
   mud: '#6e5a3e',
+  damp: 0,
   sound: { climate: 'hot', snowUnderfoot: false },
 }

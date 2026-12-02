@@ -14,7 +14,7 @@ test('sheer walls stand across open water away from the road', () => {
   const world = new World({ ...defaults, landscape: 'fjord' })
   let walls = 0
   let open = 0
-  for (let s = 400; s < 12000; s += 200) {
+  for (let s = 400; s < 16000; s += 200) {
     const road = world.road(s).x
     for (const side of [-1, 1]) {
       let top = -Infinity

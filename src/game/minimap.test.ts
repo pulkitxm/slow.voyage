@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import { mapOffset, mapReach, minimapLayout, roadGuide, terrainTone, wallLine } from './minimap'
+import {
+  Minimap,
+  mapOffset,
+  mapReach,
+  minimapLayout,
+  rasterRows,
+  roadGuide,
+  terrainTone,
+  wallLine,
+} from './minimap'
 import { roadPoint } from './road'
 import { defaults, World } from './world'
 
@@ -67,4 +76,44 @@ test('the terrain under the map stays sharp at that zoom and covers it between r
   expect(pixelsPerCell).toBeLessThan(3)
   const centre = range * minimapLayout.carDrop
   expect(refresh * Math.SQRT2 + centre + range).toBeLessThan((cells * cell) / 2)
+})
+
+test('at 600 km/h the map is drawn ahead of the car before it gets there', () => {
+  const previousDocument = Reflect.get(globalThis, 'document')
+  Reflect.set(globalThis, 'document', {
+    createElement: () => ({ width: 0, height: 0, getContext: () => null }),
+  })
+  try {
+    for (const fps of [60, 20, 10, 5]) {
+      const world = new World({ ...defaults, roadMode: 'straight' })
+      const map = new Minimap(world)
+      const step = 600 / 3.6 / fps
+      const span = minimapLayout.cells * minimapLayout.cell
+      let shortest = Number.POSITIVE_INFINITY
+      for (let frame = 0; frame < 500; frame++) {
+        const s = frame * step
+        const pose = { x: world.road(s).x, s, yaw: 0 }
+        Reflect.apply(Reflect.get(map, 'advanceRaster'), map, [pose])
+        const raster = Reflect.get(map, 'raster') as { s: number } | null
+        if (raster) shortest = Math.min(shortest, raster.s + span - (s + mapReach.ahead))
+      }
+      expect(shortest).toBeGreaterThan(0)
+    }
+  } finally {
+    Reflect.set(globalThis, 'document', previousDocument)
+  }
+})
+
+test('the map redraws more rows a frame the more ground the car covers in one', () => {
+  const { cells, refresh, rowsPerStep } = minimapLayout
+  expect(rasterRows(0)).toBe(rowsPerStep)
+  expect(rasterRows(80 / 3.6 / 60)).toBe(rowsPerStep)
+  for (const [kmh, fps] of [
+    [600, 60],
+    [600, 10],
+    [650, 5],
+  ] as const) {
+    const moved = kmh / 3.6 / fps
+    expect((cells / rasterRows(moved)) * moved).toBeLessThanOrEqual(refresh / 2 + moved)
+  }
 })

@@ -132,5 +132,6 @@ export const forest: Scene = {
   dust: '#7d6a52',
   grime: '#6c5c48',
   mud: '#2a2118',
+  damp: 0.25,
   sound: { climate: 'temperate', snowUnderfoot: true },
 }

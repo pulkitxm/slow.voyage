@@ -1,7 +1,7 @@
 import { smoothStep } from './field'
 import { landscapeIds } from './landscapes'
 import { guardrailAt, roadLayout, roadPoint, roadways } from './road'
-import { waterfallClearing, waterfallsNear } from './waterfalls'
+import { readyWaterfalls, waterfallClearing, waterfallsNear } from './waterfalls'
 import { angleDifference, clamp, random, shoreHeight, type World } from './world'
 
 export interface Garage {
@@ -137,23 +137,76 @@ function siteHeights(world: World, s: number, side: 1 | -1) {
   return { pad, highest, lowest }
 }
 
-let cached: { key: string; stretches: Map<number, Garage | null> } | null = null
+interface Remembered {
+  key: string
+  stretches: Map<number, Garage | null>
+  searches: Map<number, Generator<undefined, Garage | null, undefined>>
+  active: Set<number>
+}
+
+let cached: Remembered | null = null
+
+function remembered(world: World) {
+  const key = world.course
+  if (cached?.key !== key)
+    cached = { key, stretches: new Map(), searches: new Map(), active: new Set() }
+  return cached
+}
+
+function advanceGarage(world: World, stretch: number, deadline: number) {
+  const memory = remembered(world)
+  const known = memory.stretches.get(stretch)
+  if (known !== undefined) return known
+  if (memory.active.has(stretch)) return null
+  let search = memory.searches.get(stretch)
+  if (!search) {
+    search = searchGarage(world, stretch)
+    memory.searches.set(stretch, search)
+  }
+  let step: IteratorResult<undefined, Garage | null>
+  memory.active.add(stretch)
+  try {
+    for (;;) {
+      step = search.next()
+      if (step.done) break
+      if (performance.now() >= deadline) return undefined
+    }
+  } finally {
+    memory.active.delete(stretch)
+  }
+  memory.searches.delete(stretch)
+  if (memory.stretches.size >= garageLayout.remembered) memory.stretches.clear()
+  memory.stretches.set(stretch, step.value)
+  return step.value
+}
 
 export function stretchGarage(world: World, stretch: number): Garage | null {
-  const { landscape, seed } = world.settings
-  const key = world.course
-  if (cached?.key !== key) cached = { key, stretches: new Map() }
-  const stretches = cached.stretches
-  const known = stretches.get(stretch)
+  const memory = remembered(world)
+  const known = memory.stretches.get(stretch)
   if (known !== undefined) return known
-  if (stretches.size >= garageLayout.remembered) stretches.clear()
-  stretches.set(stretch, null)
+  return advanceGarage(world, stretch, Number.POSITIVE_INFINITY) ?? null
+}
+
+export function prepareGarages(world: World, from: number, to: number, deadline: number) {
+  const first = Math.floor(from / garageLayout.stretch)
+  const last = Math.floor(to / garageLayout.stretch)
+  for (let stretch = first; stretch <= last; stretch++)
+    if (advanceGarage(world, stretch, deadline) === undefined) return false
+  return true
+}
+
+function* searchGarage(
+  world: World,
+  stretch: number,
+): Generator<undefined, Garage | null, undefined> {
+  const { landscape, seed } = world.settings
   const { stretch: length } = garageLayout
   const rng = random(
     seed * 6151 + Math.imul(stretch, 92821) + landscapeIds.indexOf(landscape) * 17 + 3,
   )
   let best: { garage: Garage; score: number } | null = null
   for (let attempt = 0; attempt < garageLayout.attempts; attempt++) {
+    if (attempt) yield
     const s = (stretch + 0.2 + rng() * 0.6) * length
     const side: 1 | -1 = rng() > 0.5 ? 1 : -1
     const turn = Math.abs(angleDifference(world.road(s + 25).yaw, world.road(s - 25).yaw))
@@ -170,6 +223,7 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
     const dip = heights.pad - heights.lowest
     if (rise > garageLayout.rise || dip > garageLayout.dip) continue
     const centre = roadPoint(world.road(s), s, side * (15 + world.roadway.widening))
+    yield* readyWaterfalls(world, s)
     if (waterfallClearing(waterfallsNear(world, s), centre.x, centre.s)) continue
     const score = turn * 20 + Math.max(0, rise) + Math.max(0, dip) * 0.5 + grade
     if (!best || score < best.score) {
@@ -189,9 +243,7 @@ export function stretchGarage(world: World, stretch: number): Garage | null {
     }
     if (score < 0.4) break
   }
-  const garage = best?.garage ?? null
-  stretches.set(stretch, garage)
-  return garage
+  return best?.garage ?? null
 }
 
 export function garagesNear(

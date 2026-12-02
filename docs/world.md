@@ -12,6 +12,11 @@ line `x = f(s)` that keeps going.
   waterfalls are all read from lattices indexed by position. No index wraps, so
   no stretch of road or countryside comes round again, along the road or away
   from it.
+- Every drive opens on a fresh random seed unless a shared link names one, and
+  New journey draws another. The road line, its hills and the land beside it
+  are shaped from that seed mixed with the landscape (`courseSeed` in
+  `src/game/landscapes.ts`), so one seed lays a different road and different
+  country in each landscape.
 - Landmarks are placed one per 1.5 km of road and waterfalls per 12 km stretch,
   each generated when that part of the road is first reached.
 - The patches of dry and lush ground, the gravel edge, the oil, seals and
@@ -79,8 +84,16 @@ barriers and fog beyond them.
   and chunks ahead are built before chunks behind. Chunks are 64 m across with 2 m cells under the
   car and double in size four times with distance, up to 1 km across with 32 m
   cells. A chunk is replaced by finer or coarser ones only once those are
-  built, so the ground never shows a hole, and chunks that are no longer wanted
-  are dropped after a moment.
+  built, and finer ground that is already showing stays until the coarser chunk
+  replacing it is ready. Wherever nothing has been built yet, the 1 km chunk
+  over that spot is built before anything else, so when the car outruns the
+  builder, at 600 km/h or right after a jump down the road, the ground is
+  coarser for a moment but never has a hole, and nothing stands over empty
+  sky. Chunks that are no longer wanted are dropped after a moment.
+  Every chunk hangs a 100 m skirt from its edges and the corridor hangs one from
+  both of its outer edges, and a coarse chunk is lowered wherever it would
+  otherwise rise over the corridor's banks, so a coarse chunk beside a fine one
+  or beside the road never leaves a gap to see the sky through.
 - Woodland uses the same scheme with 256 m chunks out to 1.5 km ahead and to
   the sides (`src/game/open-scenery.ts`), so forests cover every hillside and
   not only the roadside. Near chunks carry every tree, the next ring a third and the
@@ -88,6 +101,10 @@ barriers and fog beyond them.
   that cast shadows and can be hit; further out each chunk is one draw of flat
   tree cards. Between the groves the same chunks scatter lone trees and, close
   to the car, shrubs, in the proportions each landscape uses beside its road.
+  Woodland is built while the ground has nothing left to build, and once it
+  has waited about 45 frames for that, as it does at 600 km/h, it takes about a
+  third of each frame's streaming time whenever the ground has no hole left to
+  cover, so far forests keep up with a fast car.
 
 Garages behind the mist are taken down, walkers and herds are only placed ahead
 of the closure, and a modelled walker or animal that nobody has needed for a
@@ -117,6 +134,22 @@ Before the first frame only the corridor from two sections behind the car to
 three ahead is built, in 30 ms tasks run back to back so the page keeps
 answering. The rest of the corridor, open ground and woodland stream in while
 the intro shows. A software renderer still builds the whole corridor at once.
+
+While driving, road sections are built a few milliseconds at a time in each
+frame (`src/game/stream-pace.ts`). The game learns how long a section takes on
+this machine and how fast the car is going, and when the sections ahead would
+not be finished before the car comes within three sections of them it gives
+them more of each frame, up to 26 ms, so a fast car or a slow machine costs
+evenly longer frames instead of building a whole section in one. Only a section
+still missing at that point is built at once. Garages and waterfalls are worked
+out 6 km ahead of the car in 1.5 ms slices, so ground that is reaching a new
+stretch reads them without stopping to search for them.
+
+Before the first frame every material the road, its furniture, roadside
+models, trees, grass, landmarks and garages can use is compiled, along with
+its shadow pass, on a hidden specimen (`src/game/specimens.ts`), so the first
+landmark, garage or shaded grove down the road does not stop the drive to
+compile its shader.
 
 The tyres read the same triangles that are drawn: the fitted grid inside the
 corridor and the 2 m grid outside it.
@@ -183,15 +216,37 @@ open:
   pavement without touching a barrier.
 
 The minimap looks 1.6 km ahead and shows the terrain, the road, landmarks, and
-an arrow with the distance back to the road whenever the car has left it. Past
+an arrow with the distance back to the road whenever the car has left it. Its
+caption names the next bend within the map's reach and the real distance to it
+along the road, for example RIGHT BEND 230 m (`src/game/bends.ts`). A bend is a
+stretch turning one way, held together through lulls of up to 60 m, that
+somewhere tightens past a 500 m radius and turns at least 10 degrees in all, so
+each half of an S-bend counts on its own and the gentle sweeps of Calm Drive
+never do. It starts where the road begins to turn; once the car passes that
+point the caption looks on to the next bend, and on Endless Straight or past
+the last bend in reach it is empty. Past
 120 m from the road a pointer at the top of the screen turns toward the road
 and counts the distance back.
+Its terrain picture is redrawn a few rows a frame, centred ahead of the car by
+the distance the car covers while it is drawn, and with more rows a frame the
+more ground the car covers in one, so even at 600 km/h and 5 frames a second
+the map ahead is never dark.
 
 Grass and sand slow a car less than they used to until it nears the calm speed
 that rough ground allows, about 70 to 95 km/h on grass depending on the
 vehicle, and then resist steeply. The drag on each wheel tops out at 2 g and
 fades on a wheel that only grazes the ground, so a car running onto the verge
 at 600 km/h scrubs speed and shakes instead of digging in and flipping.
+Climbing a slope settles the car's weight onto its rear wheels and a descent
+moves it forward. Off the road at walking pace, crawl control steps in on
+slopes: the driven wheels may pull up to 0.72 g between them whatever the
+drivetrain, so every vehicle keeps crawling up grass, sand or dirt at about 8
+to 11 km/h on slopes up to 60 percent. The help is full below 7 km/h, gone by
+18 km/h, scales with the slope up to 35 percent and never acts on the road or
+on flat ground. Near 70 percent a car stops climbing, and the same control holds
+every wheel against rolling back, with up to 1.2 g of grip on steep loose
+ground, so a stalled car stays where it is until the driver reverses or turns
+away. Ground steeper than 95 percent is a rock face that pushes the car back.
 
 ## Features
 
@@ -209,7 +264,14 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   brakes then reverses and W always brakes then drives, as in automatic. Shifts cut
   drive for a moment and make a clunk, with exhaust pops on hard upshifts and a
   stutter on the limiter. The gear readout turns amber near the redline and red
-  on the limiter. Autodrive always shifts for itself.
+  on the limiter. Autodrive always shifts for itself. The automatic picks its
+  upshift point from a throttle demand that rises at once and falls over about a
+  second, so a brief lift mid-pull does not run it up through the gears only to
+  kick back down when the throttle returns.
+- A car that comes to a near stop with no pedal pressed is held on its brakes,
+  on any grade the tyres can hold, so it never creeps downhill or rolls back
+  into a reverse readout. W or S releases the hold at once, and a car that is
+  still rolling coasts as before.
 - Full autodrive is a driver, not a lane follower. Ten times a second it plans
   a racing line up to 700 m ahead, the curve of least bending that stays inside
   the road edges, so it turns in from the outside, clips the apex and runs out
@@ -269,7 +331,11 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   and racing slicks, so a mid-engined car launches harder than a front-heavy
   muscle car. A two-wheel-drive car still runs out of traction sooner on a wet
   launch, in sand or on an icy climb, where it can stall on a pass a
-  four-wheel-drive climbs. At speed the driven tyres only carry the push beyond
+  four-wheel-drive climbs. The soft ground's own drag stays well inside what two
+  driven wheels can put down, so every car pulls away and keeps moving on flat
+  sand, climbs a 10 percent dune and a 20 percent grassy bank and reverses out of
+  both; only steep ground, from about 30 percent on grass, stops a two-wheel-drive
+  car. At speed the driven tyres only carry the push beyond
   the air's drag, so every car still reaches its real top speed.
 - Driver aids sit in the Controls settings and all start on. Antilock brakes keep
   every wheel just short of locking, so a full stop still steers. Brake force
@@ -547,8 +613,9 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   Monsoon Jungle is a seventh landscape of dense broadleaf canopy, leaning palms,
   and ferns.
 - Switching vehicle keeps the current one on screen until the next is loaded
-  and its shaders are compiled, then cross-fades to it while the camera glides
-  to the new distance.
+  and its shaders are compiled, still in its own paint, then sets the next one
+  down in its place while the camera glides to the new distance, with no
+  snapshot of the old view laid over the moving scene.
 - Pausing or opening the photo view freezes the camera: crash and speed shake
   stop instead of vibrating behind the menu.
 - The touring car, hatchback, supercar, and pickup wear modelled bodies over the
@@ -556,6 +623,10 @@ at 600 km/h scrubs speed and shakes instead of digging in and flipping.
   modelled wheels. See `assets.md`.
 - The camera leans into bends, dips under braking, and trembles at speed. The
   camera motion setting turns that off together with speed blur and lens drops.
+- On ground steeper than any road grade the chase and cinematic views lie
+  along the slope, so they keep their level framing behind and above the car
+  and look past it up or down the hill (`cameraSlope` in `src/game/camera.ts`).
+  Up to a 10 percent grade, and so everywhere on the road, they are unchanged.
 
 ## Designing a landscape
 
@@ -568,7 +639,8 @@ its name, subtitle and settings swatch, the road and relief numbers, coast,
 snow and tree lines, woodland, roadside tree and shrub counts, grass, ground and
 field palette, minimap tones, leaf tint, reflection tone, waterfalls, palms,
 roadside models, herds, landmark pool, the dirt colours (`dust` for the plume,
-`grime` for the film on the body, `mud` for wet mud) and sound character.
+`grime` for the film on the body, `mud` for wet mud, and `damp`, the share of
+off-road dirt that sticks as mud in dry weather) and sound character.
 The lake bed colour follows from the field soil and the ground tones.
 
 Work on one landscape should touch only three places: its scene file, its models

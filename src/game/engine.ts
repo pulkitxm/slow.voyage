@@ -11,7 +11,8 @@ import {
   sunOffset,
 } from './atmosphere'
 import { DriveAudio } from './audio'
-import { away, idleTime, resting } from './away'
+import { away, idleTime, untouched } from './away'
+import { type Bend, nextBend } from './bends'
 import { DrivingCamera } from './camera'
 import { bodyFootprint, bodyFor, withholdBodies } from './car-bodies'
 import { Cast } from './cast'
@@ -56,7 +57,7 @@ import { beamHaze, Lamps } from './lamps'
 import { type LandmarkKind, landmarkLayout, landmarksBetween } from './landmarks'
 import { fieldTone, landscapeProfiles } from './landscapes'
 import { castKinds, Life } from './life'
-import { Minimap, roadGuide } from './minimap'
+import { Minimap, mapReach, roadGuide } from './minimap'
 import {
   arrivalPose,
   createVehicleModel,
@@ -79,6 +80,7 @@ import { SimulationClock } from './simulation-clock'
 import { ScenicSky } from './sky'
 import { skyline } from './skyline'
 import { SoftwareAntialias } from './software-antialias'
+import { specimens } from './specimens'
 import { keepBumpsFinite } from './steady-bump'
 import { Terrain } from './terrain'
 import { SkidMarks, trailLayout } from './tyre-trail'
@@ -159,6 +161,8 @@ export interface DriveState extends Telemetry {
   mouseSteering: number
   roadDistance: number
   roadBearing: number
+  bendDistance: number
+  bendSide: number
   photo: boolean
   found: number
   garageNear: boolean
@@ -193,6 +197,11 @@ export class RoadEngine {
   lampLevel = 0
   beamHaze = 0
   skids = new SkidMarks()
+  bendWatch: { s: number; course: string; bend: Bend | null } = {
+    s: Number.NaN,
+    course: '',
+    bend: null,
+  }
   wake: Wake | null = null
   wetRoad = false
   private travel = new THREE.Vector3()
@@ -661,12 +670,20 @@ export class RoadEngine {
       this.renderer.setRenderTarget(pipeline.scene)
     }
     this.onProgress?.(0.9, 'light')
+    const warming = specimens([
+      ...this.terrain.specimens(),
+      ...(this.terrain.boulders?.specimens() ?? []),
+      ...this.workshop.sites.specimens(),
+    ])
+    warming.group.position.set(p.x, p.y, -p.s)
+    this.scene.add(warming.group)
     await this.renderer.compileAsync(this.scene, this.camera)
     this.renderer.setRenderTarget(null)
     await this.settleGraphics()
-    if (this.disposed) return
+    if (this.disposed) return warming.dispose()
     this.onProgress?.(1, 'light')
     this.drawScene()
+    warming.dispose()
     this.renderer.getContext().finish()
     if (this.ultra) {
       this.cinema?.warm()
@@ -785,10 +802,20 @@ export class RoadEngine {
         found.add(landmark.id)
         this.onDiscover?.(landmark.kind, found.size)
       }
+    const watch = this.bendWatch
+    const course = this.world.course
+    if (!(Math.abs(guide.s - watch.s) < 1) || course !== watch.course) {
+      watch.s = guide.s
+      watch.course = course
+      watch.bend = nextBend(this.world, guide.s, mapReach.ahead)
+    }
+    const bend = watch.bend
     this.onState?.({
       ...this.physics.telemetry(),
       roadDistance: guide.distance,
       roadBearing: guide.angle,
+      bendDistance: bend ? bend.distance : -1,
+      bendSide: bend ? bend.side : 0,
       photo: this.photo,
       found: found.size,
       assistance: this.assistance,
@@ -974,8 +1001,7 @@ export class RoadEngine {
     if (refresh) this.terrain.refresh(this.settings, budget.detail)
     if (roadChange) this.water.shore?.reset()
     if (vehicleChange) this.swapVehicle()
-    tintPaint(this.car.body.color, settings.color)
-    if (this.incoming) tintPaint(this.incoming.body.color, settings.color)
+    tintPaint((this.incoming ?? this.car).body.color, settings.color)
     if (wheelChange && !vehicleChange) this.workshop.restyle()
     this.configureCinema(budget)
     this.applyRenderScale(budget)
@@ -1001,7 +1027,6 @@ export class RoadEngine {
     if (!dressing) ready()
     this.physics.suspension.configure(settings.vehicle, bodyFor(settings))
     this.physics.suspension.reset(this.physics)
-    tintPaint(this.car.body.color, settings.color)
     tintPaint(next.body.color, settings.color)
   }
   pixelRatio(budget: ReturnType<typeof graphicsBudget>) {
@@ -1094,7 +1119,6 @@ export class RoadEngine {
   mountVehicle(next: VehicleModel) {
     this.canvas.dataset.vehicleShown = this.settings.vehicle
     this.canvas.dataset.bodyShown = bodyFor(this.settings)?.id ?? ''
-    if (this.rendered) this.crossfade.capture(vehicleArrival.fade)
     this.strainGauge.hold()
     this.scene.remove(this.car.group)
     this.car.dispose()
@@ -1468,7 +1492,8 @@ export class RoadEngine {
     }
     this.lastTime = time
     this.pollController()
-    let input = this.manualInput()
+    const controls = this.manualInput()
+    let input = controls
     if (
       !this.paused &&
       !this.photo &&
@@ -1532,7 +1557,7 @@ export class RoadEngine {
         !this.controlsBlocked &&
         !this.workshop.session.active &&
         this.assistance !== 'full' &&
-        resting({ ...input, speed: this.physics.speed }),
+        untouched(controls),
     )
     if (this.idle > away.idle) this.rest()
     if (this.started && !this.paused && !this.photo && !document.hidden) this.advanceSky(dt)

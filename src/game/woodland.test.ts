@@ -13,16 +13,15 @@ import {
 } from './woodland'
 import { defaults, World } from './world'
 
-test.each(['highlands', 'alpine'] as const)(
-  '%s roadside shrubs avoid the exposed cut and return above it',
-  (landscape) => {
-    const world = new World({ ...defaults, landscape })
-    const s = 450
-    const road = world.road(s)
-    expect(roadsidePlantHeight(world, road.x + 10, s)).toBe(null)
-    expect(roadsidePlantHeight(world, road.x + 24, s)).toBe(world.surface(road.x + 24, s).height)
-  },
-)
+test.each([
+  ['highlands', 450],
+  ['alpine', 80],
+] as const)('%s roadside shrubs avoid the exposed cut and return above it', (landscape, s) => {
+  const world = new World({ ...defaults, landscape })
+  const road = world.road(s)
+  expect(roadsidePlantHeight(world, road.x + 10, s)).toBe(null)
+  expect(roadsidePlantHeight(world, road.x + 24, s)).toBe(world.surface(road.x + 24, s).height)
+})
 
 function section(world: World, tile: number, thin = 1) {
   return woodlandTrees(world, world.road(tile * 120 + 60).x - 640, tile * 120, 1280, 120, thin)

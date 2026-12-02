@@ -38,9 +38,16 @@ async function sample(page: Page, duration: number) {
   }, duration)
 }
 
+async function gameTime(page: Page, duration: number) {
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 1)
+  await page.clock.runFor(duration)
+  await page.clock.resume()
+}
+
 async function drive(
   run: (page: Page, directory: string) => Promise<void>,
-  options: { touch?: boolean; controller?: 'standard' } = {},
+  options: { touch?: boolean; controller?: 'standard'; clock?: boolean } = {},
 ) {
   const directory = resolve('.review/held-driving')
   await mkdir(directory, { recursive: true })
@@ -52,6 +59,7 @@ async function drive(
       viewport: options.touch ? { width: 320, height: 780 } : { width: 1280, height: 720 },
       hasTouch: options.touch ?? false,
     })
+    if (options.clock) await page.clock.install()
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('console', (message) => {
@@ -74,42 +82,48 @@ async function drive(
 }
 
 test('held boost increases acceleration and preserves braking and assisted speed control', async () => {
-  await drive(async (page, directory) => {
-    await page.keyboard.down('Shift')
-    await page.waitForTimeout(250)
-    expect((await readout(page)).speed).toBe(0)
-    expect(await page.locator('.drive').getAttribute('data-boost')).toBe('false')
-    await page.keyboard.up('Shift')
-    await page.keyboard.down('w')
-    await page.waitForTimeout(4000)
-    const normal = await readout(page)
-    await page.keyboard.up('w')
-    await page.keyboard.press('r')
-    await page.waitForTimeout(250)
-    await page.keyboard.down('Shift')
-    await page.keyboard.down('w')
-    await page.waitForSelector('[data-boost="true"]')
-    await page.waitForTimeout(4000)
-    const boosted = await readout(page)
-    expect(boosted.speed).toBeGreaterThan(normal.speed + 3)
-    await page.screenshot({ path: resolve(directory, 'boost-driving.png') })
-    await page.keyboard.down('s')
-    await page.waitForSelector('[data-boost="false"]')
-    const braking = await readout(page)
-    await page.waitForTimeout(600)
-    expect((await readout(page)).speed).toBeLessThan(braking.speed)
-    await page.keyboard.up('s')
-    await page.keyboard.up('w')
-    await page.keyboard.up('Shift')
-    await page.keyboard.press('f')
-    await page.waitForSelector('[data-assistance="full"]')
-    await page.keyboard.down('Shift')
-    await page.waitForTimeout(250)
-    expect(await page.locator('.drive').getAttribute('data-boost')).toBe('false')
-    expect(await page.locator('[data-assistance]').getAttribute('data-assistance')).toBe('full')
-    await page.keyboard.up('Shift')
-    await Bun.write(resolve(directory, 'boost.json'), JSON.stringify({ normal, boosted }, null, 2))
-  })
+  await drive(
+    async (page, directory) => {
+      await page.keyboard.down('Shift')
+      await page.waitForTimeout(250)
+      expect((await readout(page)).speed).toBe(0)
+      expect(await page.locator('.drive').getAttribute('data-boost')).toBe('false')
+      await page.keyboard.up('Shift')
+      await page.keyboard.down('w')
+      await gameTime(page, 4000)
+      const normal = await readout(page)
+      await page.keyboard.up('w')
+      await page.keyboard.press('r')
+      await page.waitForTimeout(250)
+      await page.keyboard.down('Shift')
+      await page.keyboard.down('w')
+      await page.waitForSelector('[data-boost="true"]')
+      await gameTime(page, 4000)
+      const boosted = await readout(page)
+      expect(boosted.speed).toBeGreaterThan(normal.speed + 3)
+      await page.screenshot({ path: resolve(directory, 'boost-driving.png') })
+      await page.keyboard.down('s')
+      await page.waitForSelector('[data-boost="false"]')
+      const braking = await readout(page)
+      await page.waitForTimeout(600)
+      expect((await readout(page)).speed).toBeLessThan(braking.speed)
+      await page.keyboard.up('s')
+      await page.keyboard.up('w')
+      await page.keyboard.up('Shift')
+      await page.keyboard.press('f')
+      await page.waitForSelector('[data-assistance="full"]')
+      await page.keyboard.down('Shift')
+      await page.waitForTimeout(250)
+      expect(await page.locator('.drive').getAttribute('data-boost')).toBe('false')
+      expect(await page.locator('[data-assistance]').getAttribute('data-assistance')).toBe('full')
+      await page.keyboard.up('Shift')
+      await Bun.write(
+        resolve(directory, 'boost.json'),
+        JSON.stringify({ normal, boosted }, null, 2),
+      )
+    },
+    { clock: true },
+  )
 }, 90000)
 
 test('standard controller boost clears on focus loss and waits for released controls', async () => {
@@ -405,5 +419,32 @@ test('journey switches dissolve smoothly without a long frame stall', async () =
     expect(result.remaining).toBe(0)
     expect(result.stall).toBeLessThan(500)
     expect(await page.locator('.drive').getAttribute('data-season')).not.toBe(before)
+  })
+}, 60000)
+
+test('switching vehicle sets the next one down without a ghost of the old view', async () => {
+  await drive(async (page) => {
+    await page.waitForSelector('canvas[data-vehicle-shown="bus"]')
+    await page.waitForTimeout(1000)
+    const result = await page.evaluate(async () => {
+      const canvas = document.querySelector('canvas[data-vehicle-shown]') as HTMLCanvasElement
+      let veiled = 0
+      let running = true
+      const loop = () => {
+        veiled += document.querySelectorAll('.scene-veil').length
+        if (running) requestAnimationFrame(loop)
+      }
+      requestAnimationFrame(loop)
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', key: 'v' }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyV', key: 'v' }))
+      const started = performance.now()
+      while (canvas.dataset.vehicleShown === 'bus' && performance.now() - started < 20000)
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      running = false
+      return { veiled, shown: canvas.dataset.vehicleShown }
+    })
+    expect(result.shown).not.toBe('bus')
+    expect(result.veiled).toBe(0)
   })
 }, 60000)

@@ -1,16 +1,18 @@
 import { describe, expect, it, test } from 'bun:test'
 import * as THREE from 'three'
-import { cleanDirt } from './dirt'
+import { cleanDirt, dirtRates } from './dirt'
 import {
   applyGlassFilm,
   applyGrime,
   Coverage,
   coverKinds,
   dirtSeat,
+  dustSeat,
   GrimeUniforms,
   grimeReach,
   grimeSeat,
   ScreenSpan,
+  takesGrime,
 } from './grime'
 import { reflectSkyline, skylineShade } from './skyline'
 
@@ -38,6 +40,8 @@ describe('grime', () => {
     expect(shader.uniforms.grimeRise).toBe(grime.rise)
     for (const part of [
       'float grimeSeat',
+      'grimeDust * grimeDustSeat',
+      'grimeWake * 0.300 * smoothstep',
       'float grimeFan',
       'float grimeTail',
       'float grimeFlung',
@@ -82,6 +86,70 @@ describe('grime', () => {
     for (const behind of [-1, 0.3])
       expect(dirtSeat({ above: 0, behind, rear: 1, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
     expect(grimeSeat.ceiling).toBeLessThan(0.2)
+  })
+  it('lets dust, and mud caked on after the rain, coat the tail in the wake while the sides and roof keep to the low band', () => {
+    const top = 0.5
+    const tail = { above: top * 1.4, behind: -1, rear: 1, skyward: 0 }
+    expect(dirtSeat(tail, top)).toBe(grimeSeat.ceiling)
+    expect(dustSeat(tail, top)).toBeGreaterThan(0.6)
+    expect(dustSeat({ ...tail, above: top * 2.2 }, top)).toBeGreaterThan(0.25)
+    expect(dustSeat({ ...tail, above: top * 4 }, top)).toBe(grimeSeat.ceiling)
+    const side = { ...tail, rear: 0 }
+    for (const above of [0, top * 0.5, top * 2])
+      expect(dustSeat({ ...side, above }, top)).toBe(dirtSeat({ ...side, above }, top))
+    expect(dustSeat({ ...tail, skyward: 1 }, top)).toBe(grimeSeat.ceiling)
+    expect(grimeSeat.cakeFrom).toBeGreaterThan(dirtRates.rinse.held)
+    expect(grimeSeat.cakeFull).toBeLessThan(1)
+  })
+
+  it('settles a light dust on the bonnet and roof only once the car is properly dusty', () => {
+    const top = 0.5
+    const roof = { above: top * 3, behind: -1, rear: 0, skyward: 1 }
+    expect(dustSeat(roof, top, 0)).toBe(grimeSeat.ceiling)
+    expect(dustSeat(roof, top, dirtRates.film.ceiling)).toBe(grimeSeat.ceiling)
+    const offRoad = dustSeat(roof, top, dirtRates.loose.ceiling)
+    expect(offRoad).toBeGreaterThan(grimeSeat.ceiling + 0.1)
+    expect(offRoad).toBeLessThan(dustSeat({ ...roof, above: 0, skyward: 0 }, top) * 0.5)
+    expect(dustSeat({ ...roof, skyward: 0 }, top, dirtRates.loose.ceiling)).toBe(grimeSeat.ceiling)
+  })
+  it('turns dirty paint, chrome and trim into a matte, unreflective dust coat', () => {
+    const grime = new GrimeUniforms()
+    const chrome = new THREE.MeshStandardMaterial({ metalness: 1 })
+    applyGrime(chrome, grime)
+    const key = chrome.customProgramCacheKey()
+    const compile = chrome.onBeforeCompile
+    applyGrime(chrome, grime)
+    expect(chrome.customProgramCacheKey()).toBe(key)
+    expect(chrome.onBeforeCompile).toBe(compile)
+    const shader = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader: '#include <common>\n#include <worldpos_vertex>',
+      fragmentShader:
+        '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <emissivemap_fragment>\n#include <lights_physical_fragment>\n#include <lights_fragment_maps>',
+    }
+    chrome.onBeforeCompile(
+      shader as unknown as THREE.WebGLProgramParametersWithUniforms,
+      null as unknown as THREE.WebGLRenderer,
+    )
+    for (const part of [
+      'metalnessFactor *= 1.0 - max(grimeDull',
+      'iblIrradiance *= grimeEnvKept',
+      'radiance *= grimeShineKept',
+      'diffuseColor.rgb *= 1.0 - clamp(metalness, 0.0, 1.0)',
+      'float grimeSettled',
+    ])
+      expect(shader.fragmentShader).toContain(part)
+    expect(takesGrime(chrome)).toBe(true)
+    const glass = new THREE.MeshPhysicalMaterial()
+    glass.userData.glass = true
+    const cover = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.3 })
+    const seat = new THREE.MeshStandardMaterial()
+    seat.name = 'seat'
+    const interior = new THREE.MeshStandardMaterial()
+    interior.name = 'interior'
+    for (const clear of [glass, cover, seat, interior, new THREE.MeshPhongMaterial()])
+      expect(takesGrime(clear)).toBe(false)
+    chrome.dispose()
   })
   it('films the glass and finds the windscreen for the wiper sweep', () => {
     const grime = new GrimeUniforms()

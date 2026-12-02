@@ -98,6 +98,25 @@ export const mapReach = {
   behind: minimapLayout.range * (1 - minimapLayout.carDrop),
 }
 
+export function rasterRows(moved: number) {
+  const { cells, refresh, rowsPerStep } = minimapLayout
+  return Math.min(cells, Math.max(rowsPerStep, Math.ceil((cells * moved * 2) / refresh)))
+}
+
+export function rasterAim(pose: MapPose, previous: MapPose | null) {
+  const ahead = minimapLayout.range * minimapLayout.carDrop
+  const span = minimapLayout.cells * minimapLayout.cell
+  const moveX = previous ? pose.x - previous.x : 0
+  const moveS = previous ? pose.s - previous.s : 0
+  const moved = Math.hypot(moveX, moveS)
+  const frames = minimapLayout.cells / rasterRows(moved)
+  const lead = Math.min(moved * frames, span / 2 - mapReach.ahead + ahead) / Math.max(moved, 1e-9)
+  return {
+    x: pose.x - Math.sin(pose.yaw) * ahead + moveX * lead,
+    s: pose.s + Math.cos(pose.yaw) * ahead + moveS * lead,
+  }
+}
+
 interface Raster {
   canvas: HTMLCanvasElement
   x: number
@@ -118,6 +137,7 @@ export class Minimap {
   private raster: Raster | null = null
   private build: RasterBuild | null = null
   private frame = 0
+  private previous: MapPose | null = null
   dim = 1
   wall = Number.NEGATIVE_INFINITY
   found = new Set<number>()
@@ -136,6 +156,7 @@ export class Minimap {
   invalidate() {
     this.raster = null
     this.build = null
+    this.previous = null
   }
 
   update(pose: MapPose) {
@@ -145,16 +166,21 @@ export class Minimap {
   }
 
   private advanceRaster(pose: MapPose) {
-    const { cells, cell, refresh, rowsPerStep } = minimapLayout
+    const { cells, cell, refresh } = minimapLayout
     const span = cells * cell
+    const previous = this.previous
+    const aim = rasterAim(pose, previous)
+    const moved = previous ? Math.hypot(pose.x - previous.x, pose.s - previous.s) : 0
+    this.previous = { x: pose.x, s: pose.s, yaw: pose.yaw }
+    const view = rasterAim(pose, null)
     const stale =
       !this.raster ||
-      Math.abs(this.raster.x + span / 2 - pose.x) > refresh ||
-      Math.abs(this.raster.s + span / 2 - pose.s) > refresh
+      Math.abs(this.raster.x + span / 2 - view.x) > refresh ||
+      Math.abs(this.raster.s + span / 2 - view.s) > refresh
     if (stale && !this.build)
       this.build = {
-        x: Math.round((pose.x - span / 2) / cell) * cell,
-        s: Math.round((pose.s - span / 2) / cell) * cell,
+        x: Math.round((aim.x - span / 2) / cell) * cell,
+        s: Math.round((aim.s - span / 2) / cell) * cell,
         row: 0,
         heights: new Float32Array(cells * cells),
         woods: new Float32Array(cells * cells),
@@ -162,7 +188,7 @@ export class Minimap {
     const build = this.build
     if (!build) return
     const settings = this.world.settings
-    const rows = this.raster ? rowsPerStep : cells
+    const rows = this.raster ? rasterRows(moved < refresh ? moved : 0) : cells
     for (let step = 0; step < rows && build.row < cells; step++, build.row++) {
       const s = build.s + (cells - build.row - 0.5) * cell
       for (let column = 0; column < cells; column++) {

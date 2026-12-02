@@ -129,15 +129,20 @@ export function offerUltra(settings: Settings, offered: boolean): Settings {
   return !offered && settings.quality === 'high' ? { ...settings, quality: 'ultra' } : settings
 }
 
-export function loadSettings(): Settings {
+export function freshSeed(roll = Math.random) {
+  const [lowest, highest] = numericRanges.seed
+  return lowest + Math.min(highest - lowest, Math.floor(roll() * (highest - lowest + 1)))
+}
+
+export function loadSettings(roll = Math.random): Settings {
   try {
     const settings = decodeSettings(
       JSON.parse(localStorage.getItem('slow-voyage-settings') ?? 'null'),
     )
     const offered = localStorage.getItem('slow-voyage-ultra') !== null
     if (!offered) localStorage.setItem('slow-voyage-ultra', 'offered')
-    return offerUltra(settings, offered)
+    return { ...offerUltra(settings, offered), seed: freshSeed(roll) }
   } catch {
-    return { ...defaults }
+    return { ...defaults, seed: freshSeed(roll) }
   }
 }

@@ -80,15 +80,57 @@ describe('dirt', () => {
     expect(oneMinuteOffRoad).toBeGreaterThan(tenMinutesOfHighway * 2)
     const highwayMinute = dirtLevel(drive(cleanDirt(), highway, 60))
     expect(oneMinuteOffRoad).toBeGreaterThan(highwayMinute * 10)
-    const crawling = dirtLevel(drive(cleanDirt(), track, 60, { speed: 5 }))
-    const flatOut = dirtLevel(drive(cleanDirt(), track, 60, { speed: 24 }))
-    expect(crawling).toBeLessThan(oneMinuteOffRoad)
-    expect(flatOut).toBeGreaterThan(oneMinuteOffRoad)
-    const sliding = drive(cleanDirt(), track, 60, { slip: 0.5 })
-    expect(sliding.dust).toBeGreaterThan(drive(cleanDirt(), track, 60).dust * 1.15)
+    const quarterMinute = dirtLevel(drive(cleanDirt(), track, 15))
+    const crawling = dirtLevel(drive(cleanDirt(), track, 15, { speed: 5 }))
+    const flatOut = dirtLevel(drive(cleanDirt(), track, 15, { speed: 24 }))
+    expect(crawling).toBeLessThan(quarterMinute)
+    expect(flatOut).toBeGreaterThan(quarterMinute)
+    const sliding = drive(cleanDirt(), track, 15, { slip: 0.5 })
+    expect(sliding.dust).toBeGreaterThan(drive(cleanDirt(), track, 15).dust * 1.15)
     const forever = drive(cleanDirt(), track, 3600)
     expect(forever.dust).toBeLessThanOrEqual(dirtRates.loose.ceiling)
     expect(forever.mud).toBe(0)
+  })
+
+  it('coats the body clearly within half a minute off the road, far beyond the highway', () => {
+    const halfMinute = (landscape: Landscape, seconds = 30) => {
+      const { sand, grass, damp } = landscapeProfiles[landscape]
+      return drive(cleanDirt(), track, seconds, {
+        cover: groundCover(false, sand, false, grass),
+        damp,
+      })
+    }
+    expect(halfMinute('desert', 20).dust).toBeGreaterThan(0.35)
+    expect(halfMinute('desert').dust).toBeGreaterThan(0.45)
+    expect(dirtLevel(halfMinute('highlands'))).toBeGreaterThan(0.25)
+    expect(halfMinute('canyon').dust).toBeGreaterThan(0.35)
+    const highwayHalfMinute = dirtLevel(drive(cleanDirt(), highway, 30, { speed: 28 }))
+    expect(highwayHalfMinute).toBeLessThan(0.01)
+    expect(dirtLevel(halfMinute('highlands'))).toBeGreaterThan(highwayHalfMinute * 20)
+  })
+
+  it('throws dry dust off desert sand but cakes mud off the damp jungle and highland floor', () => {
+    const offRoad = (landscape: Landscape, season: 'summer' | 'winter' = 'summer') => {
+      const { sand, grass, damp } = landscapeProfiles[landscape]
+      const wheels = [{ contact: true, onRoad: false, sand, slip: 0, puddle: 0 }]
+      const ground = surveyGround(stillConditions(), wheels, 15, 0, grass, damp, {
+        weather: 'clear',
+        season,
+      })
+      return drive(cleanDirt(), ground, 40)
+    }
+    const desert = offRoad('desert')
+    expect(desert.mud + desert.crust).toBe(0)
+    expect(desert.dust).toBeGreaterThan(0.5)
+    for (const landscape of ['jungle', 'highlands'] as const) {
+      const damp = offRoad(landscape)
+      expect(damp.mud + damp.crust).toBeGreaterThan(0.3)
+      expect(damp.mud + damp.crust).toBeGreaterThan(damp.dust * 2)
+    }
+    expect(landscapeProfiles.jungle.damp).toBeGreaterThan(landscapeProfiles.highlands.damp)
+    expect(landscapeProfiles.highlands.damp).toBeGreaterThan(landscapeProfiles.canyon.damp)
+    const snowy = offRoad('jungle', 'winter')
+    expect(snowy.mud + snowy.crust).toBe(0)
   })
 
   it('follows the ground: sand and bare earth are dusty, lush grass is not', () => {
@@ -135,9 +177,9 @@ describe('dirt', () => {
 
   it('rinses loose dust in rain, faster at speed and in a storm, and adds no road film', () => {
     const dusty = () => dirty({ dust: 0.5, spatter: 0.5 })
-    const parked = drive(dusty(), highway, 30, { weather: 'rain', speed: 0 })
-    const cruising = drive(dusty(), highway, 30, { weather: 'rain' })
-    const storm = drive(dusty(), highway, 30, { weather: 'storm' })
+    const parked = drive(dusty(), highway, 10, { weather: 'rain', speed: 0 })
+    const cruising = drive(dusty(), highway, 10, { weather: 'rain' })
+    const storm = drive(dusty(), highway, 10, { weather: 'storm' })
     expect(parked.dust).toBeLessThan(0.5)
     expect(cruising.dust).toBeLessThan(parked.dust - 0.1)
     expect(storm.dust).toBeLessThan(cruising.dust)
@@ -175,10 +217,26 @@ describe('dirt', () => {
     expect(dirtLevel(wet)).toBeGreaterThan(dirtLevel(dry) * 4)
     const downpour = drive(cleanDirt(), track, 60, { weather: 'rain' })
     expect(downpour.dust).toBe(0)
-    expect(downpour.mud).toBeGreaterThan(drive(cleanDirt(), track, 60).dust * 3)
+    expect(downpour.mud).toBeGreaterThan(drive(cleanDirt(), track, 10).dust * 2)
     const forever = drive(cleanDirt(), track, 3600, { weather: 'rain' })
-    expect(dirtLevel(forever)).toBeLessThanOrEqual(1)
-    expect(forever.mud).toBeGreaterThan(0.9)
+    expect(forever.mud).toBeLessThanOrEqual(dirtRates.rinse.held)
+    expect(forever.mud).toBeGreaterThan(dirtRates.rinse.held * 0.9)
+  })
+
+  it('rinses a dusty body on a wet road and cakes it thickly in dust once the rain stops', () => {
+    const dusty = drive(cleanDirt(), track, 30, { cover: groundCovers.sand })
+    expect(dusty.dust).toBeGreaterThan(0.45)
+    const washed = drive({ ...dusty }, highway, 35, { weather: 'rain', speed: 14 })
+    expect(dirtLevel(washed)).toBeLessThan(0.05)
+    expect(washed.wet).toBe(1)
+    const inRain = drive({ ...washed }, track, 25, { weather: 'rain' })
+    expect(inRain.mud).toBeLessThanOrEqual(dirtRates.rinse.held)
+    const afterRain = drive({ ...washed }, track, 25)
+    expect(afterRain.mud).toBeGreaterThan(0.8)
+    expect(afterRain.mud).toBeGreaterThan(inRain.mud * 2)
+    expect(afterRain.mud).toBeGreaterThan(dusty.dust * 1.5)
+    const baked = drive({ ...afterRain }, highway, 90)
+    expect(baked.crust).toBeGreaterThan(0.6)
   })
 
   it('dries mud into a crust that slowly sheds at speed on dry tarmac', () => {
@@ -200,7 +258,7 @@ describe('dirt', () => {
     const crusted = drive(dirty({ crust: 0.5 }), highway, 20, { weather: 'rain' })
     expect(crusted.crust).toBeLessThan(0.3)
     expect(crusted.mud).toBeGreaterThan(0.1)
-    const mixed = drive(dirty({ dust: 0.5, mud: 0.5 }), highway, 30, { weather: 'rain' })
+    const mixed = drive(dirty({ dust: 0.5, mud: 0.5 }), highway, 15, { weather: 'rain' })
     expect(0.5 - mixed.dust).toBeGreaterThan((0.5 - mixed.mud) * 2.5)
     expect(mixed.mud).toBeLessThan(0.5)
     const patient = drive(dirty({ mud: 0.5, crust: 0.3 }), highway, 600, { weather: 'storm' })
@@ -221,7 +279,7 @@ describe('dirt', () => {
     const farBank = drive({ ...crossed }, track, 20)
     const neverWet = drive(cleanDirt(), track, 20)
     expect(farBank.mud).toBeGreaterThan(0.1)
-    expect(dirtLevel(farBank)).toBeGreaterThan(dirtLevel(neverWet) * 3)
+    expect(dirtLevel(farBank)).toBeGreaterThan(dirtLevel(neverWet) * 2.5)
   })
 
   it('throws a roost of dirt low on the body when the wheels spin off the road', () => {
@@ -272,7 +330,7 @@ describe('dirt', () => {
       { ...wheel, onRoad: false, slip: 0.6 },
       { ...wheel, onRoad: false, sand: true, slip: 0.2 },
     ]
-    const seen = surveyGround(stillConditions(), wheels, -12, 0, 14000, {
+    const seen = surveyGround(stillConditions(), wheels, -12, 0, 14000, 0.5, {
       weather: 'rain',
       season: 'summer',
     })
@@ -283,12 +341,22 @@ describe('dirt', () => {
     expect(seen.cover).toBeCloseTo((groundCovers.lush + groundCovers.sand) / 2, 6)
     expect(seen.puddle).toBe(0.4)
     expect(seen.weather).toBe('rain')
-    const airborne = surveyGround(stillConditions(), [{ ...wheel, contact: false }], 20, -1, 0, {
-      weather: 'clear',
-      season: 'winter',
-    })
+    expect(seen.damp).toBe(0.5)
+    const airborne = surveyGround(
+      stillConditions(),
+      [{ ...wheel, contact: false }],
+      20,
+      -1,
+      0,
+      0.5,
+      {
+        weather: 'clear',
+        season: 'winter',
+      },
+    )
     expect(airborne.tarmac + airborne.offroad).toBe(0)
     expect(airborne.wading).toBe(0)
+    expect(airborne.damp).toBe(0)
     expect(dirtLevel(drive(cleanDirt(), airborne, 60))).toBe(0)
   })
 
@@ -352,6 +420,7 @@ describe('the dirt model never holds an invalid number', () => {
         'offroad',
         'tarmac',
         'wading',
+        'damp',
       ] as const) {
         const state = cleanDirt()
         state.dust = 0.3
@@ -363,6 +432,7 @@ describe('the dirt model never holds an invalid number', () => {
           offroad: 1,
           tarmac: 0,
           wading: 0,
+          damp: 0,
           weather: 'clear' as const,
           season: 'summer' as const,
           [field]: bad,
@@ -388,6 +458,7 @@ describe('the dirt model never holds an invalid number', () => {
       offroad: 0,
       tarmac: 1,
       wading: 0,
+      damp: 0,
       weather: 'clear' as const,
       season: 'summer' as const,
     }

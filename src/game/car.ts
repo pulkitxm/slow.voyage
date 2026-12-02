@@ -59,6 +59,7 @@ export class CarModel {
     reflectSkyline(glass, 1, glassFace.solid)
     const black = new THREE.MeshStandardMaterial({ color: '#222724', roughness: 0.7 })
     const upholstery = new THREE.MeshStandardMaterial({ color: '#463e34', roughness: 0.94 })
+    upholstery.name = 'seat'
     const diffuser = new THREE.MeshStandardMaterial({ color: '#303432', roughness: 0.88 })
     const chrome = new THREE.MeshStandardMaterial({
       color: '#bec5c0',
