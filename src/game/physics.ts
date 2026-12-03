@@ -13,7 +13,7 @@ import {
 } from './collision'
 import { cruiseLimits, cruisePedals, reverseDriveFactor } from './cruise'
 import { forwardDriveForce, reverseDriveForce } from './drive'
-import { boostPull, fitCar, spoolBoost } from './engines'
+import { boostPull, fitCar, reachableSpeed, spoolBoost } from './engines'
 import { wallObstacle } from './frontier'
 import { surfaceGrip } from './grip'
 import { HeadingHold, handsOff } from './heading-hold'
@@ -187,11 +187,7 @@ export class CarPhysics {
     return direction * limit
   }
   autoInput(targetSpeed: number): Input {
-    const requested = clamp(
-      targetSpeed,
-      -cruiseLimits.reverse,
-      Math.max(cruiseLimits.forward, fitCar(this.world.settings).metrics.maxSpeed),
-    )
+    const requested = clamp(targetSpeed, -cruiseLimits.reverse, reachableSpeed(this.world.settings))
     const direction =
       Math.abs(this.speed) > 0.05 ? Math.sign(this.speed) : Math.sign(requested) || 1
     const lookahead = direction * (13 + Math.abs(this.speed) * 0.8)

@@ -3,6 +3,8 @@ import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { type Browser, chromium, type Page } from 'playwright-core'
 import { browserExecutable } from '../scripts/browser'
+import { reachableSpeed } from '../src/game/engines'
+import { defaults } from '../src/game/world'
 import { productionFixture } from './fixture'
 
 interface Readout {
@@ -241,6 +243,63 @@ test('reverse cruise stops, persists, and releases speed control to the driver',
     await Bun.write(
       resolve(directory, 'reverse-cruise.json'),
       JSON.stringify({ reverse, stopped, preference }, null, 2),
+    )
+  })
+}, 90000)
+
+test('cruise speed runs up to each vehicle top speed and steps down from it', async () => {
+  await drive(async (page, directory) => {
+    const touring = reachableSpeed({ ...defaults, vehicle: 'touring' })
+    const bus = reachableSpeed({ ...defaults, vehicle: 'bus' })
+    const stored = () =>
+      page.evaluate(
+        () => JSON.parse(localStorage.getItem('slow-voyage-settings') ?? '{}').cruiseSpeed,
+      )
+    const slider = async () => {
+      await page.getByRole('button', { name: 'Open settings', exact: true }).click()
+      await page.getByRole('tab', { name: 'controls', exact: true }).click()
+      const shown = {
+        label: await page.locator('label[for="cruise-speed"] span').textContent(),
+        most: Number(await page.locator('#cruise-speed').getAttribute('max')),
+      }
+      return shown
+    }
+    await page.keyboard.press('v')
+    await page.waitForSelector('[data-vehicle="touring"]')
+    const touringSlider = await slider()
+    expect(touringSlider.most).toBe(Math.round(touring * 3.6))
+    expect(touringSlider.most).toBeGreaterThan(150)
+    await page.locator('#cruise-speed').press('End')
+    await page.waitForSelector(
+      `label[for="cruise-speed"] span:text-is("${touringSlider.most} km/h")`,
+    )
+    expect(await stored()).toBeCloseTo(touring, 6)
+    await page.screenshot({ path: resolve(directory, 'cruise-top.png') })
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click()
+    await page.keyboard.press('Equal')
+    await page.waitForTimeout(200)
+    expect(await stored()).toBeCloseTo(touring, 6)
+    await page.keyboard.press('Shift+V')
+    await page.waitForSelector('[data-vehicle="bus"]')
+    const busSlider = await slider()
+    expect(busSlider).toEqual({
+      label: `${Math.round(bus * 3.6)} km/h`,
+      most: Math.round(bus * 3.6),
+    })
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click()
+    await page.keyboard.press('Minus')
+    await page.waitForFunction(
+      (expected) =>
+        Math.abs(
+          JSON.parse(localStorage.getItem('slow-voyage-settings') ?? '{}').cruiseSpeed - expected,
+        ) < 1e-6,
+      bus - 5 / 3.6,
+    )
+    const stepped = await slider()
+    expect(stepped.label).toBe(`${Math.round((bus - 5 / 3.6) * 3.6)} km/h`)
+    await Bun.write(
+      resolve(directory, 'cruise-top.json'),
+      JSON.stringify({ touring, bus, touringSlider, busSlider, stepped }, null, 2),
     )
   })
 }, 90000)

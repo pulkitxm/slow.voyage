@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { carBodies } from './car-bodies'
+import { cruiseLimits } from './cruise'
 import { fitCar } from './engines'
 import { CarPhysics, type Input } from './physics'
 import { decodeSettings } from './settings'
@@ -354,13 +355,13 @@ describe('stability control', () => {
   )
 
   test.each(vehicles)(
-    '%s stays on the road on autodrive in rain with every switchable aid off',
+    '%s stays on the road on autospeed at top speed in rain with every switchable aid off',
     (vehicle) => {
       const settings: Settings = {
         ...defaults,
         vehicle,
         weather: 'rain',
-        cruiseSpeed: 45,
+        cruiseSpeed: cruiseLimits.forward,
         antilock: false,
         brakeDistribution: false,
         tractionControl: false,

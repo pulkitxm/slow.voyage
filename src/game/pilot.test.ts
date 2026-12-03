@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { reachableSpeed } from './engines'
 import { CarPhysics } from './physics'
 import { judgement, Pilot, racecraft } from './pilot'
 import { roadCoordinates } from './road'
@@ -23,6 +24,12 @@ function race(settings: Settings, seconds: number, pilot = new Pilot(1)) {
     if (i % 60 === 0) offsets.push(roadCoordinates(car.world, car.x, car.s).distance)
   }
   return { car, pilot, offroad, hard, braked, boosted, offsets }
+}
+
+class Straight extends World {
+  override road(_s: number) {
+    return { x: 0, y: 0, dx: 0, dy: 0, yaw: 0 }
+  }
 }
 
 class Corner extends World {
@@ -191,5 +198,35 @@ describe('pilot', () => {
     pilot.drive(car, step)
     expect(pilot.confidence).toBeLessThanOrEqual(racecraft.confidence.shaken)
     expect(pilot.scares).toBe(1)
+  })
+
+  test.each(vehicles)('%s runs up to its top speed at every power on a straight', (vehicle) => {
+    for (const power of [0.5, 1, 2]) {
+      const settings: Settings = { ...defaults, vehicle, roadMode: 'calm', power }
+      const runner = new CarPhysics(new Straight(settings))
+      const pilot = new Pilot(5)
+      let peak = 0
+      let offroad = 0
+      for (let i = 0; i < 60 / step; i++) {
+        runner.update(step, pilot.drive(runner, step), settings)
+        peak = Math.max(peak, runner.speed)
+        if (runner.offroad) offroad += step
+      }
+      expect({ power, reached: peak / reachableSpeed(settings) > 0.99, offroad }).toEqual({
+        power,
+        reached: true,
+        offroad: 0,
+      })
+    }
+  })
+
+  test.each(vehicles)('%s races the winding road at double power and stays on it', (vehicle) => {
+    const settings: Settings = { ...defaults, vehicle, power: 2 }
+    const { offroad, hard, pilot } = race(settings, 90)
+    expect({ offroad: offroad > 0.5, hard, rescues: pilot.rescues }).toEqual({
+      offroad: false,
+      hard: 0,
+      rescues: 0,
+    })
   })
 })

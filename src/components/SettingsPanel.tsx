@@ -31,6 +31,7 @@ import {
   engineCatalog,
   fitCar,
   horsepower,
+  reachableSpeed,
   stockPower,
   swapEngines,
   swappable,
@@ -100,6 +101,11 @@ export function SettingsPanel({
   }, [onClose])
   const cruiseFactor = settings.units === 'km' ? 3.6 : 2.23694
   const cruiseReverse = settings.cruiseSpeed < 0
+  const cruiseLimit = cruiseReverse ? cruiseLimits.reverse : reachableSpeed(settings)
+  const cruiseShown = Math.min(Math.abs(settings.cruiseSpeed), cruiseLimit)
+  const cruiseMost = cruiseReverse
+    ? Math.floor(cruiseLimit * cruiseFactor)
+    : Math.round(cruiseLimit * cruiseFactor)
   return (
     <aside className="settings-panel" aria-label="Drive settings">
       <div className="panel-heading">
@@ -423,7 +429,7 @@ export function SettingsPanel({
                 Cruise speed{' '}
                 <span>
                   {cruiseReverse ? 'R · ' : ''}
-                  {Math.round(Math.abs(settings.cruiseSpeed) * cruiseFactor)}{' '}
+                  {Math.round(cruiseShown * cruiseFactor)}{' '}
                   {settings.units === 'km' ? 'km/h' : 'mph'}
                 </span>
               </label>
@@ -431,22 +437,22 @@ export function SettingsPanel({
                 id="cruise-speed"
                 type="range"
                 min="1"
-                max={Math.floor(
-                  (cruiseReverse ? cruiseLimits.reverse : cruiseLimits.forward) * cruiseFactor,
-                )}
+                max={cruiseMost}
                 step="1"
                 disabled={settings.cruiseSpeed === 0}
-                value={Math.max(1, Math.round(Math.abs(settings.cruiseSpeed) * cruiseFactor))}
-                onChange={(event) =>
+                value={Math.max(1, Math.round(cruiseShown * cruiseFactor))}
+                onChange={(event) => {
+                  const value = Number(event.target.value)
                   update(
                     'cruiseSpeed',
-                    ((cruiseReverse ? -1 : 1) * Number(event.target.value)) / cruiseFactor,
+                    (cruiseReverse ? -1 : 1) *
+                      (value >= cruiseMost ? cruiseLimit : value / cruiseFactor),
                   )
-                }
+                }}
               />
               <p>
-                Use + and - while driving. Decrease through Stop to select reverse. Autodrive picks
-                its own pace going forward.
+                Use + and - while driving, up to this vehicle's top speed. Decrease through Stop to
+                select reverse. Autodrive picks its own pace going forward, up to top speed.
               </p>
             </section>
             <section className="setting-section">
@@ -1153,7 +1159,7 @@ function CarChoice({ settings, apply }: Pick<Props, 'settings' | 'apply'>) {
   const swapped = swaps && engine !== native
   const fitted = fitCar(settings)
   const speedUnit = settings.units === 'mi' ? 2.23694 : 3.6
-  const figures = `Tops out near ${Math.round(fitted.metrics.maxSpeed * speedUnit)} ${settings.units === 'mi' ? 'mph' : 'km/h'} · ${brakeSpecs[fitted.brakes].name.toLowerCase()}.`
+  const figures = `Tops out near ${Math.round(reachableSpeed(settings) * speedUnit)} ${settings.units === 'mi' ? 'mph' : 'km/h'} · ${brakeSpecs[fitted.brakes].name.toLowerCase()}.`
   return (
     <section className="setting-section">
       <h3>Your ride</h3>

@@ -2,7 +2,7 @@ import { bodyFootprint } from './car-bodies'
 import { terrainBounds } from './collision'
 import { cruisePedals, reverseDriveFactor } from './cruise'
 import { forwardDriveForce } from './drive'
-import { fitCar } from './engines'
+import { fitCar, reachableSpeed } from './engines'
 import { surfaceGrip } from './grip'
 import { nitroLayout } from './nitro'
 import type { CarPhysics, Input } from './physics'
@@ -905,7 +905,8 @@ export class Pilot {
         )
     const charged = car.nitro.level > 0 || car.boosting
     const ceiling =
-      metrics.maxSpeed * (1 + (charged ? nitroLayout.overspeed * racecraft.boost.headroom : 0))
+      reachableSpeed(car.world.settings) *
+      (1 + (charged ? nitroLayout.overspeed * racecraft.boost.headroom : 0))
     this.profile(car, count, ceiling, metrics.brake)
   }
 
@@ -1173,7 +1174,8 @@ export class Pilot {
       reverseDriveFactor(car.speed, car.driveForce, metrics),
     )
     const full = forwardDriveForce(v, 1, false, metrics, settings.power)
-    const traction = full > 0 ? clamp((spare * 0.95) / full, 0.15, 1) : 1
+    const resistance = metrics.rollingResistance * v + metrics.drag * v * v
+    const traction = full > 0 ? clamp((spare * 0.95 + resistance) / full, 0.15, 1) : 1
     const throttle = Math.min(pedals.throttle, traction) * car.feather
     const rules = racecraft.boost
     const straight = Math.max(

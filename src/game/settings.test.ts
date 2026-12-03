@@ -21,7 +21,7 @@ describe('saved preferences', () => {
     expect(decodeSettings(JSON.parse(JSON.stringify(settings)))).toEqual(settings)
   })
   test('preserves stopped and reverse cruise targets and clamps powered reverse', () => {
-    for (const speed of [-5, -3, 0, 3, 45])
+    for (const speed of [-5, -3, 0, 3, 45, 77.5, 182])
       expect(decodeSettings({ cruiseSpeed: speed }).cruiseSpeed).toBe(speed)
     expect(decodeSettings({ cruiseSpeed: -100 }).cruiseSpeed).toBe(-5)
   })
@@ -72,7 +72,7 @@ describe('saved preferences', () => {
       grip: -10,
       seed: 1e8,
       power: 50,
-      cruiseSpeed: 200,
+      cruiseSpeed: 900,
       controllerDeadzone: 1,
       mouseSensitivity: -1,
       color: 'url(example)',
@@ -81,7 +81,7 @@ describe('saved preferences', () => {
     expect(settings.volume).toBe(1)
     expect(settings.grip).toBe(0.2)
     expect(settings.power).toBe(2)
-    expect(settings.cruiseSpeed).toBe(45)
+    expect(settings.cruiseSpeed).toBe(200)
     expect(settings.controllerDeadzone).toBe(0.4)
     expect(settings.mouseSensitivity).toBe(0.5)
     expect(settings.seed).toBe(99999)

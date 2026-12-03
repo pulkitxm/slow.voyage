@@ -3,11 +3,16 @@ import type { Input } from './physics'
 import type { VehicleMetrics } from './vehicles'
 import { clamp } from './world'
 
-export const cruiseLimits = { reverse: 5, forward: 45 }
+export const cruiseLimits = { reverse: 5, forward: 200 }
 
-export function adjustCruiseSpeed(speed: number, direction: number, units: 'km' | 'mi') {
+export function adjustCruiseSpeed(
+  speed: number,
+  direction: number,
+  units: 'km' | 'mi',
+  top: number,
+) {
   const increment = 5 / (units === 'km' ? 3.6 : 2.23694)
-  const next = clamp(speed + direction * increment, -cruiseLimits.reverse, cruiseLimits.forward)
+  const next = clamp(Math.min(speed, top) + direction * increment, -cruiseLimits.reverse, top)
   return speed * next < 0 || Math.abs(next) < increment * 0.5 ? 0 : next
 }
 
@@ -49,7 +54,7 @@ export function cruisePedals(
     direction > 0
       ? forwardDriveForce(velocity, 1, false, metrics, power)
       : reverseDriveForce(1, metrics, power, reverseFactor)
-  const demand = Math.min(Math.abs(force), traction * 0.5 + rolling)
+  const demand = Math.min(Math.abs(force), traction * 0.5 + resistance)
   const pedal = drive <= demand ? 1 : demand / drive
   return {
     throttle: direction > 0 ? pedal : 0,
