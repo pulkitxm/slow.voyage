@@ -4,6 +4,7 @@ import { bodyFor } from './game/car-bodies'
 import { assistanceLabels } from './game/controls'
 import { adjustCruiseSpeed } from './game/cruise'
 import { type DriveState, RoadEngine } from './game/engine'
+import { reachableSpeed } from './game/engines'
 import type { GarageJob } from './game/garage-session'
 import { nextJourney } from './game/journeys'
 import { landmarkNames } from './game/landmarks'
@@ -145,6 +146,7 @@ export function useDrive() {
       settingsRef.current.cruiseSpeed,
       direction,
       settingsRef.current.units,
+      reachableSpeed(settingsRef.current),
     )
     update('cruiseSpeed', speed)
     announce(

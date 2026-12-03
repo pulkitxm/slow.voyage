@@ -35,12 +35,13 @@ export const engineSwap = { exponent: 0.4, least: 0.5, most: 2.2 } as const
 
 export function terminalSpeed(
   metrics: Pick<VehicleMetrics, 'acceleration' | 'maxSpeed' | 'drag' | 'rollingResistance'>,
+  power = 1,
 ) {
   let low = 0
-  let high = 200
+  let high = 400
   for (let step = 0; step < 50; step++) {
     const middle = (low + high) / 2
-    const push = forwardDriveForce(middle, 1, false, metrics, 1)
+    const push = forwardDriveForce(middle, 1, false, metrics, power)
     const resist = 0.1 + metrics.rollingResistance * middle + metrics.drag * middle * middle
     if (push > resist) low = middle
     else high = middle
@@ -282,6 +283,14 @@ export function fitCar(settings: BodyChoice & Partial<Pick<Settings, 'supercarMo
     settings.supercarModel,
     settings.bike,
   )
+}
+
+export function reachableSpeed(
+  settings: BodyChoice &
+    Pick<Settings, 'power'> &
+    Partial<Pick<Settings, 'supercarModel' | 'bike'>>,
+) {
+  return terminalSpeed(fitCar(settings).metrics, settings.power)
 }
 
 export function boostTarget(boost: Boost, throttle: number, revs: number) {
