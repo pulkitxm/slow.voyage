@@ -14,10 +14,11 @@ import { DriveAudio } from './audio'
 import { away, idleTime, untouched } from './away'
 import { type Bend, nextBend } from './bends'
 import { DrivingCamera } from './camera'
-import { bodyFootprint, bodyFor, withholdBodies } from './car-bodies'
+import { bodyFootprint, bodyFor, type CarBody, retireBody, withholdBodies } from './car-bodies'
+import { carPicture, carPictureIds, warmCarPicture } from './car-pictures'
 import { Cast } from './cast'
 import { CinematicPipeline } from './cinema'
-import { dressVehicle } from './coachwork'
+import { coachworkFor, dressVehicle } from './coachwork'
 import { contactPatch, contactShade } from './contact-shadow'
 import {
   automaticTarget,
@@ -34,6 +35,18 @@ import { fitCar } from './engines'
 import { developOnFilm, undevelop } from './film'
 import { Frontier } from './frontier'
 import { type ControllerLook, type ControllerStatus, GamepadControls } from './gamepad'
+import {
+  choiceKey,
+  type GarageChoice,
+  GaragePrefetch,
+  type GarageStep,
+  garagePace,
+  garagePlan,
+  idle,
+  inputShape,
+  savingData,
+  stored,
+} from './garage-prefetch'
 import type { GarageJob, GarageStatus } from './garage-session'
 import { FrameGovernor, governorPlan, reliefLevels } from './governor'
 import {
@@ -66,7 +79,7 @@ import {
   type VehicleModel,
   vehicleArrival,
 } from './model'
-import { bikeLooks } from './motorcycle'
+import { bikeLooks, bikeUrl } from './motorcycle'
 import { MouseControls } from './mouse'
 import { nextOrigin, originAlong, originLayout, originSteps, worldZ } from './origin'
 import { paintFinish, tintPaint } from './paint'
@@ -290,6 +303,12 @@ export class RoadEngine {
   workshop: Workshop
   bikeLooks: ReturnType<typeof bikeLooks>
   keeper: ProgramKeeper
+  prefetch: GaragePrefetch<GarageStep> | null = null
+  prefetchOpen = false
+  private prefetchShown = -1
+  private prefetchLook = ''
+  private inputSteady = 0
+  private inputHeld = ''
   cockpitLooks = cockpitLooks()
   bayLit = false
   bayFill = new THREE.PointLight('#fff1dc', 0, 26, 1.1)
@@ -618,10 +637,7 @@ export class RoadEngine {
       this.configureHeadlights()
       this.applyLighting()
     }
-    if (
-      budget.software ||
-      !dressVehicle(this.car, this.settings, dressed, () => this.swapVehicle())
-    )
+    if (budget.software || !dressVehicle(this.car, this.settings, dressed, this.bodyMissing))
       this.workshop.dressed(this.car)
     tintPaint(this.car.body.color, this.settings.color)
     this.scene.add(this.car.group, this.contact, this.bayFill)
@@ -685,7 +701,7 @@ export class RoadEngine {
     const warming = specimens([
       ...this.terrain.specimens(),
       ...(this.terrain.boulders?.specimens() ?? []),
-      ...this.workshop.sites.specimens(),
+      ...this.workshop.specimens(),
       ...this.cockpitLooks.specimens(),
     ])
     warming.group.position.set(p.x, p.y, -p.s)
@@ -709,15 +725,94 @@ export class RoadEngine {
     if (this.disposed) return
     this.frame = requestAnimationFrame(this.render)
     this.warmBikes()
+    this.startPrefetch()
   }
-  warmBikes() {
-    const warming = specimens(this.bikeLooks.specimens())
+  compileAside(group: THREE.Object3D) {
     const target = this.renderer.getRenderTarget()
     const pipeline = this.ultra ?? this.cinema
     if (pipeline) this.renderer.setRenderTarget(pipeline.scene)
-    const compiled = this.renderer.compileAsync(warming.group, this.camera, this.scene)
+    const compiled = this.renderer.compileAsync(group, this.camera, this.scene)
     this.renderer.setRenderTarget(target)
-    void compiled.finally(() => warming.dispose())
+    return compiled
+  }
+  warmBikes() {
+    const warming = specimens(this.bikeLooks.specimens())
+    void this.compileAside(warming.group).finally(() => warming.dispose())
+  }
+  openPrefetch() {
+    this.prefetchOpen = true
+  }
+  lookKey() {
+    const pipeline = this.ultra
+      ? 'ultra'
+      : this.cinema
+        ? this.cinemaBlocked
+          ? 'bare'
+          : 'cinema'
+        : 'plain'
+    return `${this.settings.quality}|${pipeline}`
+  }
+  startPrefetch() {
+    if (this.software || savingData()) return
+    this.prefetch?.stop()
+    this.prefetchLook = this.lookKey()
+    this.prefetchShown = -1
+    this.prefetch = new GaragePrefetch(garagePlan(this.settings, carPictureIds()), (step) =>
+      step.kind === 'picture' ? this.warmPicture(step.picture) : this.warmVehicle(step.choice),
+    )
+  }
+  async warmPicture(id: string) {
+    const picture = carPicture(id)
+    if (!picture) return true
+    if (!(await stored(picture.base)) || !(await stored(picture.mask))) return false
+    await warmCarPicture(id)
+    return true
+  }
+  async warmVehicle(choice: GarageChoice) {
+    const settings = { ...this.settings, ...choice }
+    if (this.disposed || choiceKey(settings) === choiceKey(this.settings)) return
+    if (settings.engineCar && !bodyFor(settings)) return
+    const url =
+      settings.vehicle === 'motorcycle' ? bikeUrl(settings.bike) : coachworkFor(settings)?.url
+    if (url && !(await stored(url))) return false
+    await this.steadyHands()
+    if (this.disposed) return
+    const model = createVehicleModel(settings)
+    try {
+      this.workshop.outfit(model)
+      const dressed = await new Promise<boolean>((resolve) => {
+        if (
+          !dressVehicle(
+            model,
+            settings,
+            () => resolve(true),
+            () => resolve(false),
+          )
+        )
+          resolve(true)
+      })
+      if (!dressed || this.disposed) return
+      await this.steadyHands()
+      if (this.disposed) return
+      this.workshop.finish(model, settings)
+      this.reflect(model.group, this.scene.environment)
+      const exhaust = specimens(
+        settings.vehicle === 'supercar' ? this.workshop.exhaustSpecimens() : [],
+      )
+      model.group.add(exhaust.group)
+      await this.compileAside(model.group).finally(() => exhaust.dispose())
+      if (!this.disposed) this.keeper.hold(model.group)
+    } finally {
+      model.dispose()
+    }
+  }
+  async steadyHands() {
+    do await idle()
+    while (!this.disposed && this.inputSteady < garagePace.steady)
+  }
+  bodyMissing = (body: CarBody) => {
+    retireBody(body.id)
+    this.swapVehicle()
   }
   settleGraphics() {
     const textures = new Set<THREE.Texture>()
@@ -1049,7 +1144,7 @@ export class RoadEngine {
       this.workshop.dressed(next)
       this.mountVehicle(next)
     }
-    const dressing = !this.software && dressVehicle(next, settings, ready, () => this.swapVehicle())
+    const dressing = !this.software && dressVehicle(next, settings, ready, this.bodyMissing)
     if (!dressing) ready()
     this.physics.suspension.configure(settings.vehicle, bodyFor(settings))
     this.physics.suspension.reset(this.physics)
@@ -1462,7 +1557,23 @@ export class RoadEngine {
     this.frameJitter += (Math.abs(elapsed - this.framePace) - this.frameJitter) * 0.05
     const strained = frameStrained(elapsed, this.framePace, this.frameJitter)
     const running = !this.paused && !this.photo
-    const busy = this.terrain.rebuilding || this.crossfade.active || this.incoming !== null
+    const changing = this.terrain.rebuilding || this.crossfade.active || this.incoming !== null
+    const busy = changing || (this.prefetch?.working ?? false)
+    if (this.prefetch && !this.prefetch.working && this.lookKey() !== this.prefetchLook)
+      this.startPrefetch()
+    if (this.prefetch) {
+      const arriving = this.arrival < vehicleArrival.duration
+      const calm = !running || this.strainGauge.strain < cinemaRelief.patience * garagePace.strain
+      this.prefetch.frame(
+        elapsed,
+        this.prefetchOpen && !changing && !arriving && calm,
+        this.inputSteady >= garagePace.steady,
+      )
+      if (this.prefetch.done !== this.prefetchShown) {
+        this.prefetchShown = this.prefetch.done
+        this.canvas.dataset.garagePrefetch = this.prefetch.progress
+      }
+    }
     const governed = this.governor.step(
       elapsed,
       busy || !running,
@@ -1484,7 +1595,7 @@ export class RoadEngine {
       this.retired = null
     }
     if (!this.software && !this.ultra && running) {
-      const verdict = this.strainGauge.step(elapsed, strained, busy, this.renderScale)
+      const verdict = this.strainGauge.step(elapsed, strained, changing, this.renderScale)
       if (verdict) {
         const budget = graphicsBudget(this.renderer, this.settings.quality)
         const crawling = this.framePace > governorPlan.frame * governorPlan.crawling
@@ -1520,6 +1631,9 @@ export class RoadEngine {
     this.lastTime = time
     this.pollController()
     const controls = this.manualInput()
+    const held = inputShape(controls)
+    this.inputSteady = held === this.inputHeld ? this.inputSteady + elapsed : 0
+    this.inputHeld = held
     let input = controls
     if (
       !this.paused &&
@@ -1913,6 +2027,7 @@ export class RoadEngine {
   }
   dispose() {
     this.disposed = true
+    this.prefetch?.stop()
     originSteps.value = 0
     cancelAnimationFrame(this.frame)
     window.removeEventListener('resize', this.resize)

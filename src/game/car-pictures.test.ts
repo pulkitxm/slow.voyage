@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { bodyNamed } from '../game/car-bodies'
-import { engineCars } from '../game/engine-catalog'
-import { supercarModels } from '../game/supercars'
-import { defaults, vehicles } from '../game/world'
-import { carPictureFor } from './CarPicture'
+import { bodyNamed } from './car-bodies'
+import { carPictureFor } from './car-pictures'
+import { engineCars } from './engine-catalog'
+import { supercarModels } from './supercars'
+import { defaults, vehicles } from './world'
 
 const thumbs = new URL('../assets/models/cars/thumbs/', import.meta.url)
 const pictured = (id: string) =>

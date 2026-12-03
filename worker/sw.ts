@@ -27,6 +27,26 @@ worker.addEventListener('activate', (event) => {
       .then(() => worker.clients.claim()),
   )
 })
+worker.addEventListener('message', (event) => {
+  const reply = event.ports[0]
+  const wanted: unknown = event.data?.keep
+  if (!reply || typeof wanted !== 'string') return
+  const path = new URL(wanted, worker.location.origin)
+  if (path.origin !== worker.location.origin) return reply.postMessage(false)
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(__CACHE_NAME__)
+      if (await cache.match(path.pathname)) return reply.postMessage(true)
+      try {
+        const response = await fetch(path.pathname)
+        if (response.ok && lazy.has(path.pathname)) await cache.put(path.pathname, response)
+        reply.postMessage(response.ok)
+      } catch {
+        reply.postMessage(false)
+      }
+    })(),
+  )
+})
 worker.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || new URL(request.url).origin !== worker.location.origin) return

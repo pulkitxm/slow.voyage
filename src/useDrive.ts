@@ -328,20 +328,27 @@ export function useDrive() {
     connection()
     window.addEventListener('online', connection)
     window.addEventListener('offline', connection)
+    const prefetch = () => engine.current?.openPrefetch()
     if ('serviceWorker' in navigator && import.meta.env.PROD) {
       void navigator.serviceWorker
         .register('/sw.js')
         .then(async (registration) => {
           await navigator.serviceWorker.ready
           const worker = registration.installing ?? registration.waiting
-          if (!worker) setOffline(true)
-          else
+          if (!worker) {
+            setOffline(true)
+            prefetch()
+          } else
             worker.addEventListener('statechange', () => {
               if (worker.state === 'activated') setOffline(true)
+              if (worker.state === 'activated' || worker.state === 'redundant') prefetch()
             })
         })
-        .catch(() => announce('Offline download unavailable. You can still drive online.'))
-    }
+        .catch(() => {
+          prefetch()
+          announce('Offline download unavailable. You can still drive online.')
+        })
+    } else prefetch()
     return () => {
       odometer.keep()
       window.removeEventListener('pagehide', keepOdometer)

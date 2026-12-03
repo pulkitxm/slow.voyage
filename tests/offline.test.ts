@@ -7,6 +7,8 @@ interface RequestLike {
   mode: string
 }
 interface WorkerEvent {
+  data?: unknown
+  ports?: { postMessage: (value: unknown) => void }[]
   request?: RequestLike
   waitUntil?: (promise: Promise<unknown>) => void
   respondWith?: (promise: Promise<Response>) => void
@@ -151,6 +153,36 @@ test('installs the starting car picture so it shows without a connection', () =>
     names.filter((name) => /^assets\/touring-(mask-)?[A-Za-z0-9_-]+\.webp$/.test(name)),
   ).toHaveLength(2)
   for (const name of names) expect(cache?.has(`/${name}`)).toBe(true)
+})
+test('downloads and keeps a car body on request without a page fetch', async () => {
+  const cache = Array.from(stores.entries()).find(([name]) => name.startsWith('slow-voyage-'))?.[1]
+  const names = Array.from(new Bun.Glob('assets/*.glb').scanSync({ cwd: 'dist/client' }))
+  const body = names.find((name) => name.startsWith('assets/honda-s2000-'))
+  const handler = handlers.get('message')
+  if (!body || !cache || !handler) throw new Error('No car body or message handler')
+  const keep = async (path: string) => {
+    let pending: Promise<unknown> | undefined
+    let answer: unknown
+    handler({
+      data: { keep: path },
+      ports: [{ postMessage: (value: unknown) => (answer = value) }],
+      waitUntil: (promise) => {
+        pending = promise
+      },
+    })
+    await pending
+    return answer
+  }
+  const path = `/${body}`
+  expect(cache.has(path)).toBe(false)
+  expect(await keep(path)).toBe(false)
+  expect(cache.has(path)).toBe(false)
+  online = true
+  expect(await keep(path)).toBe(true)
+  online = false
+  expect(cache.has(path)).toBe(true)
+  expect(await keep(path)).toBe(true)
+  expect(await keep('https://external.example/car.glb')).toBe(false)
 })
 test('removes obsolete game caches and preserves unrelated storage', () => {
   expect(stores.has('slow-voyage-obsolete')).toBe(false)
