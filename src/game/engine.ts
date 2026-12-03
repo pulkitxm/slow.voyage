@@ -727,17 +727,22 @@ export class RoadEngine {
     this.warmBikes()
     this.startPrefetch()
   }
-  compileAside(group: THREE.Object3D) {
+  compileAside(group: THREE.Object3D, plain = false) {
     const target = this.renderer.getRenderTarget()
-    const pipeline = this.ultra ?? this.cinema
-    if (pipeline) this.renderer.setRenderTarget(pipeline.scene)
+    const pipeline = plain ? null : (this.ultra ?? this.cinema)
+    this.renderer.setRenderTarget(pipeline ? pipeline.scene : null)
     const compiled = this.renderer.compileAsync(group, this.camera, this.scene)
     this.renderer.setRenderTarget(target)
     return compiled
   }
   warmBikes() {
     const warming = specimens(this.bikeLooks.specimens())
-    void this.compileAside(warming.group).finally(() => warming.dispose())
+    void this.compileAside(warming.group)
+      .then(() => (this.lowered() ? this.compileAside(warming.group, true) : undefined))
+      .finally(() => warming.dispose())
+  }
+  lowered() {
+    return !this.disposed && this.settings.quality !== 'low' && (this.ultra ?? this.cinema) !== null
   }
   openPrefetch() {
     this.prefetchOpen = true
@@ -800,7 +805,15 @@ export class RoadEngine {
         settings.vehicle === 'supercar' ? this.workshop.exhaustSpecimens() : [],
       )
       model.group.add(exhaust.group)
-      await this.compileAside(model.group).finally(() => exhaust.dispose())
+      try {
+        await this.compileAside(model.group)
+        if (this.lowered()) {
+          this.reflect(model.group, this.scene.environment, null)
+          await this.compileAside(model.group, true)
+        }
+      } finally {
+        exhaust.dispose()
+      }
       if (!this.disposed) this.keeper.hold(model.group)
     } finally {
       model.dispose()
@@ -1250,8 +1263,11 @@ export class RoadEngine {
     this.reflect(next.group, this.scene.environment)
     this.arrival = 0
   }
-  reflect(group: THREE.Object3D, environment: THREE.Texture | null) {
-    const live = this.mirror?.ready && this.settings.quality !== 'low' ? this.mirror.texture : null
+  reflect(
+    group: THREE.Object3D,
+    environment: THREE.Texture | null,
+    live = this.mirror?.ready && this.settings.quality !== 'low' ? this.mirror.texture : null,
+  ) {
     const stale = this.mirror?.texture ?? null
     const level = live ? 1 : this.atmosphere.level
     group.traverse((object) => {
