@@ -34,11 +34,12 @@ const plant = (part: string, size: Span): RoadsideKind => ({
   glow: 1.6,
 })
 
-const building = (part: string, size: Span, solid: number): RoadsideKind => ({
+const building = (part: string, size: Span, solid: number, rise: number): RoadsideKind => ({
   url: settlementUrl,
   part,
   size,
   solid,
+  rise,
   glow: 1.5,
 })
 
@@ -59,13 +60,13 @@ const kinds = {
   dwarfBirch: { ...plant('birch_summer', [1.1, 2.2]), looks: { autumn: 'turnedBirch' } },
   turnedBirch: plant('birch_autumn', [1.1, 2.2]),
   cottongrass: plant('cottongrass', [0.7, 1.1]),
-  rorbu: { ...building('rorbu', [7, 8.6], 0.36), looks: { winter: 'snowyRorbu' } },
-  sjohus: { ...building('sjohus', [7.8, 9.4], 0.38), looks: { winter: 'snowySjohus' } },
-  naust: { ...building('naust', [8, 10], 0.34), looks: { winter: 'snowyNaust' } },
-  snowyRorbu: building('rorbu_snow', [7, 8.6], 0.36),
-  snowySjohus: building('sjohus_snow', [7.8, 9.4], 0.38),
-  snowyNaust: building('naust_snow', [8, 10], 0.34),
-  hjell: building('hjell', [11, 15], 0.25),
+  rorbu: { ...building('rorbu', [7, 8.6], 0.36, 0.73), looks: { winter: 'snowyRorbu' } },
+  sjohus: { ...building('sjohus', [7.8, 9.4], 0.38, 0.9), looks: { winter: 'snowySjohus' } },
+  naust: { ...building('naust', [8, 10], 0.34, 0.49), looks: { winter: 'snowyNaust' } },
+  snowyRorbu: building('rorbu_snow', [7, 8.6], 0.36, 0.73),
+  snowySjohus: building('sjohus_snow', [7.8, 9.4], 0.38, 0.9),
+  snowyNaust: building('naust_snow', [8, 10], 0.34, 0.49),
+  hjell: building('hjell', [11, 15], 0.25, 0.49),
 }
 
 const shoreline = { band: [14, 110], bias: 1, slope: 0.18, altitude: [1.4, 4.5] } as const

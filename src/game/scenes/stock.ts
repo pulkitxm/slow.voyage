@@ -32,7 +32,13 @@ export const boulder: RoadsideKind = {
   solid: 0.42,
   rise: 0.58,
 }
-export const quiver: RoadsideKind = { url: quiverUrl, size: [2.2, 3.6], solid: 0.14, glow: 2.1 }
+export const quiver: RoadsideKind = {
+  url: quiverUrl,
+  size: [2.2, 3.6],
+  solid: 0.14,
+  rise: 1.23,
+  glow: 2.1,
+}
 export const stump: RoadsideKind = {
   url: stumpUrl,
   size: [1.1, 1.9],

@@ -55,10 +55,16 @@ const alpenroseGreen: RoadsideKind = {
   solid: 0,
   glow: 1.9,
 }
-const arve: RoadsideKind = { url: arveUrl, size: [3.2, 5.4], solid: 0.05, glow: 2.4 }
-const barn: RoadsideKind = { url: barnUrl, size: [5.6, 7], solid: 0.4, glow: 1.6 }
-const chalet: RoadsideKind = { url: chaletUrl, size: [10.5, 12.5], solid: 0.4, glow: 1.6 }
-const church: RoadsideKind = { url: churchUrl, size: [16, 19], solid: 0.3, glow: 1.5 }
+const arve: RoadsideKind = { url: arveUrl, size: [3.2, 5.4], solid: 0.05, rise: 1.52, glow: 2.4 }
+const barn: RoadsideKind = { url: barnUrl, size: [5.6, 7], solid: 0.4, rise: 0.65, glow: 1.6 }
+const chalet: RoadsideKind = {
+  url: chaletUrl,
+  size: [10.5, 12.5],
+  solid: 0.4,
+  rise: 0.67,
+  glow: 1.6,
+}
+const church: RoadsideKind = { url: churchUrl, size: [16, 19], solid: 0.3, rise: 1.54, glow: 1.5 }
 
 const limestone = { rock: '#656c72', soil: '#6d695c', gravel: '#b6b5ab' }
 const meadow: FieldTones = {
