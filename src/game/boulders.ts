@@ -85,12 +85,12 @@ export interface Boulder {
   yaw: number
   size: number
   radius: number
-  rise?: number
+  rise: number
   ground?: number
 }
 
 function risen(spec: RoadsideKind | undefined, size: number) {
-  return spec?.rise === undefined ? undefined : size * spec.rise
+  return size * (spec?.rise ?? 0)
 }
 
 function widened(world: World, [nearest, farthest]: readonly [number, number]) {

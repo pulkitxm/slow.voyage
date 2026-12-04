@@ -5,6 +5,7 @@ import { roadCoordinates, roadPoint } from './road'
 import { random, shoreHeight, type World } from './world'
 
 export const waterfallLayout = {
+  crown: 1.02,
   remembered: 64,
   nearest: 30,
   farthest: 95,
@@ -385,7 +386,12 @@ export function cragGeometry(world: World, fall: Waterfall, tone: string, anchor
     }
   }
   shade.copy(rock).lerp(moss, 0.6)
-  const crown = place(0, waterfallLayout.shelf * 0.62, foot.y + height * 1.02, shade)
+  const crown = place(
+    0,
+    waterfallLayout.shelf * 0.62,
+    foot.y + height * waterfallLayout.crown,
+    shade,
+  )
   for (let column = 0; column < columns; column++) {
     const a = rim[column]
     const b = rim[column + 1]
@@ -427,6 +433,7 @@ export function cragFootprint(fall: Waterfall) {
     x: foot.x - facing.s * span * share - facing.x * 3.4,
     s: foot.s + facing.x * span * share - facing.s * 3.4,
     radius: span * 0.16,
+    top: fall.foot.y + fall.height * waterfallLayout.crown,
   }))
 }
 

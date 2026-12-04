@@ -145,9 +145,8 @@ export class OpenScenery {
               x: plant.x,
               s: plant.s,
               radius: plant.radius,
-              ...(plant.rise === undefined
-                ? {}
-                : { rise: plant.rise, top: (plant.ground ?? 0) + plant.rise }),
+              rise: plant.rise,
+              top: (plant.ground ?? 0) + plant.rise,
             })
     }
     const cardGeometry = this.foliage.distantTreeGeometries[0]
@@ -236,7 +235,12 @@ export class OpenScenery {
       crowns.add(mesh)
     }
     for (const tree of trees) {
-      grove.trunks.push({ x: tree.x, s: tree.s, radius: trunkRadius(tree.width) })
+      grove.trunks.push({
+        x: tree.x,
+        s: tree.s,
+        radius: trunkRadius(tree.width),
+        top: tree.ground - sceneryLayout.rootRecess + tree.height,
+      })
       grove.pools.push(tree.x, tree.s, tree.width)
     }
     yield

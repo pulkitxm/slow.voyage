@@ -4,7 +4,7 @@ import { type Trunk, terrainBounds, trunkRadius } from './collision'
 import { garageClearing, garageFrame, garageSolids, garagesNear } from './garages'
 import { surfaceGrip } from './grip'
 import { groundLayout } from './ground-grid'
-import { landmarkFootprints, landmarksBetween } from './landmarks'
+import { landmarkSolid, landmarksBetween } from './landmarks'
 import { type Landscape, landscapeIds } from './landscapes'
 import { CarPhysics } from './physics'
 import { Pilot, roaming } from './pilot'
@@ -33,8 +33,7 @@ export function obstacleField(world: World) {
     const falls = waterfallsNear(world, start + groundLayout.tileLength / 2)
     for (const fall of falls)
       if (fall.s >= start && fall.s < end && !fall.cliff) trunks.push(...cragFootprint(fall))
-    for (const landmark of landmarksBetween(world, start, end))
-      trunks.push({ x: landmark.x, s: landmark.s, radius: landmarkFootprints[landmark.kind] })
+    for (const landmark of landmarksBetween(world, start, end)) trunks.push(landmarkSolid(landmark))
     const clear = (x: number, s: number) =>
       !waterfallClearing(falls, x, s) && !garageClearing(world, x, s)
     const scattered = planBoulders(
@@ -43,10 +42,10 @@ export function obstacleField(world: World) {
       groundLayout.tileLength,
       random(Math.imul(id, 613) + seed * 211 + 5),
     ).filter((boulder) => clear(boulder.x, boulder.s))
-    const standing = (solid: { x: number; s: number; rise?: number }) =>
-      solid.rise === undefined
-        ? {}
-        : { rise: solid.rise, top: world.height(solid.x, solid.s) + solid.rise }
+    const standing = (solid: { x: number; s: number; rise: number }) => ({
+      rise: solid.rise,
+      top: world.height(solid.x, solid.s) + solid.rise,
+    })
     for (const boulder of scattered)
       trunks.push({ x: boulder.x, s: boulder.s, radius: boulder.radius, ...standing(boulder) })
     for (const plant of planFlora(world, start, groundLayout.tileLength, id))
@@ -62,7 +61,8 @@ export function obstacleField(world: World) {
         if (Math.abs(d) < 12 + world.roadway.widening) continue
         const x = world.road(s).x + d
         if (!clear(x, s)) continue
-        trunks.push({ x, s, radius: trunkRadius(5 + rng() * 6) })
+        const width = 5 + rng() * 6
+        trunks.push({ x, s, radius: trunkRadius(width), top: world.height(x, s) + width })
       }
     }
     for (const garage of garagesNear(world, start, groundLayout.tileLength))
@@ -319,13 +319,21 @@ function towardRoadYaw(world: World, x: number, s: number) {
   return frame.road.yaw - (Math.sign(frame.distance) * Math.PI) / 2
 }
 
-const ring = (x: number, s: number, radius: number, gapYaw: number, count = 14): Trunk[] =>
+const ring = (
+  x: number,
+  s: number,
+  top: number,
+  radius: number,
+  gapYaw: number,
+  count = 14,
+): Trunk[] =>
   Array.from({ length: count }, (_, index) => (index / count) * Math.PI * 2)
     .filter((angle) => Math.abs(angleDifference(angle, gapYaw)) > 0.5)
     .map((angle) => ({
       x: x - Math.sin(angle) * radius,
       s: s + Math.cos(angle) * radius,
       radius: 1.1,
+      top,
     }))
 
 export const trials: Trial[] = [
@@ -447,7 +455,7 @@ const caged = trials.find((trial) => trial.name.startsWith('ringed'))
 if (caged) {
   const world = new World({ ...defaults })
   const spot = sideSpot(world, 700, 22, 0)
-  caged.extra = ring(spot.x, spot.s, 9, spot.yaw + Math.PI)
+  caged.extra = ring(spot.x, spot.s, world.height(spot.x, spot.s) + 4, 9, spot.yaw + Math.PI)
 }
 
 export function randomTrials(count: number, seed = 1): Trial[] {

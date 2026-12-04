@@ -192,7 +192,7 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
   const { front, back, half, door, bay } = garageLayout
   const depth = back - front
   const middle = (front + back) / 2
-  const wallHeight = 5.2
+  const wallHeight = garageLayout.wall
   const kit = new Kit(side)
   const shine = new Kit(side)
   const panes = new Kit(side)
@@ -251,7 +251,15 @@ export function buildGarage(world: World, garage: Garage, materials: GarageMater
     0.5,
     0.5,
   )
-  kit.box(garagePalette.roof, 0, wallHeight, middle - 0.6, 2 * half + 0.8, 0.28, depth + 1.8)
+  kit.box(
+    garagePalette.roof,
+    0,
+    wallHeight,
+    middle - 0.6,
+    2 * half + 0.8,
+    garageLayout.roof,
+    depth + 1.8,
+  )
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, front - 0.17, 2 * half + 0.34, 0.45, 0.06)
   kit.box(garagePalette.stripe, 0, wallHeight - 0.45, back + 0.02, 2 * half + 0.34, 0.45, 0.06)
   const lift = bay.u

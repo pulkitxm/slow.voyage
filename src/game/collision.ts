@@ -12,7 +12,7 @@ export interface Trunk {
   x: number
   s: number
   radius: number
-  top?: number
+  top: number
   rise?: number
 }
 
@@ -153,7 +153,7 @@ export function trunkObstacle(pose: Pose, footprint: Footprint, trunk: Trunk): O
   if (right * right + forward * forward > reach * reach) return null
   const nearestX = Math.max(-footprint.halfWidth, Math.min(footprint.halfWidth, right))
   const nearestS = Math.max(-footprint.rear, Math.min(footprint.front, forward))
-  if (trunk.top !== undefined && bodyHeight(pose, nearestX, nearestS) > trunk.top) return null
+  if (bodyHeight(pose, nearestX, nearestS) > trunk.top) return null
   let normalRight = right - nearestX
   let normalForward = forward - nearestS
   let gap = Math.hypot(normalRight, normalForward)

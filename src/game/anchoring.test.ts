@@ -158,8 +158,8 @@ describe('long-lived instance pools re-anchor without moving anything', () => {
     const scene = new THREE.Scene()
     scene.add(boulders.group)
     const placed = [
-      { kind: 'stone', x: 4, s: 900, yaw: 0.3, size: 1, radius: 0.5 },
-      { kind: 'stone', x: -6, s: 1300.25, yaw: 1.1, size: 2, radius: 1 },
+      { kind: 'stone', x: 4, s: 900, yaw: 0.3, size: 1, radius: 0.5, rise: 0.4 },
+      { kind: 'stone', x: -6, s: 1300.25, yaw: 1.1, size: 2, radius: 1, rise: 0.8 },
     ]
     boulders.add(placed, () => 0, true)
     const where = () => {
