@@ -109,8 +109,7 @@ test.each(landscapeIds)('%s plans rocks and plants by the names of its own kinds
       expect(kind).toBeDefined()
       expect(plant.size).toBeGreaterThanOrEqual(kind?.size[0] ?? 0)
       expect(plant.size).toBeLessThanOrEqual(kind?.size[1] ?? 0)
-      if (kind?.rise === undefined) expect(plant.rise).toBeUndefined()
-      else expect(plant.rise).toBeCloseTo(plant.size * kind.rise, 9)
+      expect(plant.rise).toBeCloseTo(plant.size * (kind?.rise ?? 0), 9)
     }
   }
   for (const name of [scene.rocks.large, ...scene.rocks.small]) expect(seen).toContain(name)

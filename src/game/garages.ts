@@ -25,6 +25,8 @@ export const garageLayout = {
   half: 9,
   bay: { u: -4.5, v: 15.8 },
   door: { from: -7.5, to: -1.5, height: 4.2 },
+  wall: 5.2,
+  roof: 0.28,
   apron: { u: 15, v: 3.6 },
   clearing: 24,
   approach: 34,
@@ -106,9 +108,10 @@ export function garagePoint(frame: GarageFrame, u: number, v: number) {
 export function garageSolids(frame: GarageFrame): Trunk[] {
   const { front, back, half } = garageLayout
   const trunks: Trunk[] = []
+  const top = frame.y + garageLayout.wall + garageLayout.roof
   const block = (u: number, v: number, radius: number) => {
     const point = garagePoint(frame, u, v)
-    trunks.push({ x: point.x, s: point.s, radius })
+    trunks.push({ x: point.x, s: point.s, radius, top })
   }
   for (let u = -half; u <= half; u += 1.6) {
     block(u, front + 0.6, 0.9)

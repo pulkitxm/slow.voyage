@@ -146,12 +146,14 @@ export function chevronSpots(world: World, start: number, length: number) {
   return spots
 }
 
+export const chevronPanel = { top: 1.65, height: 0.6 }
+
 export function chevrons(world: World, start: number, length: number) {
   const posts: THREE.BufferGeometry[] = []
   const panels: THREE.BufferGeometry[] = []
-  const feet: { x: number; s: number }[] = []
+  const feet: { x: number; s: number; top: number }[] = []
   for (const spot of chevronSpots(world, start, length)) {
-    feet.push({ x: spot.x, s: spot.s })
+    feet.push({ x: spot.x, s: spot.s, top: spot.ground + chevronPanel.top })
     posts.push(
       placed(
         tinted(new THREE.BoxGeometry(0.06, 1.5, 0.06), delineatorLook.steel),
@@ -162,10 +164,14 @@ export function chevrons(world: World, start: number, length: number) {
         start,
       ),
     )
-    const panel = new THREE.PlaneGeometry(0.75, 0.6)
+    const panel = new THREE.PlaneGeometry(0.75, chevronPanel.height)
     if (spot.side < 0) panel.scale(-1, 1, 1)
     panel.rotateY(spot.yaw)
-    panel.translate(spot.x, spot.ground + 1.35, start - spot.s)
+    panel.translate(
+      spot.x,
+      spot.ground + chevronPanel.top - chevronPanel.height / 2,
+      start - spot.s,
+    )
     panels.push(panel)
   }
   return { posts, panels, feet }

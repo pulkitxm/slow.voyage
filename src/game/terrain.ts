@@ -34,7 +34,7 @@ import { groundLayout } from './ground-grid'
 import { GroundSampler } from './ground-sample'
 import { guardRailMaterial, guardRails } from './guard-rail'
 import { instances } from './instances'
-import { landmarkFootprints, landmarkGeometry, landmarksBetween } from './landmarks'
+import { landmarkGeometry, landmarkSolid, landmarksBetween } from './landmarks'
 import { fieldTone, groundTones, landscapeProfiles } from './landscapes'
 import { easyOpenLayout, fogHiding, lightOpenLayout, openLayout, openSurface } from './open-grid'
 import { OpenGround } from './open-ground'
@@ -632,7 +632,7 @@ export class Terrain {
       const built = landmarkGeometry(landmark, start)
       if (built.body) this.addMesh(group, built.body, this.landmarkMaterial).castShadow = true
       if (built.glow) this.addMesh(group, built.glow, this.glowMaterial)
-      trunks.push({ x: landmark.x, s: landmark.s, radius: landmarkFootprints[landmark.kind] })
+      trunks.push(landmarkSolid(landmark))
     }
     if (this.boulders && !this.boulders.failed) {
       const scattered = planBoulders(
@@ -645,10 +645,10 @@ export class Terrain {
           !waterfallClearing(falls, boulder.x, boulder.s) &&
           !garageClearing(this.world, boulder.x, boulder.s),
       )
-      const standing = (solid: Boulder) =>
-        solid.rise === undefined
-          ? {}
-          : { rise: solid.rise, top: groundSurface.sample(solid.x, solid.s) + solid.rise }
+      const standing = (solid: Boulder) => ({
+        rise: solid.rise,
+        top: groundSurface.sample(solid.x, solid.s) + solid.rise,
+      })
       group.userData.stones = {
         list: [...scattered],
         ground: (x: number, s: number) => groundSurface.sample(x, s),
@@ -691,6 +691,8 @@ export class Terrain {
       const pose = new THREE.Object3D()
       const plant = (geometry: THREE.BufferGeometry, count: number, palm: boolean) => {
         const mesh = instances(geometry, this.palmMaterial, count)
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        const reachUp = geometry.boundingBox?.max.y ?? 0
         let placed = 0
         for (let index = 0; index < count; index++) {
           const s = start + rng() * groundLayout.tileLength
@@ -714,7 +716,13 @@ export class Terrain {
           pose.scale.setScalar(size)
           pose.updateMatrix()
           mesh.setMatrixAt(placed++, pose.matrix)
-          if (palm) trunks.push({ x: point.x, s: point.s, radius: palmLayout.trunk * size * 1.4 })
+          if (palm)
+            trunks.push({
+              x: point.x,
+              s: point.s,
+              radius: palmLayout.trunk * size * 1.4,
+              top: ground + reachUp * size,
+            })
         }
         mesh.count = placed
         mesh.castShadow = palm
@@ -781,7 +789,7 @@ export class Terrain {
                 ? 0.42 + rng() * 0.13
                 : 0.9 + rng() * 0.2)
         matrix.scale.set(width, h, width)
-        if (!shrub) trunks.push({ x, s, radius: trunkRadius(width) })
+        if (!shrub) trunks.push({ x, s, radius: trunkRadius(width), top: matrix.position.y + h })
         else softs.push(bush(trees, placed, x, s, width, matrix.position.y + h * bushBody))
         shades.push(x, s, width)
         matrix.updateMatrix()

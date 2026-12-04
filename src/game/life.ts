@@ -31,7 +31,7 @@ import {
   threatened,
 } from './reactions'
 import { guardrailAt, roadPoint } from './road'
-import { chevronSpots, roadsideLayout } from './roadside'
+import { chevronPanel, chevronSpots, roadsideLayout } from './roadside'
 import type { CryVoice } from './sound-design'
 import { type LifeLevel, random, type Settings, shoreHeight, type World } from './world'
 
@@ -111,12 +111,23 @@ export function walkPosts(world: World, base: number, side: number): Trunk[] {
   const { from, to } = walkRange(base)
   const posts: Trunk[] = []
   for (const spot of chevronSpots(world, from - 20, to - from + 40))
-    if (spot.side === side) posts.push({ x: spot.x, s: spot.s, radius: lifeLayout.sign })
+    if (spot.side === side)
+      posts.push({
+        x: spot.x,
+        s: spot.s,
+        radius: lifeLayout.sign,
+        top: spot.ground + chevronPanel.top,
+      })
   const { postSpacing } = roadsideLayout
   const postOffset = roadsideLayout.postOffset + world.roadway.widening
   for (let s = Math.ceil((from - 5) / postSpacing) * postSpacing; s < to + 5; s += postSpacing) {
     const point = roadPoint(world.road(s), s, side * postOffset)
-    posts.push({ x: point.x, s: point.s, radius: 0.07 })
+    posts.push({
+      x: point.x,
+      s: point.s,
+      radius: 0.07,
+      top: world.height(point.x, point.s) + roadsideLayout.postHeight,
+    })
   }
   return posts
 }

@@ -31,6 +31,7 @@
     "review:play": "bun scripts/play.ts",
     "review:autodrive": "bun scripts/autodrive-play.ts",
     "test:autodrive": "bun scripts/autodrive-trials.ts",
+    "test:tree-flight": "bun scripts/tree-flight.ts",
     "media:video": "bun scripts/launch-video.ts",
     "media:score": "bun scripts/launch-score.ts",
     "media:frames": "bun scripts/launch-frames.ts"

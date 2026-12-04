@@ -33,7 +33,7 @@ const kinds: Record<string, RoadsideKind> = {
     looks: { winter: 'snowyNurseLog' },
   },
   snowyNurseLog: { url: snowyNurseLogUrl, size: [3.4, 5.2], solid: 0.3, rise: 0.25, glow: 1.8 },
-  snag: { url: snagUrl, size: [1.9, 3], solid: 0.31, glow: 1.8 },
+  snag: { url: snagUrl, size: [1.9, 3], solid: 0.31, rise: 4.12, glow: 1.8 },
 }
 
 const ferns = [

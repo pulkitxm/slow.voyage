@@ -300,15 +300,33 @@ const flagstone: RoadsideKind = {
   rise: 0.12,
 }
 const kopje: RoadsideKind = { url: kopjeUrl, size: [5, 9], rock: true, solid: 0.42, rise: 0.53 }
-const kokerboom: RoadsideKind = { url: kokerboomUrl, size: [2.4, 4.2], solid: 0.16, glow: 2.1 }
-const snag: RoadsideKind = { url: snagUrl, size: [3.2, 5.5], solid: 0.06, glow: 1.3 }
+const kokerboom: RoadsideKind = {
+  url: kokerboomUrl,
+  size: [2.4, 4.2],
+  solid: 0.16,
+  rise: 1.24,
+  glow: 2.1,
+}
+const snag: RoadsideKind = { url: snagUrl, size: [3.2, 5.5], solid: 0.06, rise: 0.93, glow: 1.3 }
 const hoodia: RoadsideKind = { url: hoodiaUrl, size: [0.6, 1.1], solid: 0, glow: 1.5 }
 const welwitschia: RoadsideKind = { url: welwitschiaUrl, size: [1.4, 3.2], solid: 0, glow: 1.6 }
 const tussock: RoadsideKind = { url: tussockUrl, size: [0.5, 1], solid: 0, glow: 1.5 }
 const devilthorn: RoadsideKind = { url: devilthornUrl, size: [1.2, 2.6], solid: 0, glow: 1.6 }
 const scrub: RoadsideKind = { url: dollarbushUrl, size: [0.7, 1.5], solid: 0, glow: 1.7 }
-const windpump: RoadsideKind = { url: windpumpUrl, size: [6, 7.5], solid: 0.45, glow: 1.2 }
-const deadvlei: RoadsideKind = { url: deadvleiUrl, size: [9, 16], solid: 0.035, glow: 5 }
+const windpump: RoadsideKind = {
+  url: windpumpUrl,
+  size: [6, 7.5],
+  solid: 0.45,
+  rise: 1.38,
+  glow: 1.2,
+}
+const deadvlei: RoadsideKind = {
+  url: deadvleiUrl,
+  size: [9, 16],
+  solid: 0.035,
+  rise: 0.56,
+  glow: 5,
+}
 
 const highest = road[0] + road[1] + road[2]
 
