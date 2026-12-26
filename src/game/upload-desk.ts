@@ -124,6 +124,13 @@ export class UploadDesk {
     return this.watching && this.spent > uploadPace.crowded
   }
 
+  get carrying() {
+    let bytes = 0
+    for (const { updateRanges, array } of this.carried)
+      for (const { count } of updateRanges) bytes += count * array.BYTES_PER_ELEMENT
+    return bytes > uploadPace.crowded
+  }
+
   reserve(attribute: THREE.BufferAttribute) {
     unhurried(attribute)
     if (this.watching && !this.made.has(attribute.array)) this.rooms.set(attribute.array, attribute)
