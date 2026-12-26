@@ -30,7 +30,8 @@ Patches are beside this report. The measurement with them is running.
 
 ## b. Browser tests
 
-Not run yet.
+bun run test:browser on land/12-upload-spikes, software renderer, no limit changed: 14 passed, 0 failed, none ran out of time. The tests took 180 s of the 360 s limit. The slowest one took 49.8 s, the garage stop.
+So there was no failure to compare with main.
 
 ## c. Stills before and after
 

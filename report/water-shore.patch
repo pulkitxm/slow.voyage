@@ -1,14 +1,32 @@
 --- a/src/game/water.ts
 +++ b/src/game/water.ts
-@@ -183,6 +183,7 @@
+@@ -2,6 +2,7 @@
+ import { type AtmosphereProfile, sunDirection, sunElevation } from './atmosphere'
+ import { iced, type Landscape, landscapeProfiles } from './landscapes'
+ import { originAlong, originShader, originSteps } from './origin'
++import { uploads } from './upload-desk'
+ import { fordDepth, fordShelf, type Settings } from './world'
+ 
+ export const waterOptics = {
+@@ -13,7 +14,7 @@
+   low: 0.02,
+   high: 0.45,
+ } as const
+-export const shoreMap = { size: 256, cell: 3, deepest: 8, level: 3 }
++export const shoreMap = { size: 256, cell: 3, deepest: 8, level: 3, held: 4 }
+ export const waterBody = {
+   clarity: 0.92,
+   bend: 1.77,
+@@ -183,6 +184,8 @@
    texture: THREE.DataTexture
    center = new THREE.Vector2()
    ready = false
 +  private whole = true
++  private steps = 0
    private data = new Uint16Array(shoreMap.size * shoreMap.size * 2)
    private column = 0
    private row = 0
-@@ -201,6 +202,23 @@
+@@ -201,9 +204,27 @@
      )
      this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping
      this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter
@@ -23,16 +41,32 @@
 +    if (!this.whole)
 +      for (let row = from; row < to; row++)
 +        this.texture.addUpdateRange((this.slot(0, row) / 2) * 4, size * 4)
-+    this.texture.needsUpdate = true
-+  }
-+
-+  private sendWhole() {
-+    this.whole = true
-+    this.texture.clearUpdateRanges()
      this.texture.needsUpdate = true
    }
  
-@@ -306,6 +324,7 @@
++  private sendWhole() {
++    this.whole = true
++    this.texture.clearUpdateRanges()
++    this.texture.needsUpdate = true
++    uploads.spend(this.data.byteLength)
++  }
++
+   reset() {
+     this.ready = false
+   }
+@@ -299,13 +320,18 @@
+   update(x: number, s: number) {
+     const { size, cell } = shoreMap
+     const half = size / 2
+-    const column = Math.floor(x / cell)
++    const stepped = this.steps !== originSteps.value
++    this.steps = originSteps.value
++    const nearest = Math.floor(x / cell)
++    const held = stepped && this.ready && Math.abs(nearest - this.column) < shoreMap.held
++    const column = held ? this.column : nearest
+     const row = Math.floor(s / cell)
+     this.center.set((column + 0.5) * cell, (row + 0.5) * cell)
+     const across = column - this.column
      const along = row - this.row
      if (this.ready && !across && !along) return false
      if (!this.ready || Math.abs(across) >= half || Math.abs(along) >= half) {
@@ -40,7 +74,7 @@
        for (let r = row - half; r < row + half; r++)
          for (let c = column - half; c < column + half; c++) this.write(c, r)
      } else {
-@@ -316,11 +335,12 @@
+@@ -316,11 +342,12 @@
        const rows = along > 0 ? [this.row + half, row + half] : [row - half, this.row - half]
        for (let r = rows[0] ?? 0; r < (rows[1] ?? 0); r++)
          for (let c = column - half; c < column + half; c++) this.write(c, r)
@@ -56,7 +90,7 @@
  
 --- a/src/game/water.test.ts
 +++ b/src/game/water.test.ts
-@@ -733,3 +733,43 @@
+@@ -733,3 +733,65 @@
    expect(position.updateRanges.every((range) => range.count > 0)).toBe(true)
    shore.dispose()
  })
@@ -98,5 +132,27 @@
 +    expect(card).toEqual(data)
 +    if (frame === 100) expect(sent).toBeLessThanOrEqual(size * 4 * 3)
 +  }
++  shore.dispose()
++})
++
++test('the shore map waits one frame with a step to the side when the origin moves', () => {
++  const { cell } = shoreMap
++  const { value } = originSteps
++  const shore = new ShoreDepth((x) => x * 0.1)
++  shore.update(1, 1)
++  shore.texture.onUpdate?.(shore.texture)
++  originSteps.value = value + 1
++  shore.update(1 + cell, 1 + cell)
++  expect(shore.center.x).toBe(cell / 2)
++  expect(shore.center.y).toBe(cell * 1.5)
++  expect(shore.texture.updateRanges).toHaveLength(1)
++  shore.texture.clearUpdateRanges()
++  shore.update(1 + cell, 1 + cell)
++  expect(shore.center.x).toBe(cell * 1.5)
++  expect(shore.texture.updateRanges).toHaveLength(0)
++  originSteps.value = value + 2
++  shore.update(1 + cell * 40, 1)
++  expect(shore.center.x).toBe(cell * 40.5)
++  originSteps.value = value
 +  shore.dispose()
 +})
