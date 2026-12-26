@@ -1,0 +1,26 @@
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -8,13 +8,12 @@
+   type Draw,
+   filmStripChunk,
+   filmStripTexture,
+-  leanRainChunk,
+   screenChunk,
+   ToneTable,
+   toneTableChunk,
+ } from './last-pass'
+ import { lensChunk, lensLook, lensVertex, sunOnScreen } from './lens'
+-import { lensBendAt, RainPane } from './rain-pane'
++import { lensBendAt, lensRainChunk, RainPane } from './rain-pane'
+ import { shaftLook, shaftMarch } from './shafts'
+ import { expose, Shutter, shutterUniforms } from './shutter'
+ import { skyChunk, skyLook, skyUniforms } from './sky'
+@@ -740,7 +739,7 @@
+ float viewDepth(float value) {
+   return -1.0 / (unprojection[2].w * (value * 2.0 - 1.0) + unprojection[3].w);
+ }
+-${leanRainChunk}
++${lensRainChunk}
+ void main() {
+   vec3 lensBend = ${lensBendAt('vUv', (spot) => `texture2D(depth, ${spot}).x`)};
+   vec2 sight = vUv + lensBend.xy;

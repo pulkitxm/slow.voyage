@@ -1,0 +1,21 @@
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -321,8 +321,17 @@
+ uniform float airBase;
+ ${airNoiseChunk}
+ float cloudCover(vec2 across) {
++  vec2 ground = cameraWorld[3].xz + across + sunDirection.xz / sunDirection.y * 1500.0;
++  vec2 p = ground * ${airLook.cloudScale.toFixed(6)} + vec2(cloudShadow.z * 0.0016, cloudShadow.z * 0.0006) * 0.6;
++  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
++  float total = airNoise(p) * 0.5;
++  p = turn * p * 2.03;
++  total += airNoise(p) * 0.25;
++  p = turn * p * 2.01;
++  total += airNoise(p) * 0.125;
++  total /= 0.875;
+   float cut = mix(0.79, 0.28, cloudShadow.x);
+-  return smoothstep(cut - 0.04, cut + ${airLook.cloudSoft.toFixed(2)}, texture2D(cloudField, across * cloudPlace.z + cloudPlace.xy).r);
++  return smoothstep(cut - 0.04, cut + ${airLook.cloudSoft.toFixed(2)}, total);
+ }
+ float airLobe(float cosine) {
+   vec2 falls = inversesqrt(vec2(${lobeFall(airLook.mie)}, ${lobeFall(airLook.broad)}) - vec2(${(2 * airLook.mie).toFixed(3)}, ${(2 * airLook.broad).toFixed(3)}) * cosine);

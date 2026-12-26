@@ -1,0 +1,28 @@
+--- a/src/game/last-pass.ts
++++ b/src/game/last-pass.ts
+@@ -208,23 +208,9 @@
+ uniform sampler2D filmStrip;
+ vec3 developed(vec3 color) {
+   #ifdef TONE_MAPPING
+-  color *= toneMappingExposure * ${filmLook.exposure.toFixed(4)};
+-  color = mix(vec3(dot(color, ${weights})), color, ${filmLook.inset.toFixed(4)});
+-  vec3 at = log2(max(color, 1e-9)) * ${stripScale.toFixed(9)} + ${stripOffset.toFixed(9)};
+-  vec2 red = texture2D(filmStrip, vec2(at.r, 0.5)).rg;
+-  vec2 green = texture2D(filmStrip, vec2(at.g, 0.5)).rg;
+-  vec2 blue = texture2D(filmStrip, vec2(at.b, 0.5)).rg;
+-  vec3 display = vec3(red.x, green.x, blue.x);
+-  vec3 mapped = vec3(red.y, green.y, blue.y);
+-  float tone = dot(mapped, ${weights});
+-  if (tone < ${filmLook.shadowReach.toFixed(4)}) {
+-    float keep = mix(${filmLook.shadowSaturation.toFixed(4)}, 1.0, smoothstep(0.0, ${filmLook.shadowReach.toFixed(4)}, tone));
+-    display = pow(mix(vec3(tone), mapped, keep), vec3(${filmStrip.gamma}));
+-  }
+-  return display;
+-  #else
+-  return pow(clamp(color, 0.0, 1.0), vec3(${filmStrip.gamma}));
++  color = toneMapping(color);
+   #endif
++  return pow(clamp(color, 0.0, 1.0), vec3(${filmStrip.gamma}));
+ }`
+ 
+ export const screenCurve = {

@@ -1,0 +1,35 @@
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -787,23 +787,19 @@
+   if (noon > 0.0) {
+     float noonLuma = dot(display, vec3(0.2126, 0.7152, 0.0722));
+     float leafChroma = display.g - display.b;
+-    if (leafChroma > ${noonGrade.leafFloor.toFixed(3)} && display.g > ${noonGrade.leafLead[0].toFixed(3)} * display.r) {
+-      float leaf = smoothstep(${noonGrade.leafFloor.toFixed(3)}, ${noonGrade.leafEdge.toFixed(3)}, leafChroma) * smoothstep(${noonGrade.leafLead[0].toFixed(3)}, ${noonGrade.leafLead[1].toFixed(3)}, display.g / max(display.r, 1e-3)) * solid;
+-      vec3 deep = mix(vec3(noonLuma), display * vec3(${noonGrade.leafTint.map((value) => value.toFixed(3)).join(', ')}), 1.0 + ${noonGrade.leafSaturation.toFixed(3)}) * ${noonGrade.leafDepth.toFixed(3)};
+-      display = mix(display, deep, leaf * noon);
+-    }
+-    if (solid < 1.0) {
+-      vec3 crisp = mix(vec3(noonLuma), display, 1.0 + ${noonGrade.skySaturation.toFixed(3)});
+-      crisp = mix(crisp, crisp * crisp * (3.0 - 2.0 * crisp), ${noonGrade.skyContrast.toFixed(3)}) * ${noonGrade.skyDepth.toFixed(3)};
+-      display = mix(display, crisp, (1.0 - solid) * noon);
+-    }
++    float leaf = smoothstep(${noonGrade.leafFloor.toFixed(3)}, ${noonGrade.leafEdge.toFixed(3)}, leafChroma) * smoothstep(${noonGrade.leafLead[0].toFixed(3)}, ${noonGrade.leafLead[1].toFixed(3)}, display.g / max(display.r, 1e-3)) * solid;
++    vec3 deep = mix(vec3(noonLuma), display * vec3(${noonGrade.leafTint.map((value) => value.toFixed(3)).join(', ')}), 1.0 + ${noonGrade.leafSaturation.toFixed(3)}) * ${noonGrade.leafDepth.toFixed(3)};
++    display = mix(display, deep, leaf * noon);
++    vec3 crisp = mix(vec3(noonLuma), display, 1.0 + ${noonGrade.skySaturation.toFixed(3)});
++    crisp = mix(crisp, crisp * crisp * (3.0 - 2.0 * crisp), ${noonGrade.skyContrast.toFixed(3)}) * ${noonGrade.skyDepth.toFixed(3)};
++    display = mix(display, crisp, (1.0 - solid) * noon);
+     display = mix(display, max(display, vec3(${noonGrade.floor.toFixed(3)})), noon);
+   }
+   if (haze >= 1.0) display = toned(display);
+   else if (haze > 0.0) display = mix(display, toned(display), haze);
+-  if (noon > 0.0 && solid < 1.0) {
+-    vec3 skyRay = normalize(vec3(viewPlace(vUv, 1.0)));
+-    float skyRise = dot(skyRay, viewUp);
++  if (noon > 0.0) {
++    vec4 skyRay = unprojection * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
++    float skyRise = dot(normalize(skyRay.xyz / skyRay.w), viewUp);
+     float skyBlue = smoothstep(${noonGrade.skyBlue[0].toFixed(3)}, ${noonGrade.skyBlue[1].toFixed(3)}, display.b - display.r);
+     float zenith = smoothstep(${noonGrade.zenith[0].toFixed(3)}, ${noonGrade.zenith[1].toFixed(3)}, skyRise) * skyBlue * (1.0 - solid);
+     vec3 deepSky = vec3(${noonGrade.deepSky.map((value) => value.toFixed(3)).join(', ')});

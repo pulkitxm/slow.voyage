@@ -1,0 +1,41 @@
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -332,37 +332,7 @@
+   return hazeColor * vec3(${airLook.warmth.map((share) => share.toFixed(2)).join(', ')}) + sunColor * (lobe * ${airLook.sunGlow.toFixed(2)});
+ }
+ vec3 skyBehind(vec3 ray) {
+-  float across = dot(ray.xz, ray.xz);
+-  if (ray.y < 0.0 || ray.y * ray.y < ${(airLook.skyRise ** 2).toFixed(9)} * across)
+-    ray = vec3(${(1 / Math.hypot(1, airLook.skyRise)).toFixed(9)} * inversesqrt(max(across, 1e-12)) * ray.xz, ${(airLook.skyRise / Math.hypot(1, airLook.skyRise)).toFixed(9)}).xzy;
+-  float facing = max(dot(ray, skySun), 0.0);
+-  if (facing > ${Math.min(skyLook.sunReach, skyLook.moonReach).toFixed(5)}) return skySample(ray, 0.0);
+-  float height = ray.y;
+-  float rise = 1.0 - height;
+-  float squared = rise * rise;
+-  float low = squared * squared * rise;
+-  float sunLow = 1.0 - clamp(skySun.y * 2.4, 0.0, 1.0);
+-  vec3 rim = skyHorizon;
+-  float band = 0.0;
+-  if (sunLow > 0.0) {
+-    float along = dot(normalize(ray.xz + vec2(1e-5)), normalize(skySun.xz + vec2(1e-5)));
+-    rim = mix(skyHorizon, skyTop, (0.5 - 0.5 * along) * sunLow * (1.0 - skyMoon) * smoothstep(0.02, 0.2, height) * 0.6);
+-    along = max(along, 0.0);
+-    band = along * along * along * exp(-height * 7.0) * sunLow;
+-  }
+-  vec3 color = mix(skyTop, rim, low + (0.5 - low) * squared * 0.3);
+-  float close = facing * facing;
+-  close *= close;
+-  float eighth = close * close;
+-  float sixteenth = eighth * eighth;
+-  float half32 = sixteenth * sixteenth;
+-  float near = half32 * sixteenth;
+-  float far = half32 * half32;
+-  far *= far;
+-  float tight = far * far * far * half32 * close;
+-  color += skySunColor * dot(vec4(close * facing, near, tight, band), skyHalo);
+-  if (skyHaze > 0.0) color = mix(color, skyHorizon, skyHaze * mix(1.0 - smoothstep(0.25, 0.9, height), 1.0, skyShroud));
+-  return color;
++  return skySample(normalize(vec3(ray.x, max(ray.y, ${airLook.skyRise.toFixed(3)} * length(ray.xz)), ray.z)), 0.0);
+ }
+ ${mistChunk}
+ float airThickness(float climb, float reach) {

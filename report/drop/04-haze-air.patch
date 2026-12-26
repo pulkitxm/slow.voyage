@@ -1,0 +1,93 @@
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -325,8 +325,7 @@
+   return smoothstep(cut - 0.04, cut + ${airLook.cloudSoft.toFixed(2)}, texture2D(cloudField, across * cloudPlace.z + cloudPlace.xy).r);
+ }
+ float airLobe(float cosine) {
+-  vec2 falls = inversesqrt(vec2(${lobeFall(airLook.mie)}, ${lobeFall(airLook.broad)}) - vec2(${(2 * airLook.mie).toFixed(3)}, ${(2 * airLook.broad).toFixed(3)}) * cosine);
+-  return dot(falls * falls * falls, vec2(${lobeShare(airLook.mie, airLook.sharpShare)}, ${lobeShare(airLook.broad, 1 - airLook.sharpShare)}));
++  return ${lobe(airLook.mie, airLook.sharpShare)} + ${lobe(airLook.broad, 1 - airLook.sharpShare)};
+ }
+ vec3 airTint(float lobe) {
+   return hazeColor * vec3(${airLook.warmth.map((share) => share.toFixed(2)).join(', ')}) + sunColor * (lobe * ${airLook.sunGlow.toFixed(2)});
+@@ -365,41 +364,40 @@
+   return color;
+ }
+ ${mistChunk}
+-float airThickness(float climb, float reach) {
++float airThickness(float eyeRise, float worldRise, float climb, float reach) {
+   float rise = climb * airFalloff;
+   float layer = abs(rise) > 1e-3 ? (1.0 - exp(-rise)) / rise : 1.0;
+-  float span = reach * reach / (reach + ${airLook.clear.toFixed(1)});
+-  float thickness = span * airBase * max(layer, ${airLook.floor.toFixed(2)});
+-  if (valleyHaze > 0.0) {
+-    float sunk = max(-climb - ${airLook.valleyClear.toFixed(1)}, 0.0);
+-    thickness += span * airDensity * valleyHaze * sunk / (sunk + ${airLook.valleyDeep.toFixed(1)});
+-  }
+-  if (airThin > 0.0)
+-    thickness *= mix(1.0, exp(-max(climb - ${airAloft.from.toFixed(1)}, 0.0) / ${airAloft.scale.toFixed(1)}), airThin * smoothstep(${airAloft.near.toFixed(1)}, ${airAloft.far.toFixed(1)}, reach));
+-  return thickness;
++  float span = airDensity * reach * reach / (reach + ${airLook.clear.toFixed(1)});
++  float thickness = span * exp(-max(eyeRise, 0.0) * airFalloff) * max(layer, ${airLook.floor.toFixed(2)});
++  float sunk = max(-climb - ${airLook.valleyClear.toFixed(1)}, 0.0);
++  thickness += span * valleyHaze * sunk / (sunk + ${airLook.valleyDeep.toFixed(1)});
++  return thickness * mix(1.0, exp(-max(worldRise - eyeRise - ${airAloft.from.toFixed(1)}, 0.0) / ${airAloft.scale.toFixed(1)}), airThin * smoothstep(${airAloft.near.toFixed(1)}, ${airAloft.far.toFixed(1)}, reach));
++}
++vec3 closureLight(vec3 color, vec3 view) {
++  if (closureMist.z <= 0.0) return color;
++  vec3 eye = cameraWorld[3].xyz;
++  vec3 point = (cameraWorld * vec4(view, 1.0)).xyz;
++  float gone = smoothstep(${closureFade.onset.toFixed(1)}, ${closureFade.full.toFixed(1)}, point.z - closureMist.x) * closureMist.z;
++  if (gone <= 0.0) return color;
++  return mix(color, skyColor(normalize(point - eye)), gone);
+ }
+ vec3 airLight(vec3 color, vec3 view, float share, float mirrored) {
++  vec3 world = (cameraWorld * vec4(view, 1.0)).xyz;
+   vec3 eye = cameraWorld[3].xyz;
+-  vec3 offset = mat3(cameraWorld) * view;
+-  float squared = max(dot(offset, offset), 1e-8);
+-  float nearness = inversesqrt(squared);
+-  float reach = squared * nearness;
+-  vec3 ray = offset * nearness;
+-  if (cloudShadow.y > 0.0 && sunDirection.y > 0.02)
++  vec3 offset = world - eye;
++  float reach = length(offset);
++  vec3 ray = offset / max(reach, 1e-4);
++  if (cloudShadow.y > 0.0 && sunDirection.y > 0.02) {
+     color *= 1.0 - cloudCover(offset.xz) * cloudShadow.y * share;
+-  float lobe = airLobe(dot(ray, sunDirection));
+-  vec3 thick = 1.0 - exp(scatter * (-airThickness(offset.y, reach) * (1.0 + lobe * ${airLook.mieShare.toFixed(2)})));
+-  vec3 airColor = min(airTint(lobe), skyBehind(ray));
+-  color = mix(color, airColor, min(thick, ${airLook.ceiling.toFixed(2)}) * share);
+-  if (mistBank > 0.0 && reach > ${mistLook.near.toFixed(1)}) {
+-    float sea = step(1.001, mirrored) * (1.0 - smoothstep(${mistLook.seaLevel[0].toFixed(1)}, ${mistLook.seaLevel[1].toFixed(1)}, eye.y + offset.y));
+-    color = mistLight(color, eye + offset, eye, reach, airColor, share, sea);
+   }
+-  if (closureMist.z > 0.0) {
+-    float gone = smoothstep(${closureFade.onset.toFixed(1)}, ${closureFade.full.toFixed(1)}, eye.z + offset.z - closureMist.x) * closureMist.z;
+-    if (gone > 0.0) color = mix(color, skyColor(ray), gone * share);
+-  }
+-  return color;
++  float thickness = airThickness(eye.y, world.y, offset.y, reach);
++  float cosine = dot(ray, sunDirection);
++  float lobe = airLobe(cosine);
++  vec3 thick = 1.0 - exp(-thickness * scatter * (1.0 + lobe * ${airLook.mieShare.toFixed(2)}));
++  vec3 airColor = min(airTint(lobe), skyBehind(ray));
++  color = mix(color, airColor, clamp(thick, 0.0, ${airLook.ceiling.toFixed(2)}) * share);
++  float sea = step(1.001, mirrored) * (1.0 - smoothstep(${mistLook.seaLevel[0].toFixed(1)}, ${mistLook.seaLevel[1].toFixed(1)}, world.y));
++  return mistLight(color, world, eye, reach, airColor, share, sea);
+ }
+ vec3 skyMist(vec3 color, vec3 view) {
+   vec3 eye = cameraWorld[3].xyz;
+@@ -773,7 +771,10 @@
+     if (shaftStrength > 0.0) beam = unpacked(first.ba * share.x + second.ba * share.y + third.ba * share.z + fourth.ba * share.w);
+   }
+   if (haze > 0.0) {
+-    if (depthValue < 1.0) color = airLight(color, seat, haze, scene.a);
++    if (depthValue < 1.0) {
++      color = airLight(color, seat, haze, scene.a);
++      color = mix(color, closureLight(color, seat), haze);
++    }
+     else if (mistBank > 0.0 && airAloft > 0.0) color = mix(color, skyMist(color, seat), haze);
+   }
+   color += sunColor * (beam * shaftStrength);

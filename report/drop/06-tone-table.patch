@@ -1,0 +1,41 @@
+--- a/src/game/last-pass.ts
++++ b/src/game/last-pass.ts
+@@ -161,17 +161,18 @@
+   return wanted === shown || (wanted !== 0 && Math.abs(wanted - shown) <= toneTableLook.drift)
+ }
+ 
+-const { nodes, tile } = toneTableLook
+-
+ export const toneTableChunk = `
+-uniform sampler2D toneTable;
++uniform float white;
++uniform float day;
++uniform float toe;
++uniform float golden;
++uniform float night;
++${gradeChunk}
++${dayChunk}
++${nightChunk}
++${goldenChunk}
+ vec3 toned(vec3 display) {
+-  vec3 at = clamp(display, 0.0, 1.0) * ${(nodes - 1).toFixed(1)};
+-  float slice = min(floor(at.b), ${(nodes - 2).toFixed(1)});
+-  vec2 spot = vec2((slice * ${tile.toFixed(1)} + at.r + 0.5) * ${(1 / (nodes * tile)).toFixed(12)}, (at.g + 0.5) * ${(1 / nodes).toFixed(10)});
+-  vec3 low = texture2D(toneTable, spot).rgb;
+-  vec3 high = texture2D(toneTable, vec2(spot.x + ${(1 / nodes).toFixed(10)}, spot.y)).rgb;
+-  return mix(low, high, at.b - slice);
++  return nightTone(goldenTone(dayPunch(graded(display, white), day, toe), golden), night);
+ }`
+ 
+ export const filmStrip = { cells: 1024, from: -17, to: 5, gamma: 0.4545 } as const
+--- a/src/game/cinema.ts
++++ b/src/game/cinema.ts
+@@ -855,7 +855,7 @@
+       airFalloff: { value: openAir.falloff },
+       valleyHaze: { value: openAir.valley },
+       exposureMap: this.exposure.uniform,
+-      toneTable: { value: this.table.target.texture },
++      ...this.table.material.uniforms,
+       filmStrip: { value: this.strip },
+       cloudField: { value: this.clouds.target.texture },
+       cloudPlace: { value: this.clouds.place },

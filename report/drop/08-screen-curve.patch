@@ -1,0 +1,14 @@
+--- a/src/game/last-pass.ts
++++ b/src/game/last-pass.ts
+@@ -242,10 +242,7 @@
+ 
+ export const screenChunk = `
+ vec3 encoded(vec3 display) {
+-  vec3 high = ${screenCurve.high[0].toFixed(9)} + display * (${screenCurve.high[1].toFixed(9)} + display * (${screenCurve.high[2].toFixed(9)} + display * ${screenCurve.high[3].toFixed(9)}));
+-  if (min(display.r, min(display.g, display.b)) >= ${screenCurve.knee.toFixed(7)}) return high;
+-  vec3 low = display * display * (${screenCurve.low[0].toFixed(9)} + ${screenCurve.low[1].toFixed(9)} * display);
+-  return mix(low, high, step(vec3(${screenCurve.knee.toFixed(7)}), display));
++  return linearToOutputTexel(vec4(pow(display, vec3(2.2)), 1.0)).rgb;
+ }`
+ 
+ export const leanRainChunk = `
