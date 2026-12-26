@@ -41,11 +41,15 @@ Files that arrived over the network before the game was ready, each counted once
 | canyon | 3.89 MB | 2.72 MB | 30.0 % |
 | desert | 3.95 MB | 2.79 MB | 29.4 % |
 | fjord | 4.16 MB | 2.89 MB | 30.6 % |
-| forest | 3.93 MB | 2.73 MB | 30.4 % |
+| forest | 3.88 MB | 2.73 MB | 29.7 % |
 | highlands | 4.03 MB | 2.83 MB | 29.8 % |
 | jungle | 3.95 MB | 2.79 MB | 29.5 % |
 
-The title holds. The pictures and models alone are 40 to 41 percent smaller.
+The title holds: 29.4 to 30.6 percent in every landscape. The files on disk give the same. The pictures and models of the first scene alone are 40 to 41 percent smaller.
+
+In forest one file of 0.04 MB, a person, came just before ready on land/16 and just after it on land/19. It is left out of both. With it land/16 has 3.93 MB.
+
+The table in docs/performance.md still holds within 2 percent, and its share saved is right. Its numbers are 0.02 to 0.07 MB low. first-files-table.patch puts in the measured numbers and adds the three landscapes that were missing. It applies on land/19 and 20.
 
 ## a, c, d, e
 
