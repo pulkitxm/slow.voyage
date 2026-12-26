@@ -95,6 +95,21 @@ The car stands still in all of them. The two pictures of one landscape can be up
 
 Worth knowing: the light on the hills is not promised. The page waits up to 0.7 s for its helper, then works on the light itself for up to 0.4 s, then opens without it. While other tests kept the machine very busy, the light was missing in the first frame in 2 of 4 starts of land/17 (alpine and fjord), and it was still missing 30 frames later. On land/16 it was missing in 3 of 3 under the same load. So land/17 is not worse here, but a very slow machine can still see the light come in late.
 
-## c, e
+## e. Uploads while driving on land/19
+
+scripts/upload-log.ts, two minutes at 200 km/h, self-driving, two landscapes at a time, --check=60. The script ended without an error.
+
+| Landscape | Largest frame of all | Largest after 5 s | Frames over 1 MB, all | Frames over 1 MB after 5 s | Draws checked | Stale values | Programs made after 5 s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| forest | 4.95 MB | 0.94 MB | 3 | 0 | 70477 | 0 | 0 |
+| jungle | 5.05 MB | 0.91 MB | 2 | 0 | 69858 | 0 | 0 |
+| desert | 4.77 MB | 0.86 MB | 2 | 0 | 50033 | 0 | 0 |
+| fjord | 5.06 MB | 1.14 MB | 6 | 4 | 59842 | 0 | 0 |
+
+The largest frame is always frame 9, in the first moments after the start.
+
+The fjord breaks the rule of docs/performance.md that no frame of a drive sends more than 1 MB. It does so in 4 of 6900 frames after 5 s: 1.03, 1.14, 1.03 and 1.08 MB, at frames 3013, 3318, 3522 and 5530. No single part is at fault. Several come together in one frame: the shore map (0.26 MB), the water film (0.15 to 0.18 MB), and either new ground (about 0.4 MB) or tyre marks and particles, which are sent whole when the origin moves (0.21 MB). Nothing was changed.
+
+## c
 
 Not ended.
