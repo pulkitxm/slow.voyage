@@ -29,7 +29,13 @@ The self-driving car, the overtaking view, the people and animals and the stones
 
 ### Runs of land/18 in one process
 
-Running.
+`bun test --timeout 60000 src scripts`, limit 30 minutes. More runs are going.
+
+| Run | Result |
+| --- | --- |
+| 1 | hung in rock-shapes.test.ts after 2414 passed. Every case that loads a model waited 60 s. Stopped by hand after 19 minutes to look into the process |
+| 2 | the same place, 2414 passed, 16 cases ran into their 60 s before the limit of 30 minutes |
+
 
 ## b. Bytes until the first drive
 
