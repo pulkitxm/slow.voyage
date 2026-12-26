@@ -73,6 +73,21 @@ In forest one file of 0.04 MB, a person, came just before ready on land/16 and j
 
 The table in docs/performance.md still holds within 2 percent, and its share saved is right. Its numbers are 0.02 to 0.07 MB low. first-files-table.patch puts in the measured numbers and adds the three landscapes that were missing. It applies on land/19 and 20.
 
-## c, d, e
+## d. First drawn frame after the start on land/17
+
+The page was stopped after exactly one drawn frame after Start, on the real clock, and looked at. first-frame.jpg shows land/16 left and land/17 right: fjord in rain, alpine in clear weather, highlands in rain.
+
+| In the first frame of land/17 | Result |
+| --- | --- |
+| Shore of the fjord | there, its depth map is ready |
+| Puddles | there |
+| Map | there, with road, water and heights |
+| Light on the hills | there in 12 of 12 starts on a quiet machine |
+
+The car stands still in all of them. The two pictures of one landscape can be up to 3 m apart, because the car rolls behind the cover until Start. So they are for looking, not for counting pixels.
+
+Worth knowing: the light on the hills is not promised. The page waits up to 0.7 s for its helper, then works on the light itself for up to 0.4 s, then opens without it. With the machine under heavy load on purpose the light was missing in the first frame in 2 of 4 starts of land/17 (alpine and fjord), and it was still missing 30 frames later. On land/16 it was missing in 3 of 3 under the same load. So land/17 is not worse here, but a very slow machine can still see the light come in late.
+
+## c, e
 
 Not ended.
