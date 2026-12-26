@@ -37,7 +37,8 @@ test('the smear spreads its taps by its length in pixels, jitters them per pixel
     expose('inputBuffer', 'uv', 'depth'),
   ]) {
     expect(source).toContain('textureSize(')
-    expect(source).toContain('if (i >= count) break;')
+    expect(source).toContain('for (int left = count; left > 0; left -= 2) {')
+    expect(source).toContain('vec2 stride = smear / float(count);')
     expect(source).toContain('grain(gl_FragCoord.xy)')
     expect(source).toContain('if (travel > 0.00055) {')
     expect(source).not.toContain('travel < 0.60')
@@ -50,10 +51,12 @@ test('beside the car, road blur ignores anything standing higher than the road i
     expose('source', 'sight', 'depthValue'),
     expose('inputBuffer', 'uv', 'depth'),
   ]) {
-    expect(source).toContain('float overhead = beside ? local.y + 0.11 : 1000.0;')
-    const rejected = source.indexOf('step(dot(rise, seen) / dot(away, seen), overhead)')
-    expect(rejected).toBeGreaterThan(-1)
-    expect(rejected).toBeLessThan(source.indexOf('gathered += '))
+    expect(source).toContain('float overhead = aside < 2.0 ? local.y + 0.11 : 1000.0;')
+    const tests = source.split('probe >= gate && probe * fall + ').length - 1
+    expect(tests).toBe(3)
+    expect(source.indexOf('ahead = probe >= gate')).toBeLessThan(source.indexOf('gathered += '))
+    for (const part of source.split('gathered += ').slice(0, -1))
+      expect(part.trimEnd().endsWith('if (keep) {')).toBe(true)
   }
 })
 
@@ -83,4 +86,63 @@ test('the still box holds mirrors that reach past the listed body width', () => 
   shutter.track(new THREE.Group(), 0, width, 2.3, 2.2, 2, suspension)
   expect(shutter.bounds.x).toBeGreaterThanOrEqual(width + 0.3)
   expect(shutter.bounds.z).toBeGreaterThanOrEqual(2.3 + 0.4)
+})
+
+test('the straight line test for a tap agrees with the real depth and height it stands for', () => {
+  const source = expose('source', 'sight', 'depthValue')
+  for (const line of [
+    'vec2 edge = vec2(slope.x - slope.y, 1.0) * (0.5 / slope.x);',
+    'float gate = reach > 0.0 ? edge.y / reach + edge.x : 0.0;',
+    'vec2 across = 2.0 * rise.xy * vec2(unprojection[0].x, unprojection[1].y);',
+    'float level = dot(rise.xy, unprojection[3].xy) - rise.z - 0.5 * (across.x + across.y);',
+    'float under = subjectFrame[3].y - overhead;',
+    'float fall = under * (2.0 * slope.x);',
+    'float lift = dot(across, spot) + (level + under * (slope.y - slope.x));',
+    'float climb = dot(across, stride);',
+    'float between = lift + climb;',
+    'float hop = climb * 2.0;',
+  ])
+    expect(source).toContain(line)
+  const camera = new THREE.PerspectiveCamera(58, 1.7, 0.1, 2600)
+  camera.setViewOffset(1000, 600, 13, -7, 1000, 600)
+  camera.position.set(3, 4, 9)
+  camera.lookAt(0, 1, -20)
+  camera.updateMatrixWorld()
+  const subject = new THREE.Matrix4().makeRotationY(0.3).setPosition(1, 0.4, -2).invert()
+  const frame = new THREE.Matrix4().multiplyMatrices(subject, camera.matrixWorld)
+  const u = camera.projectionMatrixInverse.elements as number[]
+  const f = frame.elements as number[]
+  const at = (list: number[], index: number) => list[index] as number
+  const slope = [at(u, 11), at(u, 15)] as const
+  const edge = [((slope[0] - slope[1]) * 0.5) / slope[0], 0.5 / slope[0]] as const
+  const rise = [at(f, 1), at(f, 5), at(f, 9)] as const
+  const across = [2 * rise[0] * at(u, 0), 2 * rise[1] * at(u, 5)] as const
+  const level = rise[0] * at(u, 12) + rise[1] * at(u, 13) - rise[2] - 0.5 * (across[0] + across[1])
+  let near = 0
+  let high = 0
+  for (let index = 0; index < 4000; index++) {
+    const spot = [(index * 0.6180339) % 1, (index * 0.7548777) % 1] as const
+    const metres = 0.4 + 900 * ((index * 0.5698403) % 1) ** 4
+    const probe =
+      new THREE.Vector3(0, 0, -metres).applyMatrix4(camera.projectionMatrix).z * 0.5 + 0.5
+    const seen = new THREE.Vector3(spot[0] * 2 - 1, spot[1] * 2 - 1, probe * 2 - 1).applyMatrix4(
+      camera.projectionMatrixInverse,
+    )
+    const height = seen.clone().applyMatrix4(frame).y
+    for (const reach of [0.5, 3, 40]) {
+      if (Math.abs(metres - reach) < 0.01) continue
+      const gate = edge[1] / reach + edge[0]
+      expect(probe >= gate).toBe(metres >= reach)
+      if (metres >= reach) near++
+    }
+    for (const overhead of [0.11, 1.4, shutterLook.ceiling]) {
+      if (Math.abs(height - overhead) < 0.02) continue
+      const under = at(f, 13) - overhead
+      const lift = across[0] * spot[0] + across[1] * spot[1] + level + under * (slope[1] - slope[0])
+      expect(probe * under * 2 * slope[0] + lift <= 0).toBe(height <= overhead)
+      if (height <= overhead) high++
+    }
+  }
+  expect(near).toBeGreaterThan(1000)
+  expect(high).toBeGreaterThan(1000)
 })
