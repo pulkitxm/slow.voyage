@@ -35,6 +35,7 @@ The self-driving car, the overtaking view, the people and animals and the stones
 | --- | --- |
 | 1 | hung in rock-shapes.test.ts after 2414 passed. Every case that loads a model waited 60 s. Stopped by hand after 19 minutes to look into the process |
 | 2 | the same place, 2414 passed, 16 cases ran into their 60 s before the limit of 30 minutes |
+| 3 and 4, side by side | the same place, 2414 passed, stopped by the limit of 30 minutes |
 
 
 ## b. Bytes until the first drive
