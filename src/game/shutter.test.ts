@@ -91,13 +91,16 @@ test('the still box holds mirrors that reach past the listed body width', () => 
 test('the straight line test for a tap agrees with the real depth and height it stands for', () => {
   const source = expose('source', 'sight', 'depthValue')
   for (const line of [
-    'vec2 edge = vec2(slope.x - slope.y, 1.0) * (0.5 / slope.x);',
-    'float gate = reach > 0.0 ? edge.y / reach + edge.x : 0.0;',
+    'float brink = slope.x + slope.y;',
+    'vec2 edge = vec2(-brink, 1.0) * (0.5 / slope.x);',
+    'float gate = reach > 0.0 ? edge.y / reach + edge.x : -1.0;',
     'vec2 across = 2.0 * rise.xy * vec2(unprojection[0].x, unprojection[1].y);',
     'float level = dot(rise.xy, unprojection[3].xy) - rise.z - 0.5 * (across.x + across.y);',
     'float under = subjectFrame[3].y - overhead;',
     'float fall = under * (2.0 * slope.x);',
-    'float lift = dot(across, spot) + (level + under * (slope.y - slope.x));',
+    'float lift = dot(across, spot) + (level + under * brink);',
+    'probe = texture2D(depth, spot).x - 1.0;',
+    'probe = texture2D(depth, middle).x - 1.0;',
     'float climb = dot(across, stride);',
     'float between = lift + climb;',
     'float hop = climb * 2.0;',
@@ -114,7 +117,8 @@ test('the straight line test for a tap agrees with the real depth and height it 
   const f = frame.elements as number[]
   const at = (list: number[], index: number) => list[index] as number
   const slope = [at(u, 11), at(u, 15)] as const
-  const edge = [((slope[0] - slope[1]) * 0.5) / slope[0], 0.5 / slope[0]] as const
+  const brink = slope[0] + slope[1]
+  const edge = [(-brink * 0.5) / slope[0], 0.5 / slope[0]] as const
   const rise = [at(f, 1), at(f, 5), at(f, 9)] as const
   const across = [2 * rise[0] * at(u, 0), 2 * rise[1] * at(u, 5)] as const
   const level = rise[0] * at(u, 12) + rise[1] * at(u, 13) - rise[2] - 0.5 * (across[0] + across[1])
@@ -124,8 +128,8 @@ test('the straight line test for a tap agrees with the real depth and height it 
     const spot = [(index * 0.6180339) % 1, (index * 0.7548777) % 1] as const
     const metres = 0.4 + 900 * ((index * 0.5698403) % 1) ** 4
     const probe =
-      new THREE.Vector3(0, 0, -metres).applyMatrix4(camera.projectionMatrix).z * 0.5 + 0.5
-    const seen = new THREE.Vector3(spot[0] * 2 - 1, spot[1] * 2 - 1, probe * 2 - 1).applyMatrix4(
+      new THREE.Vector3(0, 0, -metres).applyMatrix4(camera.projectionMatrix).z * 0.5 - 0.5
+    const seen = new THREE.Vector3(spot[0] * 2 - 1, spot[1] * 2 - 1, probe * 2 + 1).applyMatrix4(
       camera.projectionMatrixInverse,
     )
     const height = seen.clone().applyMatrix4(frame).y
@@ -138,7 +142,7 @@ test('the straight line test for a tap agrees with the real depth and height it 
     for (const overhead of [0.11, 1.4, shutterLook.ceiling]) {
       if (Math.abs(height - overhead) < 0.02) continue
       const under = at(f, 13) - overhead
-      const lift = across[0] * spot[0] + across[1] * spot[1] + level + under * (slope[1] - slope[0])
+      const lift = across[0] * spot[0] + across[1] * spot[1] + level + under * brink
       expect(probe * under * 2 * slope[0] + lift <= 0).toBe(height <= overhead)
       if (height <= overhead) high++
     }

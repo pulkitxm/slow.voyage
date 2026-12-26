@@ -131,7 +131,7 @@ export function expose(texture: string, uv: string, depth: string, seat?: string
   } = shutterLook
   const depthAt = (spot: string) =>
     texture === 'source' ? `texture2D(depth, ${spot}).x` : `readDepth(${spot})`
-  const clear = (name: string, spot: string, height: string) => `probe = ${depthAt(spot)};
+  const clear = (name: string, spot: string, height: string) => `probe = ${depthAt(spot)} - 1.0;
             ${name} = probe >= gate && probe * fall + ${height} <= 0.0;`
   const point = seat
     ? `vec4 point = vec4(${seat}, 1.0);`
@@ -159,9 +159,10 @@ export function expose(texture: string, uv: string, depth: string, seat?: string
         vec2 stride = smear / float(count);
         float base = grain(gl_FragCoord.xy) - float(count) * 0.5;
         vec2 slope = vec2(unprojection[2].w, unprojection[3].w);
-        vec2 edge = vec2(slope.x - slope.y, 1.0) * (0.5 / slope.x);
+        float brink = slope.x + slope.y;
+        vec2 edge = vec2(-brink, 1.0) * (0.5 / slope.x);
         float reach = -point.z * ${nearer.toFixed(2)} - ${slack.toFixed(2)};
-        float gate = reach > 0.0 ? edge.y / reach + edge.x : 0.0;
+        float gate = reach > 0.0 ? edge.y / reach + edge.x : -1.0;
         float overhead = aside < ${beside.toFixed(1)} ? local.y + ${ground.toFixed(2)} : ${ceiling.toFixed(1)};
         vec3 rise = vec3(subjectFrame[0].y, subjectFrame[1].y, subjectFrame[2].y);
         vec2 across = 2.0 * rise.xy * vec2(unprojection[0].x, unprojection[1].y);
@@ -170,7 +171,7 @@ export function expose(texture: string, uv: string, depth: string, seat?: string
         float fall = under * (2.0 * slope.x);
         float climb = dot(across, stride);
         vec2 spot = ${uv} + stride * base;
-        float lift = dot(across, spot) + (level + under * (slope.y - slope.x));
+        float lift = dot(across, spot) + (level + under * brink);
         vec2 leap = stride * 2.0;
         float hop = climb * 2.0;
         vec3 gathered = vec3(0.0);
