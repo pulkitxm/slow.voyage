@@ -9,7 +9,7 @@ A count stands in the table only when that run has ended.
 
 ## Failures
 
-None. All four full checks passed at the first run. 17 and 20 ran alone, 18 and 19 side by side. No file had to be run again.
+None. All four full checks passed at the first run. 17 ran alone, 18 and 19 side by side, 20 beside a run of the unit tests of land/18. No file had to be run again.
 
 One warning for 19 and 20: the browser tests of land/19 fail in two cases, see part a. The full check does not run them, but the commit hook does. land/19 needs browser-tests-light-pictures.patch, or the hook will stop it.
 
@@ -31,14 +31,21 @@ The self-driving car, the overtaking view, the people and animals and the stones
 
 ### Runs of land/18 in one process
 
-`bun test --timeout 60000 src scripts`, limit 30 minutes. More runs are going.
+`bun test --timeout 60000 src scripts`, limit 30 minutes each. No run finished inside the limit, with or without the repair: this machine needs longer than that for all tests in one process.
 
 | Run | Result |
 | --- | --- |
 | 1 | hung in rock-shapes.test.ts after 2414 passed. Every case that loads a model waited 60 s. Stopped by hand after 19 minutes to look into the process |
-| 2 | the same place, 2414 passed, 16 cases ran into their 60 s before the limit of 30 minutes |
-| 3 and 4, side by side | the same place, 2414 passed, stopped by the limit of 30 minutes |
+| 2 | the same place, 2414 passed, 16 cases ran into their 60 s, stopped by the limit |
+| 3 and 4, side by side | the same place, 2414 passed, 7 and 6 cases ran into their 60 s, stopped by the limit |
+| 5 | the same place, 2414 passed, 17 cases ran into their 60 s, stopped by the limit |
+| Files in reverse order | no hang, 2589 passed, 0 failed, stopped by the limit in the slow self-driving tests, one of which took 324 s. What comes after them was not reached |
+| Usual order with leftover-documents.patch | no hang, 4013 passed, no case ran into its 60 s, well past rock-shapes.test.ts, stopped by the limit |
 
+Two other things fail only when all files share one process:
+
+- Ten cases about the finish of the cars. The same stand-in is the cause. They pass with the patch.
+- "every shared light uniform of the renderer is known". Other test files add their own entries to the shared list. It still fails with the patch. It cannot happen in the normal check.
 
 ## a. Browser tests on land/19, software renderer
 
@@ -47,7 +54,7 @@ The self-driving car, the overtaking view, the people and animals and the stones
 - "a failed terrain image shows a recoverable error": the fault message never came within 60 s.
 - "a car model and a terrain image that answer 503 once are fetched again": the terrain picture was never asked for under the expected name.
 
-Cause: the fault is in the tests, not in the game. At the lowest quality, on slow links and on the software renderer the game loads small copies of the pictures. They are still WebP, for example rock-normal-light-....webp. The tests looked for rock-normal....webp, which found both kinds. land/19 changed that to .avif, which finds only the large one. The second case chooses the lowest quality itself, so it fails on every machine, with a graphics card too.
+Cause: the fault is in the tests, not in the game. At the lowest quality, on slow links and on the software renderer the game loads small copies of the pictures. They are still WebP, for example rock-normal-light-....webp. The tests looked for rock-normal....webp, which found both kinds. land/19 changed that to .avif, which finds only the large one. The second case chooses the lowest quality itself, so it should fail on every machine, with a graphics card too. That was not tried on one.
 
 browser-tests-light-pictures.patch lets the four patterns find both kinds again, as before. It is not looser than on land/16. It applies on land/19 and 20.
 
@@ -86,7 +93,7 @@ The page was stopped after exactly one drawn frame after Start, on the real cloc
 
 The car stands still in all of them. The two pictures of one landscape can be up to 3 m apart, because the car rolls behind the cover until Start. So they are for looking, not for counting pixels.
 
-Worth knowing: the light on the hills is not promised. The page waits up to 0.7 s for its helper, then works on the light itself for up to 0.4 s, then opens without it. With the machine under heavy load on purpose the light was missing in the first frame in 2 of 4 starts of land/17 (alpine and fjord), and it was still missing 30 frames later. On land/16 it was missing in 3 of 3 under the same load. So land/17 is not worse here, but a very slow machine can still see the light come in late.
+Worth knowing: the light on the hills is not promised. The page waits up to 0.7 s for its helper, then works on the light itself for up to 0.4 s, then opens without it. While other tests kept the machine very busy, the light was missing in the first frame in 2 of 4 starts of land/17 (alpine and fjord), and it was still missing 30 frames later. On land/16 it was missing in 3 of 3 under the same load. So land/17 is not worse here, but a very slow machine can still see the light come in late.
 
 ## c, e
 
