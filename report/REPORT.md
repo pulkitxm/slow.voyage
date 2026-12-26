@@ -11,6 +11,8 @@ A count stands in the table only when that run has ended.
 
 None. All four full checks passed at the first run. 17 and 20 ran alone, 18 and 19 side by side. No file had to be run again.
 
+One warning for 19 and 20: the browser tests of land/19 fail in two cases, see part a. The full check does not run them, but the commit hook does. land/19 needs browser-tests-light-pictures.patch, or the hook will stop it.
+
 ## The case that hung for 600 seconds
 
 Found, and it can be repeated at will. It is not a loop in the game. It is a fault of the tests, and most of it is older than land/18.
@@ -38,6 +40,17 @@ The self-driving car, the overtaking view, the people and animals and the stones
 | 3 and 4, side by side | the same place, 2414 passed, stopped by the limit of 30 minutes |
 
 
+## a. Browser tests on land/19, software renderer
+
+12 passed, 2 failed, 91 expectations. The tests took 188 s, the limit of the script is 360 s. No limit was changed. The machine did nothing else.
+
+- "a failed terrain image shows a recoverable error": the fault message never came within 60 s.
+- "a car model and a terrain image that answer 503 once are fetched again": the terrain picture was never asked for under the expected name.
+
+Cause: the fault is in the tests, not in the game. At the lowest quality, on slow links and on the software renderer the game loads small copies of the pictures. They are still WebP, for example rock-normal-light-....webp. The tests looked for rock-normal....webp, which found both kinds. land/19 changed that to .avif, which finds only the large one. The second case chooses the lowest quality itself, so it fails on every machine, with a graphics card too.
+
+browser-tests-light-pictures.patch lets the four patterns find both kinds again, as before. It is not looser than on land/16. It applies on land/19 and 20.
+
 ## b. Bytes until the first drive
 
 Files that arrived over the network before the game was ready, each counted once, compressed as the server sends them, first visit, summer, 20 Mbps, scripts/start-line.ts. One run each.
@@ -58,6 +71,6 @@ In forest one file of 0.04 MB, a person, came just before ready on land/16 and j
 
 The table in docs/performance.md still holds within 2 percent, and its share saved is right. Its numbers are 0.02 to 0.07 MB low. first-files-table.patch puts in the measured numbers and adds the three landscapes that were missing. It applies on land/19 and 20.
 
-## a, c, d, e
+## c, d, e
 
 Not ended.
