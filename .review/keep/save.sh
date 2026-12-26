@@ -1,0 +1,1 @@
+git add -A src scripts docs && git add -f .review/keep && id=$(git stash create snapshot) && [ -n "$id" ] && timeout 120 git push -q -f origin "$id:refs/heads/work/glow-lean-save"; git reset -q -- .review/keep; git log -1 --format=%B "$id"; date

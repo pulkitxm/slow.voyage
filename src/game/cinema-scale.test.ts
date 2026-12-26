@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
 import { CinematicPipeline, passLayout } from './cinema'
+import { levelLayout } from './glow'
 
 const drawing = { width: 2937, height: 1700 }
 
@@ -22,9 +23,12 @@ function renderer() {
 }
 
 function passTargets(cinema: CinematicPipeline) {
-  return ['bloom', 'rise', 'occlusion'].flatMap(
-    (name) => Reflect.get(cinema, name) as THREE.WebGLRenderTarget[],
-  )
+  return ['rough', 'smooth', 'quarter', 'levels', 'spread'].map((name) => {
+    const held = Reflect.get(cinema, name) as
+      | THREE.WebGLRenderTarget
+      | { target: THREE.WebGLRenderTarget }
+    return 'target' in held ? held.target : held
+  })
 }
 
 function drawn(scale: number) {
@@ -40,16 +44,11 @@ const sizes = (targets: THREE.WebGLRenderTarget[]) =>
 function mainLayout(scale: number) {
   const width = Math.max(1, Math.round(drawing.width * scale))
   const height = Math.max(1, Math.round(drawing.height * scale))
-  const bloom: number[][] = []
-  let w = width
-  let h = height
-  for (let level = 0; level < 5; level++) {
-    w = Math.max(1, Math.floor(w / 2))
-    h = Math.max(1, Math.floor(h / 2))
-    bloom.push([w, h])
-  }
-  const half = [Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))]
-  return [...bloom, ...bloom.slice(0, 4), half, half]
+  const half = (size: number) => Math.max(1, Math.floor(size / 2))
+  const joined = [half(width), half(height)]
+  const quarter = [half(half(width)), half(half(height))] as [number, number]
+  const levels = levelLayout(...quarter)
+  return [joined, joined, quarter, [levels.width, levels.height], quarter]
 }
 
 function settle(cinema: CinematicPipeline) {
@@ -98,7 +97,7 @@ test('once settled, every scale lays the targets out exactly as before', () => {
 
 test('a new drawing size, going bare and resting lay the pass targets out at once', () => {
   const cinema = drawn(0.8)
-  const bloom = (Reflect.get(cinema, 'bloom') as THREE.WebGLRenderTarget[])[0]
+  const bloom = passTargets(cinema)[0]
   const half = (scale: number) => Math.floor(Math.round(drawing.width * scale) / 2)
   expect(bloom?.width).toBe(half(0.8))
   cinema.bare = true
