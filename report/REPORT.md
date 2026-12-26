@@ -3,7 +3,7 @@
 | Step | Commit | Tree | Unit tests | Offline tests | Minutes | State |
 | --- | --- | --- | --- | --- | --- | --- |
 | 11 land/11-post-lean | d332606fd574 | 45bfd52979496bf6f0c720bcdcdca98c70a96faf | 5010 passed, 0 failed | 14 passed, 0 failed | 15 | ready to land |
-| 12 land/12-upload-spikes | e733bc06f5f6 | 671bb68eda6eb1fb6bbd14756f2cb502146e1b6c | 5038 passed, 0 failed | 14 passed, 0 failed | 15 | ready to land, see part a |
+| 12 land/12-upload-spikes | e733bc06f5f6 | 671bb68eda6eb1fb6bbd14756f2cb502146e1b6c | 5038 passed, 0 failed | 14 passed, 0 failed | 15 | checks passed, but the 1 MB limit does not hold, see part a |
 
 ## What failed and why
 
@@ -14,15 +14,15 @@ Step 10 is on main now as 216a02b54715. Its tree is the same as the one these tw
 
 scripts/upload-log.ts with --check=60, 120 s at 200 km/h, by day, seed 42, two lanes. All numbers count from 5 s on, 6900 frames for each landscape.
 
-| Landscape | Largest frame | Frames over 1 MB | Largest with both patches | Over 1 MB with both patches | Stale values | Programs made |
+| Landscape | Largest frame | Frames over 1 MB | Largest with the three patches | Over 1 MB with the three patches | Stale values | Programs made |
 | --- | --- | --- | --- | --- | --- | --- |
-| alpine | 1.44 MB | 189 | 0.76 MB | 0 | 0 | 0 |
-| canyon | 1.59 MB | 571 | 0.93 MB | 0 | 0 | 0 |
-| desert | 1.50 MB | 1461 | 0.91 MB | 0 | 0 | 0 |
+| alpine | 1.44 MB | 189 | 0.71 MB | 0 | 0 | 0 |
+| canyon | 1.59 MB | 571 | 0.83 MB | 0 | 0 | 0 |
+| desert | 1.50 MB | 1461 | 0.81 MB | 0 | 0 | 0 |
 | fjord | 1.15 MB | 6 | 0.89 MB | 0 | 0 | 0 |
-| forest | 1.11 MB | 1 | 0.86 MB | 0 | 0 | 0 |
+| forest | 1.11 MB | 1 | 0.94 MB | 0 | 0 | 0 |
 | highlands | 0.99 MB | 0 | 0.72 MB | 0 | 0 | 0 |
-| jungle | 1.05 MB | 3 | 0.79 MB | 0 | 0 | 0 |
+| jungle | 1.05 MB | 3 | 0.83 MB | 0 | 0 | 0 |
 
 Stale values and programs are 0 with and without the patches. No frame met missing ground.
 
@@ -33,13 +33,29 @@ The title of step 12, no frame over 1 MB, is not true on this base in six of sev
 - water.film: with no shoreline near, the outline queues a range of length 0. WebGL reads length 0 as "all that follows". So the whole buffer of 0.59 MB is sent for almost every new 3 m, and nothing of it is drawn. This made nearly all of the frames over 1 MB.
 - water.shore: the depth map of 0.26 MB is sent whole for every 3 m, though only one or two rows are new.
 
-Two patches lie beside this report. Nothing of them is committed. Apply them in this order on land/12-upload-spikes:
+### The patches
+
+Three patches lie beside this report. Nothing of them is committed. Apply them on land/12-upload-spikes in this order:
 
 1. water-film.patch: one line and one test. It sends nothing when there is no shoreline. It also applies alone, and on step 10.
 2. water-shore.patch: sends only the new rows of the map. A step to the side still sends it whole, takes that off the budget of the queue, and waits one frame when the origin moves. Two tests. It needs the first patch and step 12.
+3. far-shadows.patch: for the far shadows below. It also applies alone. One test, which fails without the change.
 
-With only the first patch and the row part of the second, five frames were still over 1 MB. The last part of the second patch removes them.
-Tested with both: water.test.ts 38 passed and 0 failed, types and lint pass for the two files, the seven drives above, and stills of fjord and highlands by day that match step 12 in every pixel. The full check was not run with the patches.
+Drives of 300 s, 17,700 frames each:
+
+| Landscape | Largest frame | Over 1 MB | Largest with patches | Over 1 MB with patches | Highest shadow place | Highest place with patches |
+| --- | --- | --- | --- | --- | --- | --- |
+| forest | 1.63 MB | 51 | 1.24 MB | 4 | 49,138 | 19,458 |
+| jungle | 1.65 MB | 38 | 1.20 MB | 3 | 49,147 | 31,783 |
+
+So the patches do not make the limit hold in every frame of a long drive. In jungle one frame still sends 1.02 MB of far shadows, because tiles that come into the middle of a closed list push the others on. In forest the far shores (three lists of 0.15 MB at once) and far shadows meet in the same frame.
+No stale values in these drives either.
+
+Tested with all three: 609 passed and 0 failed in the 31 test files about water, shadows, terrain and uploads, and the drives above. Types and lint pass for the changed files. Stills of fjord and highlands by day with the two water patches match step 12 in every pixel. No stills were taken with the third patch. The full check and the browser tests were not run with the patches.
+
+### A late program
+
+In the 300 s drive in forest one program was made at frame 13,356, after 222 s, for a MeshStandardMaterial. It comes with and without the patches. Whether step 10 does the same was not tested. In 120 s no program was made late in any landscape.
 
 ### Far shadows
 
@@ -58,7 +74,7 @@ Room is 49,152 places. "Used" counts real shadows. "Highest place" is the end of
 The room is enough: at most half is used, and it never grew. In 120 s shadows send at most about 0.42 MB in a frame.
 But the list does not close up while driving. New tiles go to the end until the room is full, and then gaps are filled. In jungle that happened after 104 s. From then on about 49,000 places are drawn for 15,000 shadows. On step 10 it was 15,508 at most, in 30 s. An empty place costs four corners and no pixels, so it should be cheap, but look at it on a real graphics card in jungle and forest.
 
-A longer drive of 300 s in jungle and forest shows more. From about 7300 frames on, when the list fills the room, gaps must be closed by moving many shadows at once. Then far shadows alone send up to 1.07 MB in a frame in jungle and 0.78 MB in forest. Over 1 MB in all, water included: 38 of 17,700 frames in jungle, 51 in forest, largest 1.65 MB. Most used in jungle was 24,020. The room did not grow. This is in the code of step 12. A patch is being prepared.
+A longer drive of 300 s in jungle and forest shows more. From about 7300 frames on, when the list fills the room, gaps must be closed by moving many shadows at once. Then far shadows alone send up to 1.07 MB in a frame in jungle and 0.78 MB in forest. Over 1 MB in all, water included: 38 of 17,700 frames in jungle, 51 in forest, largest 1.65 MB. Most used in jungle was 24,020. The room did not grow. This is in the code of step 12. far-shadows.patch closes the list at each origin step, inside the copy that is sent ahead anyway.
 
 ### Waterfalls
 
@@ -76,7 +92,7 @@ The drives passed waterfalls in alpine, fjord, forest and jungle. There is none 
 | highlands | 117 | 117 | 119 | 435 to 569 |
 | jungle | 138 | 145 | 146 | 511 to 759 |
 
-Buffers in MB, counted from what is made and thrown away. They stay level, so there is no leak in two minutes.
+Buffers in MB, counted from what is made and thrown away. In 300 s they reached 153 MB in jungle and 129 MB in forest, up from 138 and 114 at 10 s. Script memory swings with the collector and ended near its highest there, 978 and 1166 MB. The script itself keeps a log that grows, so this is no proof of a leak, but it was not ruled out.
 Against step 10 in the first 30 s, step 12 holds more buffers, because of the larger rooms and the second copies: alpine 131 against 97 MB, forest 117 against 93, jungle 140 against 103, fjord 124 against 107.
 Textures change between about 140 and 185 pieces with the landscape and the cast. Their bytes were not measured.
 
@@ -114,13 +130,14 @@ The stills compare both steps together, not each alone. The Ultra level was not 
 - Each still was taken 4 s after the start, because the software renderer needs minutes for one picture.
 - The builds for a and c were made with VITE_EXPOSE_VOYAGE=yes and --minify false, as docs/performance.md says.
 - Bun here is 1.4.5. The project names 1.4.2.
-- The four landing branches were not changed. Files outside the list: none.
+- Both the limit of 1 MB and the numbers for it are from bytes, not times. How long such a frame takes was not measured.
+- The landing branches were not changed. Files outside the list: none.
 
 ## Not tested
 
 - Real frame times. This machine has no graphics card.
 - The Ultra level in stills, and stills later on the road or at an origin step.
-- The full check and the browser tests with the two patches.
+- The full check and the browser tests with the patches.
 
 ## Worth a look on a real graphics card
 
