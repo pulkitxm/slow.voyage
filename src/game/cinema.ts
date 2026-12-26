@@ -2,6 +2,14 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { type AtmosphereProfile, openAir } from './atmosphere'
 import { ExposureMeter, exposureChunk } from './exposure'
+import {
+  gatherFragment,
+  glowTaps,
+  levelLayout,
+  levelQuads,
+  levelsFragment,
+  levelsVertex,
+} from './glow'
 import { dayLook, goldenAmount, gradeLut, rainShare } from './grade'
 import {
   CloudField,
@@ -416,8 +424,6 @@ export const hazeLayer = {
   occlusionMatch: 0.012,
 } as const
 
-export const bloomTaps = { shrink: 0.75, grow: 0.577 } as const
-
 export const packChunk = `
 vec2 packed(float value) {
   float whole = floor(clamp(value, 0.0, 1.0) * 65535.0 + 0.5);
@@ -448,7 +454,7 @@ export const cinemaLook = {
   shutterOpen: 0.011,
 } as const
 
-export function brightFragment(sampler: string) {
+export function brightChunk(sampler: string) {
   return `
 uniform sampler2D ${sampler};
 uniform vec2 texel;
@@ -463,14 +469,21 @@ vec4 glint(vec2 uv) {
   float weight = 1.0 / (1.0 + level * solid * ${cinemaLook.bloomCalm.toFixed(2)});
   return vec4(color * weight, weight);
 }
-void main() {
+vec3 brightLight() {
   vec4 total = glint(vUv + texel * vec2(-1.0, -1.0)) + glint(vUv + texel * vec2(1.0, -1.0)) +
     glint(vUv + texel * vec2(-1.0, 1.0)) + glint(vUv + texel * vec2(1.0, 1.0));
   vec3 color = total.rgb / total.a;
   float level = max(color.r, max(color.g, color.b));
   float soft = clamp(level - threshold + knee, 0.0, 2.0 * knee);
   soft = soft * soft / (4.0 * knee + 1e-4);
-  gl_FragColor = vec4(color * max(soft, level - threshold) / max(level, 1e-4) * vec3(${lensLook.halation.map((value) => value.toFixed(2)).join(', ')}), 1.0);
+  return color * max(soft, level - threshold) / max(level, 1e-4) * vec3(${lensLook.halation.map((value) => value.toFixed(2)).join(', ')});
+}`
+}
+
+export function brightFragment(sampler: string) {
+  return `${brightChunk(sampler)}
+void main() {
+  gl_FragColor = vec4(brightLight(), 1.0);
 }`
 }
 
@@ -527,11 +540,37 @@ function glowBuffer() {
   return buffer(THREE.HalfFloatType)
 }
 
-function layer() {
-  const target = buffer(THREE.UnsignedByteType)
-  target.texture.minFilter = target.texture.magFilter = THREE.NearestFilter
-  return target
+function joined() {
+  const target = new THREE.WebGLRenderTarget(1, 1, { count: 2, depthBuffer: false })
+  const [glow, shade] = target.textures as [THREE.Texture, THREE.Texture]
+  glow.type = THREE.HalfFloatType
+  glow.minFilter = glow.magFilter = THREE.LinearFilter
+  shade.minFilter = shade.magFilter = THREE.NearestFilter
+  return { target, glow, shade }
 }
+
+const joinedOutputs = `
+layout(location = 0) out highp vec4 glowLight;
+layout(location = 1) out highp vec4 shadeLayer;`
+
+function join(material: THREE.ShaderMaterial) {
+  material.glslVersion = THREE.GLSL3
+  return material
+}
+
+const softenSteps = [-3, -1, 0, 1, 3]
+
+export const softenTaps = softenSteps.flatMap((x, column) =>
+  softenSteps.flatMap((y, row) =>
+    (column + row) % 2 || (x === 0 && y === 0) ? [] : [[x, y, x === 0 || y === 0 ? 2 : 1]],
+  ),
+)
+
+const occlusionTurns = Array.from({ length: hazeLayer.occlusionTaps }, (_, index) => {
+  const reach = Math.sqrt((index + 0.5) / hazeLayer.occlusionTaps)
+  const angle = index * 2.3999632
+  return `vec2(${(Math.cos(angle) * reach).toFixed(7)}, ${(Math.sin(angle) * reach).toFixed(7)})`
+}).join(', ')
 
 export class CinematicPipeline {
   scene = new THREE.WebGLRenderTarget(1, 1, {
@@ -539,9 +578,11 @@ export class CinematicPipeline {
     samples: cinemaLook.samples,
     depthTexture: new THREE.DepthTexture(1, 1),
   })
-  private bloom = Array.from({ length: cinemaLook.bloomLevels }, glowBuffer)
-  private rise = Array.from({ length: cinemaLook.bloomLevels - 1 }, glowBuffer)
-  private occlusion = [layer(), layer()]
+  private rough = joined()
+  private smooth = joined()
+  private quarter = glowBuffer()
+  private levels = glowBuffer()
+  private spread = glowBuffer()
   private size = new THREE.Vector2()
   private laid = { width: 0, height: 0 }
   private laidDrawing = new THREE.Vector2()
@@ -567,138 +608,161 @@ export class CinematicPipeline {
   private tones = { white: 0, day: 0, toe: 0, golden: 0, night: 0 }
   private eye = new THREE.Vector3()
   private frame = 0
-  private bright = pass(brightFragment('source'), {
-    source: { value: null },
-    texel: { value: new THREE.Vector2() },
-    threshold: { value: cinemaLook.bloomThreshold },
-    knee: { value: cinemaLook.bloomKnee },
-  })
   private shrink = pass(
     `
 uniform sampler2D source;
 uniform vec2 texel;
 varying vec2 vUv;
 void main() {
-  vec2 far = texel * ${bloomTaps.shrink.toFixed(3)};
+  vec2 far = texel * ${glowTaps.shrink.toFixed(3)};
   vec3 color = texture2D(source, vUv - far).rgb + texture2D(source, vUv + far).rgb;
   color += texture2D(source, vUv + vec2(far.x, -far.y)).rgb + texture2D(source, vUv + vec2(-far.x, far.y)).rgb;
   gl_FragColor = vec4(color * 0.25, 1.0);
 }`,
     { source: { value: null }, texel: { value: new THREE.Vector2() } },
   )
-  private grow = pass(
-    `
-uniform sampler2D source;
-uniform sampler2D detail;
-uniform vec2 texel;
-varying vec2 vUv;
-void main() {
-  vec2 far = texel * ${bloomTaps.grow.toFixed(3)};
-  vec3 color = texture2D(source, vUv - far).rgb + texture2D(source, vUv + far).rgb;
-  color += texture2D(source, vUv + vec2(far.x, -far.y)).rgb + texture2D(source, vUv + vec2(-far.x, far.y)).rgb;
-  gl_FragColor = vec4(color * 0.25 + texture2D(detail, vUv).rgb, 1.0);
-}`,
+  private places = Array.from({ length: glowTaps.small }, () => new THREE.Vector4())
+  private inner = Array.from({ length: glowTaps.small }, () => new THREE.Vector4())
+  private descend = pass(
+    levelsFragment,
     {
-      source: { value: null },
-      detail: { value: null },
+      source: { value: this.quarter.texture },
       texel: { value: new THREE.Vector2() },
+      places: { value: this.places },
     },
+    false,
+    levelsVertex,
   )
-  private veil = pass(
-    `
+  private gather = pass(gatherFragment, {
+    source: { value: this.levels.texture },
+    detail: { value: this.quarter.texture },
+    texel: { value: new THREE.Vector2() },
+    places: { value: this.places },
+    inner: { value: this.inner },
+  })
+  private veil = join(
+    pass(
+      `${joinedOutputs}
+${brightChunk('lit')}
 uniform sampler2D depth;
 uniform mat4 projection;
 uniform mat4 unprojection;
-uniform vec2 texel;
+uniform vec2 cell;
 uniform float radius;
 uniform vec2 fade;
 uniform float beams;
-varying vec2 vUv;
-${depthSpot}
+const vec2 turns[${hazeLayer.occlusionTaps}] = vec2[](${occlusionTurns});
 ${packChunk}
 ${shaftMarch(hazeLayer.shaftSteps)}
-vec3 viewPosition(vec2 uv) {
-  vec2 spot = depthSpot(uv);
-  vec4 clip = vec4(spot * 2.0 - 1.0, texture2D(depth, spot).x * 2.0 - 1.0, 1.0);
-  vec4 view = unprojection * clip;
-  return view.xyz / view.w;
+vec3 viewPosition(vec2 spot, float value) {
+  vec2 across = vec2(unprojection[0].x, unprojection[1].y) * (spot * 2.0 - 1.0) + unprojection[3].xy;
+  return vec3(across, -1.0) / (unprojection[2].w * (value * 2.0 - 1.0) + unprojection[3].w);
+}
+vec3 viewAt(vec2 uv, vec2 grid) {
+  vec2 spot = (floor(uv * grid) + 0.5) / grid;
+  return viewPosition(spot, texture2D(depth, spot).x);
 }
 float grain(vec2 pixel) {
   return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
-float openness(vec3 origin, float distance, float turn) {
-  vec3 right = viewPosition(vUv + vec2(texel.x, 0.0)) - origin;
-  vec3 left = origin - viewPosition(vUv - vec2(texel.x, 0.0));
-  vec3 up = viewPosition(vUv + vec2(0.0, texel.y)) - origin;
-  vec3 down = origin - viewPosition(vUv - vec2(0.0, texel.y));
+float openness(vec3 origin, float distance, float turn, vec2 grid) {
+  vec3 right = viewAt(vUv + vec2(cell.x, 0.0), grid) - origin;
+  vec3 left = origin - viewAt(vUv - vec2(cell.x, 0.0), grid);
+  vec3 up = viewAt(vUv + vec2(0.0, cell.y), grid) - origin;
+  vec3 down = origin - viewAt(vUv - vec2(0.0, cell.y), grid);
   vec3 across = abs(right.z) < abs(left.z) ? right : left;
   vec3 along = abs(up.z) < abs(down.z) ? up : down;
   vec3 normal = normalize(cross(across, along));
   float reach = radius * projection[1][1] * 0.5 / distance;
-  float aspect = texel.x / texel.y;
+  vec2 swing = vec2(cos(turn), sin(turn)) * reach;
+  vec2 aspect = vec2(cell.x / cell.y, 1.0);
+  float slack = 0.012 * distance + 0.01;
   float occlusion = 0.0;
   for (int index = 0; index < ${hazeLayer.occlusionTaps}; index++) {
-    float ring = (float(index) + 0.5) / ${hazeLayer.occlusionTaps.toFixed(1)};
-    float angle = turn + float(index) * 2.3999632;
-    vec2 offset = vec2(cos(angle) * aspect, sin(angle)) * reach * sqrt(ring);
-    vec3 delta = viewPosition(vUv + offset) - origin;
+    vec2 turned = turns[index];
+    vec2 offset = vec2(turned.x * swing.x - turned.y * swing.y, turned.x * swing.y + turned.y * swing.x) * aspect;
+    vec3 delta = viewAt(vUv + offset, grid) - origin;
     float span = dot(delta, delta);
-    float facing = max(dot(delta, normal) - 0.012 * distance - 0.01, 0.0);
-    occlusion += facing / (span + 0.02) * step(span, radius * radius * 2.5);
+    occlusion += max(dot(delta, normal) - slack, 0.0) / (span + 0.02) * step(span, radius * radius * 2.5);
   }
   float open = clamp(1.0 - occlusion * radius * ${((0.42 * 8) / hazeLayer.occlusionTaps).toFixed(3)}, 0.0, 1.0);
   return mix(open, 1.0, smoothstep(fade.x, fade.y, distance));
 }
 void main() {
-  vec2 spot = depthSpot(vUv);
+  vec2 grid = vec2(textureSize(depth, 0));
+  vec2 spot = (floor(vUv * grid) + 0.5) / grid;
   float value = texture2D(depth, spot).x;
-  vec4 view = unprojection * vec4(spot * 2.0 - 1.0, min(value, 0.999999) * 2.0 - 1.0, 1.0);
-  vec3 origin = view.xyz / view.w;
+  vec3 origin = viewPosition(spot, min(value, 0.999999));
   bool solid = value < 1.0;
   float start = grain(gl_FragCoord.xy);
   float distance = -origin.z;
-  float open = solid && distance <= fade.y ? openness(origin, distance, start * 6.2831853) : 1.0;
+  float open = solid && distance <= fade.y ? openness(origin, distance, start * 6.2831853, grid) : 1.0;
   float far = solid ? min(length(origin), ${shaftLook.reach.toFixed(1)}) : ${shaftLook.reach.toFixed(1)};
   float beam = beams > 0.5 ? shaftScatter(origin, far, start) : 0.0;
-  gl_FragColor = vec4(open, solid ? min(distance / ${shaftLook.reach.toFixed(1)}, 1.0) : 1.0, packed(beam));
+  glowLight = vec4(brightLight(), 1.0);
+  shadeLayer = vec4(open, solid ? min(distance / ${shaftLook.reach.toFixed(1)}, 1.0) : 1.0, packed(beam));
 }`,
-    {
-      depth: { value: null },
-      projection: { value: new THREE.Matrix4() },
-      unprojection: { value: new THREE.Matrix4() },
-      texel: { value: new THREE.Vector2() },
-      radius: { value: cinemaLook.occlusionRadius },
-      fade: { value: new THREE.Vector2(...cinemaLook.occlusionFade) },
-      beams: { value: 0 },
-      shadowed: { value: 0 },
-      sunShadow: { value: null },
-      shadowMatrix: { value: new THREE.Matrix4() },
-      cameraWorld: { value: new THREE.Matrix4() },
-      sunDirection: { value: new THREE.Vector3(0, 1, 0) },
-    },
+      {
+        lit: { value: this.scene.texture },
+        texel: { value: new THREE.Vector2() },
+        threshold: { value: cinemaLook.bloomThreshold },
+        knee: { value: cinemaLook.bloomKnee },
+        depth: { value: null },
+        projection: { value: new THREE.Matrix4() },
+        unprojection: { value: new THREE.Matrix4() },
+        cell: { value: new THREE.Vector2() },
+        radius: { value: cinemaLook.occlusionRadius },
+        fade: { value: new THREE.Vector2(...cinemaLook.occlusionFade) },
+        beams: { value: 0 },
+        shadowed: { value: 0 },
+        sunShadow: { value: null },
+        shadowMatrix: { value: new THREE.Matrix4() },
+        cameraWorld: { value: new THREE.Matrix4() },
+        sunDirection: { value: new THREE.Vector3(0, 1, 0) },
+      },
+    ),
   )
-  private soften = pass(
-    `
+  private soften = join(
+    pass(
+      `${joinedOutputs}
 uniform sampler2D source;
 uniform vec2 step;
 varying vec2 vUv;
 ${packChunk}
-void main() {
+const vec3 spots[${softenTaps.length}] = vec3[](${softenTaps.map((tap) => `vec3(${tap.map((value) => value.toFixed(1)).join(', ')})`).join(', ')});
+vec4 softened() {
   vec4 centre = texture2D(source, vUv);
-  vec2 total = vec2(centre.r * 2.0, unpacked(centre.ba));
-  vec2 weight = vec2(2.0, 1.0);
-  for (int index = -2; index <= 2; index++) {
-    if (index == 0) continue;
-    vec4 tap = texture2D(source, vUv + step * (float(index) * 2.0 - sign(float(index))));
-    float gap = abs(tap.g - centre.g);
-    vec2 match = 1.0 - smoothstep(vec2(0.0), vec2(${((hazeLayer.occlusionMatch * cinemaLook.occlusionFade[1]) / shaftLook.reach).toFixed(5)}, ${shaftLook.match.toFixed(3)}), vec2(gap));
+  vec2 total = vec2(centre.r * 4.0, unpacked(centre.ba));
+  vec2 weight = vec2(4.0, 1.0);
+  for (int index = 0; index < ${softenTaps.length}; index++) {
+    vec3 spot = spots[index];
+    vec4 tap = texture2D(source, vUv + step * spot.xy);
+    vec2 match = 1.0 - smoothstep(vec2(0.0), vec2(${((hazeLayer.occlusionMatch * cinemaLook.occlusionFade[1]) / shaftLook.reach).toFixed(5)}, ${shaftLook.match.toFixed(3)}), vec2(abs(tap.g - centre.g)));
+    match.x *= spot.z;
     total += vec2(tap.r, unpacked(tap.ba)) * match;
     weight += match;
   }
   total /= weight;
-  gl_FragColor = vec4(total.x, centre.g, packed(total.y));
+  return vec4(total.x, centre.g, packed(total.y));
+}
+uniform sampler2D spread;
+uniform sampler2D detail;
+uniform vec2 texel;
+void main() {
+  shadeLayer = softened();
+  vec2 far = texel * ${glowTaps.grow.toFixed(3)};
+  vec3 color = texture2D(spread, vUv - far).rgb + texture2D(spread, vUv + far).rgb;
+  color += texture2D(spread, vUv + vec2(far.x, -far.y)).rgb + texture2D(spread, vUv + vec2(-far.x, far.y)).rgb;
+  glowLight = vec4(color * 0.25 + texture2D(detail, vUv).rgb, 1.0);
 }`,
-    { source: { value: null }, step: { value: new THREE.Vector2() } },
+      {
+        source: { value: this.rough.shade },
+        step: { value: new THREE.Vector2() },
+        spread: { value: this.spread.texture },
+        detail: { value: this.rough.glow },
+        texel: { value: new THREE.Vector2() },
+      },
+    ),
   )
   private develop = pass(
     `
@@ -878,10 +942,20 @@ void main() {
     true,
     developVertex,
   )
-  private quad = new FullScreenQuad(this.bright)
+  private quad = new FullScreenQuad(this.shrink)
+  private patches = new THREE.Mesh(levelQuads(), this.descend)
+  private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
 
   constructor(private renderer: THREE.WebGLRenderer) {
-    for (const { texture } of [...this.bloom, ...this.rise]) lightFormat(texture, renderer)
+    for (const glow of [
+      this.rough.glow,
+      this.smooth.glow,
+      this.quarter.texture,
+      this.levels.texture,
+      this.spread.texture,
+    ])
+      lightFormat(glow, renderer)
+    this.patches.frustumCulled = false
     this.clouds.fit(renderer)
     renderer.domElement?.addEventListener('webglcontextrestored', this.unbake)
   }
@@ -889,6 +963,10 @@ void main() {
   private unbake = () => {
     this.table.forget()
     this.clouds.forget()
+  }
+
+  private get layers() {
+    return [this.rough.target, this.smooth.target, this.quarter, this.levels, this.spread]
   }
 
   resize() {
@@ -908,24 +986,27 @@ void main() {
     this.laid.height = height
     this.laidBare = this.bare
     if (this.bare) {
-      for (const target of [...this.bloom, ...this.rise, ...this.occlusion]) target.setSize(1, 1)
+      for (const target of this.layers) target.setSize(1, 1)
       return
     }
-    let w = width
-    let h = height
-    for (const [index, target] of this.bloom.entries()) {
-      w = Math.max(1, Math.floor(w / 2))
-      h = Math.max(1, Math.floor(h / 2))
-      target.setSize(w, h)
-      this.rise[index]?.setSize(w, h)
+    const half = (size: number) => Math.max(1, Math.floor(size / 2))
+    const [w, h] = [half(width), half(height)]
+    for (const target of [this.rough.target, this.smooth.target]) target.setSize(w, h)
+    this.quarter.setSize(half(w), half(h))
+    this.spread.setSize(half(w), half(h))
+    const { levels, ...sheet } = levelLayout(half(w), half(h))
+    this.levels.setSize(sheet.width, sheet.height)
+    for (const [index, [x, y, across, up]] of levels.entries()) {
+      this.places[index]?.set(x, y, across, up).divide(scratchSheet(sheet))
+      this.inner[index]
+        ?.set(x + 0.5, y + 0.5, x + across - 0.5, y + up - 0.5)
+        .divide(scratchSheet(sheet))
     }
-    for (const target of this.occlusion)
-      target.setSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)))
   }
 
   rest() {
     this.scene.setSize(1, 1)
-    for (const target of [...this.bloom, ...this.rise, ...this.occlusion]) target.setSize(1, 1)
+    for (const target of this.layers) target.setSize(1, 1)
     this.laidDrawing.set(0, 0)
     this.laid.width = this.laid.height = 0
   }
@@ -936,13 +1017,17 @@ void main() {
     this.quad.render(this.renderer)
   }
 
+  private scatter() {
+    this.renderer.setRenderTarget(this.levels)
+    this.renderer.render(this.patches, this.flat)
+  }
+
   private bind(material: THREE.ShaderMaterial, name: string, texture: THREE.Texture | null) {
     const uniform = material.uniforms[name]
     if (uniform) uniform.value = texture
   }
 
-  private texel(material: THREE.ShaderMaterial, source: THREE.WebGLRenderTarget) {
-    this.bind(material, 'source', source.texture)
+  private reach(material: THREE.ShaderMaterial, source: THREE.WebGLRenderTarget) {
     material.uniforms.texel?.value.set(1 / source.width, 1 / source.height)
   }
 
@@ -950,9 +1035,9 @@ void main() {
     const renderer = this.renderer
     const reset = renderer.info.autoReset
     renderer.info.autoReset = false
-    for (const material of [this.bright, this.shrink, this.grow, this.veil, this.soften]) {
-      this.draw(material, this.occlusion[0] ?? null)
-    }
+    for (const material of [this.shrink, this.gather]) this.draw(material, this.quarter)
+    for (const material of [this.veil, this.soften]) this.draw(material, this.rough.target)
+    this.scatter()
     this.draw(this.table.material, this.table.target)
     this.draw(this.clouds.material, this.clouds.target)
     this.develop.colorWrite = false
@@ -974,34 +1059,12 @@ void main() {
         this.compose(camera, this.dark, this.clear, false)
         return
       }
-      const first = this.bloom[0]
-      if (!first) return
-      this.texel(this.bright, this.scene)
-      this.draw(this.bright, first)
-      let previous = first
-      for (let index = 1; index < this.bloom.length; index++) {
-        const target = this.bloom[index] as THREE.WebGLRenderTarget
-        this.texel(this.shrink, previous)
-        this.draw(this.shrink, target)
-        previous = target
-      }
-      let glow = previous
-      for (let index = this.bloom.length - 2; index >= 0; index--) {
-        const detail = this.bloom[index]
-        const target = this.rise[index]
-        if (!detail || !target) continue
-        this.texel(this.grow, glow)
-        this.bind(this.grow, 'detail', detail.texture)
-        this.draw(this.grow, target)
-        glow = target
-      }
-      const rough = this.occlusion[0]
-      const smooth = this.occlusion[1]
-      if (!rough || !smooth) return
+      const { rough, smooth } = this
       const veil = this.veil.uniforms
       const beams = shaftsGlow(this.air)
       const shadow = this.air.shadow
       const map = shadow?.map?.depthTexture ?? null
+      this.bind(this.veil, 'lit', this.scene.texture)
       this.bind(this.veil, 'depth', this.scene.depthTexture)
       this.bind(this.veil, 'sunShadow', map)
       veil.projection?.value.copy(camera.projectionMatrix)
@@ -1011,15 +1074,20 @@ void main() {
       if (shadow) veil.shadowMatrix?.value.copy(shadow.matrix)
       if (veil.shadowed) veil.shadowed.value = map ? 1 : 0
       if (veil.beams) veil.beams.value = beams ? 1 : 0
-      veil.texel?.value.set(1 / rough.width, 1 / rough.height)
-      this.draw(this.veil, rough)
-      this.bind(this.soften, 'source', rough.texture)
-      this.soften.uniforms.step?.value.set(1 / rough.width, 0)
-      this.draw(this.soften, smooth)
-      this.bind(this.soften, 'source', smooth.texture)
-      this.soften.uniforms.step?.value.set(0, 1 / rough.height)
-      this.draw(this.soften, rough)
-      this.compose(camera, glow.texture, rough.texture, beams)
+      veil.texel?.value.set(1 / this.scene.width, 1 / this.scene.height)
+      veil.cell?.value.set(1 / rough.target.width, 1 / rough.target.height)
+      this.draw(this.veil, rough.target)
+      this.reach(this.shrink, rough.target)
+      this.bind(this.shrink, 'source', rough.glow)
+      this.draw(this.shrink, this.quarter)
+      this.reach(this.descend, this.quarter)
+      this.scatter()
+      this.reach(this.gather, this.levels)
+      this.draw(this.gather, this.spread)
+      this.reach(this.soften, this.spread)
+      this.soften.uniforms.step?.value.set(1 / rough.target.width, 1 / rough.target.height)
+      this.draw(this.soften, smooth.target)
+      this.compose(camera, smooth.glow, smooth.shade, beams)
     } finally {
       renderer.setRenderTarget(null)
       renderer.info.autoReset = reset
@@ -1123,17 +1191,18 @@ void main() {
     this.renderer.domElement?.removeEventListener('webglcontextrestored', this.unbake)
     this.scene.depthTexture?.dispose()
     this.scene.dispose()
-    for (const target of [...this.bloom, ...this.rise, ...this.occlusion]) target.dispose()
+    for (const target of this.layers) target.dispose()
     for (const material of [
-      this.bright,
       this.shrink,
-      this.grow,
+      this.descend,
+      this.gather,
       this.veil,
       this.soften,
       this.develop,
     ])
       material.dispose()
     this.quad.dispose()
+    this.patches.geometry.dispose()
     this.exposure.dispose()
     this.lut.dispose()
     this.table.dispose()
@@ -1199,6 +1268,12 @@ export function cloudShading(air: ReturnType<typeof skyAir>) {
   const sun = 0.2126 * air.sunColor.r + 0.7152 * air.sunColor.g + 0.0722 * air.sunColor.b
   const strength = airLook.cloudShade * Math.min(1, Math.max(0, sun * 2.2 - 0.1)) * (1 - air.veil)
   return shading.set(air.clouds, strength * Math.min(1, air.clouds * 2), air.time)
+}
+
+const sheetSize = new THREE.Vector4()
+
+function scratchSheet({ width, height }: { width: number; height: number }) {
+  return sheetSize.set(width, height, width, height)
 }
 
 function blank(level: number) {
