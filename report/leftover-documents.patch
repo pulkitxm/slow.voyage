@@ -1,0 +1,55 @@
+diff --git a/src/game/life.test.ts b/src/game/life.test.ts
+index 1e4babb..5107b6b 100644
+--- a/src/game/life.test.ts
++++ b/src/game/life.test.ts
+@@ -427,6 +427,7 @@ test('company is planned and rehearsed before the car comes near, never in the f
+     const plans = Reflect.get(life, 'plans') as Map<number, unknown>
+     for (const [slot, plan] of plans) expect(plan).toEqual(planSlot(world, slot, 'lively'))
+   } finally {
+-    Reflect.set(globalThis, 'document', previousDocument)
++    if (previousDocument) Reflect.set(globalThis, 'document', previousDocument)
++    else Reflect.deleteProperty(globalThis, 'document')
+   }
+ })
+diff --git a/src/game/shore.test.ts b/src/game/shore.test.ts
+index 8c8a552..f59f6f3 100644
+--- a/src/game/shore.test.ts
++++ b/src/game/shore.test.ts
+@@ -1,4 +1,4 @@
+-import { expect, test } from 'bun:test'
++import { afterEach, expect, test } from 'bun:test'
+ import * as THREE from 'three'
+ import {
+   farCrag,
+@@ -19,6 +19,10 @@ import { landscapeIds, landscapeProfiles } from './landscapes'
+ import { roadways } from './road'
+ import { defaults } from './world'
+ 
++afterEach(() => {
++  Reflect.deleteProperty(globalThis, 'document')
++})
++
+ test('the meadow shader wears bare earth into the grass, darkens a wet shore band and draws a foam line', () => {
+   Reflect.set(globalThis, 'document', {
+     createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }),
+diff --git a/src/game/terrain-light.test.ts b/src/game/terrain-light.test.ts
+index ac50816..8d8dd1d 100644
+--- a/src/game/terrain-light.test.ts
++++ b/src/game/terrain-light.test.ts
+@@ -1,4 +1,4 @@
+-import { expect, test } from 'bun:test'
++import { afterEach, expect, test } from 'bun:test'
+ import * as THREE from 'three'
+ import { atmosphereProfile, sunOffset } from './atmosphere'
+ import { shadeClouds } from './cloud-shade'
+@@ -28,6 +28,10 @@ const suns = { day: 110, dawn: 26, sunset: 24, dusk: 10 }
+ const run = Math.hypot(sunOffset.x, sunOffset.z)
+ const toSun = { x: sunOffset.x / run, s: -sunOffset.z / run }
+ const { texels, step, cell } = terrainLightLayout
++
++afterEach(() => {
++  Reflect.deleteProperty(globalThis, 'document')
++})
+ const tileCount = (texels / cell) ** 2
+ 
+ function baked(height: LandSource['height'], sun = suns.day, x = 0, s = 0) {

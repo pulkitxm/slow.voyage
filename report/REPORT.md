@@ -10,3 +10,43 @@ A count stands in the table only when that run has ended.
 ## Failures
 
 None. All four full checks passed at the first run. 17 and 20 ran alone, 18 and 19 side by side. No file had to be run again.
+
+## The case that hung for 600 seconds
+
+Found, and it can be repeated at will. It is not a loop in the game. It is a fault of the tests, and most of it is older than land/18.
+
+- src/game/terrain-light.test.ts puts a stand-in for the page (`document`) on the global object and never takes it away. The stand-in makes picture elements that never say that they are loaded.
+- Every later test in the same process that loads a model with pictures then waits for ever, until its own limit of 60 s. "highlands smallBush" is such a case. Ten of them in a row make 600 s.
+- src/game/shore.test.ts leaves the same thing behind after its last tests.
+- src/game/life.test.ts, in the new test of land/18, puts back an empty `document` where there was none. That does not hang, but later files believe that a page is there.
+- The normal check runs every file apart from the others, so it cannot meet this. Nothing speaks against landing.
+
+Proof: `bun test src/game/terrain-light.test.ts src/game/roadside-solids.test.ts` on land/18 stops at "highlands smallBush" every time. With the patch all 94 pass.
+
+leftover-documents.patch repairs the three test files. It changes no game code and no limit. It applies on land/18, 19 and 20. Lint passes with it. The full check was not run with it.
+
+The self-driving car, the overtaking view, the people and animals and the stones were read. No loop there can run without end, and this test calls only the stones.
+
+### Runs of land/18 in one process
+
+Running.
+
+## b. Bytes until the first drive
+
+Files that arrived over the network before the game was ready, each counted once, compressed as the server sends them, first visit, summer, 20 Mbps, scripts/start-line.ts. One run each.
+
+| Landscape | land/16 | land/19 | Saved |
+| --- | --- | --- | --- |
+| alpine | 4.08 MB | 2.86 MB | 30.0 % |
+| canyon | 3.89 MB | 2.72 MB | 30.0 % |
+| desert | 3.95 MB | 2.79 MB | 29.4 % |
+| fjord | 4.16 MB | 2.89 MB | 30.6 % |
+| forest | 3.93 MB | 2.73 MB | 30.4 % |
+| highlands | 4.03 MB | 2.83 MB | 29.8 % |
+| jungle | 3.95 MB | 2.79 MB | 29.5 % |
+
+The title holds. The pictures and models alone are 40 to 41 percent smaller.
+
+## a, c, d, e
+
+Not ended.
