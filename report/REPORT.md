@@ -53,16 +53,16 @@ Room is 49,152 places. "Used" counts real shadows. "Highest place" is the end of
 | fjord | 2,098 | 6,470 |
 | forest | 15,765 | 47,060 |
 | highlands | 3,131 | 7,510 |
-| jungle | 15,508 | 49,142 |
+| jungle | 15,508, and 24,020 in 300 s | 49,142 |
 
-The room is enough: at most a third is used, and it never grew. Shadows send at most about 0.42 MB in a frame.
+The room is enough: at most half is used, and it never grew. In 120 s shadows send at most about 0.42 MB in a frame.
 But the list does not close up while driving. New tiles go to the end until the room is full, and then gaps are filled. In jungle that happened after 104 s. From then on about 49,000 places are drawn for 15,000 shadows. On step 10 it was 15,508 at most, in 30 s. An empty place costs four corners and no pixels, so it should be cheap, but look at it on a real graphics card in jungle and forest.
 
-A longer drive of 300 s in jungle and forest is running.
+A longer drive of 300 s in jungle and forest shows more. From about 7300 frames on, when the list fills the room, gaps must be closed by moving many shadows at once. Then far shadows alone send up to 1.07 MB in a frame in jungle and 0.78 MB in forest. Over 1 MB in all, water included: 38 of 17,700 frames in jungle, 51 in forest, largest 1.65 MB. Most used in jungle was 24,020. The room did not grow. This is in the code of step 12. A patch is being prepared.
 
 ### Waterfalls
 
-No upload of a waterfall is among the large ones of any landscape. Their parts go through the queue in small pieces.
+The drives passed waterfalls in alpine, fjord, forest and jungle. There is none near this road in canyon, desert and highlands. No single upload of 65 KB or more is named after a waterfall. Pieces from the queue carry no name of their own, and the largest of those was 0.40 MB. So waterfalls did not push any frame over 1 MB.
 
 ### Memory
 
