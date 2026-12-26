@@ -7,6 +7,8 @@
 
 A count stands in the table only when that run has ended.
 
+17 and 18 landed on main while this work went on, as #457 and #458. Their trees on main are the two trees in the table. leftover-documents.patch can go on main now. 19 and 20 still wait, at the commits in the table.
+
 ## Failures
 
 None. All four full checks passed at the first run. 17 ran alone, 18 and 19 side by side, 20 beside a run of the unit tests of land/18. No file had to be run again.
@@ -110,6 +112,93 @@ The largest frame is always frame 9, in the first moments after the start.
 
 The fjord breaks the rule of docs/performance.md that no frame of a drive sends more than 1 MB. It does so in 4 of 6900 frames after 5 s: 1.03, 1.14, 1.03 and 1.08 MB, at frames 3013, 3318, 3522 and 5530. No single part is at fault. Several come together in one frame: the shore map (0.26 MB), the water film (0.15 to 0.18 MB), and either new ground (about 0.4 MB) or tyre marks and particles, which are sent whole when the origin moves (0.21 MB). Nothing was changed.
 
-## c
+This is not new. The same drive on land/16 has 3 such frames after 5 s, 1.15, 1.03 and 1.16 MB, at frames 3318, 3522 and 5530, and also 0 stale values.
 
-Not ended.
+## c. Stills, land/16 against land/19
+
+Same seed (42), place (1000 m), time and frame, by day, clear weather, 1280 x 720, high quality, software renderer. Every number is on the scale 0 to 255, after minus before. The block is the largest change of green averaged over a square of 16 x 16 pixels.
+
+| View | Mean difference | Change of brightness | Change of red / green / blue | Pixels changed by more than 40 | Largest block |
+| --- | --- | --- | --- | --- | --- |
+| alpine summer chase | 0.54 | -0.02 | -0.02 / -0.02 / 0.01 | 0.00 % | 7.6 |
+| canyon summer chase | 1.26 | 0.05 | 0.05 / 0.05 / 0.04 | 0.00 % | 4.1 |
+| desert summer chase | 1.25 | -0.08 | -0.07 / -0.08 / -0.08 | 0.01 % | 15.5 |
+| fjord summer chase | 0.22 | -0.00 | 0.00 / -0.01 / -0.00 | 0.01 % | 2.4 |
+| fjord winter chase | 0.77 | 0.00 | 0.02 / -0.00 / -0.02 | 0.01 % | 27.1 |
+| forest summer chase | 1.41 | -0.01 | -0.01 / -0.01 / 0.05 | 0.00 % | 4.8 |
+| highlands summer chase | 0.18 | -0.00 | 0.00 / -0.00 / -0.00 | 0.00 % | 7.3 |
+| jungle summer chase | 0.35 | -0.02 | 0.01 / -0.03 / -0.01 | 0.01 % | 6.9 |
+| alpine summer rock | 0.98 | -0.04 | -0.04 / -0.05 / 0.06 | 0.00 % | 6.2 |
+| canyon summer rock | 1.61 | -0.17 | -0.12 / -0.18 / -0.16 | 0.00 % | 7.4 |
+| desert summer rock | 1.43 | 0.05 | -0.04 / 0.07 / 0.07 | 0.00 % | 10.2 |
+| fjord summer rock | 0.46 | 0.14 | 0.06 / 0.16 / 0.11 | 0.00 % | 4.3 |
+| fjord winter rock | 0.83 | 0.38 | 0.33 / 0.40 / 0.35 | 0.02 % | 16.9 |
+| forest summer rock | 1.58 | -0.01 | 0.05 / -0.06 / 0.21 | 0.00 % | 3.9 |
+| highlands summer rock | 0.43 | 0.04 | 0.07 / 0.04 / 0.04 | 0.00 % | 12.8 |
+| jungle summer rock | 0.87 | -0.24 | -0.22 / -0.26 / -0.12 | 0.03 % | 29.3 |
+| fjord winter drift | 0.34 | 0.17 | 0.17 / 0.18 / 0.16 | 0.00 % | 4.5 |
+| fjord winter road | 0.76 | 0.11 | 0.11 / 0.11 / 0.11 | 0.00 % | 1.6 |
+| forest summer bark | 1.08 | 0.04 | 0.07 / 0.03 / 0.09 | 0.01 % | 8.1 |
+| forest summer leaf | 1.51 | 0.05 | 0.11 / 0.03 / 0.13 | 0.01 % | 7.3 |
+| highlands summer grass | 0.24 | -0.01 | -0.01 / -0.02 / -0.01 | 0.00 % | 4.1 |
+| jungle summer bark | 0.81 | 0.10 | 0.13 / 0.09 / 0.11 | 0.12 % | 48.0 |
+| jungle summer grass | 0.21 | 0.00 | 0.01 / -0.00 / 0.01 | 0.00 % | 2.8 |
+| jungle summer leaf | 0.26 | 0.04 | 0.05 / 0.04 / 0.02 | 0.01 % | 6.5 |
+
+Sheets, each row before, after and the difference ten times stronger: stills-chase.jpg, stills-rocks.jpg, stills-trees-ground.jpg.
+
+Looked at one by one:
+
+- No colour shift. The brightness of a view moves by 0.4 at most, a colour by 0.4 at most.
+- No visible blocks, no halo around leaves, no stone or leaf missing. The rocks differ in grain.
+- The dark trunk in the forest leaf view has soft streaks that differ by up to 8. They cannot be seen by eye.
+- The bright spots behind the car are puffs of exhaust and dust. They are thrown at random.
+- A mean difference of about 1.2 is the film grain alone: two runs of the same build can differ by that much.
+
+All pictures were also compared at the source: 141 re-encoded pictures, visible pixels only. The mean colour of each moves by less than 0.8, in the middle 0.05. The outline changes in 0.12 percent of the pixels at most.
+
+### One difference that is more than grain
+
+On the near pachira tree in the jungle some whole leaves get lighter or darker, by up to 48 in one square of the bark view and up to 29 in the rock view. The shape and place of the leaves stay the same. The brightness of the whole view changes by 0.24 at most, and 0.12 percent of the pixels at most change by more than 40. It is hard to see without the two pictures side by side.
+
+It is real and comes with land/19: land/16, 17 and 18 give the same jungle pictures to the last pixel, and land/19 gives its own picture again each time.
+
+| land/18 with one part of land/19 | Largest block, bark view | Largest block, rock view |
+| --- | --- | --- |
+| only the new picture of pachira.glb | 2.5 | 1.7 |
+| only the rounded points of pachira.glb | 48.9 | 28.7 |
+
+So the cause is the rounding of the points in tools/assets/pack.ts, not the pictures. The points move by about 0.2 mm on a tree of 2 m. The angles of the leaves change by 0.25 degrees at most, too little to explain it. The likely reason is that the thin leaves throw a shadow on themselves, and that this shadow sits on the edge between on and off. The fine pattern on these leaves is there on land/16 too. This reason was not proven.
+
+It does not speak against landing. If the leaves should stay exactly as they were, leave the points of pachira.glb unrounded. Other plants with rounded points can do the same. They were not looked at one by one.
+
+## What was wrong, what changed, cost
+
+- Wrong: tests that leave a stand-in page behind (old, and land/18), two browser tests that look for the wrong picture name (land/19), a table in docs/performance.md that is slightly low (land/19).
+- Changed: nothing on the land branches. The repairs are the three patch files beside this report. They touch tests and one document, no game code, so they cost nothing in the game.
+- Before landing land/19, put in browser-tests-light-pictures.patch. The other two can wait.
+
+## Not tested
+
+- The full check with any of the three patches. leftover-documents.patch was run on its test files and in one long run, browser-tests-light-pictures.patch with the whole browser run, first-files-table.patch changes only a document.
+- The browser tests on land/17, 18 and 20.
+- Whether all tests in one process ever finish. 30 minutes were not enough here.
+- The branches land/21-blur, land/22-hold and land/23-corner. They came while this work went on and are not part of it.
+- A real graphics card, and real frame rates. All pictures are from the software renderer.
+- Bark and leaves close up in alpine, fjord, highlands, canyon and desert. There was no tree near the road at the chosen place, or the view hit a building. The chase views show the trees there from afar.
+
+## Choices made
+
+- The checks used Bun 1.4.5, which is installed here. package.json names 1.4.2.
+- The bytes were counted with a new process for each build and landscape. With two builds in one process the script stopped at the second. The reason was not looked for.
+- The stills wait 90 frames after the start. With 8 frames trees were still fading in, and the views differed by up to 1 in brightness for that reason alone.
+- For the stills, part d and part e the game was built with VITE_EXPOSE_VOYAGE=yes, which the scripts need.
+- No safety branch was needed.
+
+Files changed outside report/: none.
+
+## Worth a look on a real graphics card
+
+- The leaves of the pachira trees beside the jungle road, land/18 against land/19, standing still and driving slowly: do the light and dark patches flicker more than before?
+- The light on the hills right after the start on a slow machine.
+- The browser tests of land/19 with the patch.
