@@ -40,9 +40,27 @@ function unhurried(attribute: THREE.BufferAttribute) {
     attribute.onUpload(() => attribute.clearUpdateRanges())
 }
 
+class CourierGeometry extends THREE.BufferGeometry {
+  heard = false
+
+  addEventListener<Name extends 'dispose'>(
+    name: Name,
+    listener: THREE.EventListener<THREE.BufferGeometryEventMap[Name], Name, this>,
+  ) {
+    super.addEventListener(name, listener)
+    this.heard = true
+  }
+
+  dispose() {
+    this.heard = false
+    super.dispose()
+  }
+}
+
 export class UploadDesk {
   era = 0
-  readonly courier = new THREE.Mesh(new THREE.BufferGeometry(), [] as THREE.Material[])
+  readonly courier = new THREE.Mesh(new CourierGeometry(), [] as THREE.Material[])
+  private leaving = new Set<THREE.BufferAttribute>()
   private rooms = new WeakMap<object, THREE.BufferAttribute>()
   private made = new WeakSet<object>()
   private loads = new Set<Load>()
@@ -159,13 +177,20 @@ export class UploadDesk {
       if (load) this.cancel(load)
       this.brought.delete(attribute)
       this.carried.delete(attribute)
+      this.leaving.add(attribute)
     }
+    this.part()
+    this.carry()
+  }
+
+  private part() {
     const { geometry } = this.courier
+    if (!this.leaving.size || !geometry.heard) return
     const { attributes: held } = geometry
-    geometry.attributes = Object.fromEntries(attributes.entries())
+    geometry.attributes = Object.fromEntries([...this.leaving].entries())
+    this.leaving.clear()
     geometry.dispose()
     geometry.attributes = held
-    this.carry()
   }
 
   release(load: Load, carried = false) {
@@ -187,6 +212,7 @@ export class UploadDesk {
   }
 
   flush(budget: number) {
+    this.part()
     for (const load of this.loads) if (load.owner && standing(load.owner)) this.release(load, true)
     let left = originSteps.value === this.steps ? budget - this.spent : 0
     this.steps = originSteps.value
@@ -230,6 +256,7 @@ export class UploadDesk {
     if (until <= from) return
     if (carried) {
       if (!from) this.reserve(attribute)
+      this.leaving.delete(attribute)
       this.carried.add(attribute)
     }
     unhurried(attribute)
@@ -245,7 +272,7 @@ export class UploadDesk {
       if (attribute.updateRanges.length) attributes[`load${index++}`] = attribute
       else this.carried.delete(attribute)
     this.courier.geometry.attributes = attributes
-    this.courier.visible = index > 0
+    this.courier.visible = index > 0 || this.leaving.size > 0
   }
 
   private forget = ({ target }: { target: THREE.EventDispatcher }) => {
