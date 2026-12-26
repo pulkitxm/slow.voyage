@@ -175,6 +175,7 @@ export class FarShores {
     if (!centre || Math.hypot(x - centre.x, s - centre.s) > farShoreLayout.moved) {
       this.centre = { x, s }
       this.search = null
+      this.forget(x, s)
       this.queue = farCells(x, s).filter(([column, row]) => !this.villages.has(`${column}/${row}`))
       this.dirty = true
     }
@@ -195,9 +196,22 @@ export class FarShores {
       if (performance.now() >= deadline) return
     }
     if (this.dirty && !this.rebuild) this.rebuild = this.rebuildSteps([...shown], leaf)
-    while (this.rebuild) {
+    while (this.rebuild && !uploads.crowded) {
       if (this.rebuild.next().done) this.rebuild = null
       if (performance.now() >= deadline) return
+    }
+  }
+
+  private forget(x: number, s: number) {
+    const { reach } = farShoreLayout
+    const { cell } = shoreLayout
+    const near = (at: number, middle: number) =>
+      (at + 2) * cell >= middle - reach && (at - 1) * cell <= middle + reach
+    for (const key of this.villages.keys()) {
+      const [column = 0, row = 0] = key.split('/').map(Number)
+      if (near(column, x) && near(row, s)) continue
+      this.villages.delete(key)
+      this.houses.delete(key)
     }
   }
 
@@ -221,7 +235,7 @@ export class FarShores {
           yield
           cached.push(flattened(house, 0))
         }
-        this.houses.set(key, cached)
+        if (this.villages.has(key)) this.houses.set(key, cached)
       }
       for (const entry of cached) {
         if (++checked % farShoreLayout.checked === 0) yield

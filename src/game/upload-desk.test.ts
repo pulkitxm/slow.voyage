@@ -179,6 +179,18 @@ test('what others send in a frame, and the frame of an origin step, leave less f
   }
 })
 
+test('a frame is crowded from what others send until the queue has had its turn', () => {
+  const { desk } = card()
+  expect(desk.crowded).toBe(false)
+  desk.spend(uploadPace.crowded + 1)
+  expect(desk.crowded).toBe(true)
+  desk.flush(uploadPace.driving)
+  expect(desk.crowded).toBe(false)
+  const deaf = new UploadDesk()
+  deaf.spend(uploadPace.crowded * 2)
+  expect(deaf.crowded).toBe(false)
+})
+
 test('what is released because it is shown counts against the same frame', () => {
   const { desk } = card()
   const [shown, tile] = [20_000, 50_000].map(

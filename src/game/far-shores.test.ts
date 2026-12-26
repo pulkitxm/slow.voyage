@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
 import * as THREE from 'three'
+import { FarShadows } from './far-shadows'
 import { FarShores, farCells, farShoreLayout, nearCovers } from './far-shores'
 import type { OpenNode } from './open-grid'
 import { shoreLayout } from './shores'
+import { uploads } from './upload-desk'
 import { defaults, World } from './world'
 
 const leaf = 256
@@ -96,4 +98,30 @@ test('a rebuilt far shore keeps every house that stays in its place and writes o
   expect(geometry.drawRange.count).toBe(all)
   expect(position.array.slice(0, all * 3)).toEqual(before)
   far.dispose()
+})
+
+test('far shores never change in the frame in which far shadows change', () => {
+  const world = new World({ ...defaults, landscape: 'alpine' })
+  const far = new FarShores(world)
+  const shadows = new FarShadows(new THREE.PlaneGeometry())
+  const x = world.road(3000).x
+  uploads.clear()
+  uploads.watch({ bufferData: () => {}, bufferSubData: () => {} } as never)
+  try {
+    shadows.mesh.visible = true
+    for (let frame = 0; frame < 2000; frame++) {
+      shadows.show([new Float64Array(7)])
+      far.update(x, 3000, [], leaf)
+      expect(houses(far)).toBeNull()
+      uploads.flush(uploads.pace)
+      if (Reflect.get(far, 'rebuild')) break
+    }
+    expect(Reflect.get(far, 'rebuild')).not.toBeNull()
+    settle(far, x, 3000, [])
+    expect(houses(far)).not.toBeNull()
+  } finally {
+    uploads.clear()
+    far.dispose()
+    shadows.dispose()
+  }
 })

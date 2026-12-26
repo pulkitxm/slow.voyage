@@ -7,6 +7,7 @@ export const uploadPace = {
   share: 1 / 3,
   waiting: 4_000_000,
   piece: 16_384,
+  crowded: 100_000,
 }
 
 interface Piece {
@@ -99,6 +100,10 @@ export class UploadDesk {
 
   get active() {
     return this.watching
+  }
+
+  get crowded() {
+    return this.watching && this.spent > uploadPace.crowded
   }
 
   reserve(attribute: THREE.BufferAttribute) {
