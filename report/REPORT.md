@@ -35,4 +35,21 @@ So there was no failure to compare with main.
 
 ## c. Stills before and after
 
-Not run yet.
+land/10-leaf-overdraw against land/12-upload-spikes. scripts/frame-cpu.ts with --shots, software renderer, 960 by 540, high detail, seed 42, chase view, 4 s after the start, same clock and frame. Sheets: stills-day.jpg and stills-other.jpg. Each row shows before, after and the difference made ten times stronger.
+
+| Scene | Mean difference of 255 | Mean change of brightness | Largest difference | Pixels that differ by more than 8 |
+| --- | --- | --- | --- | --- |
+| alpine, day | 0.307 | 0.016 | 21 | 0.10 % |
+| canyon, day | 0.144 | 0.002 | 28 | 0.05 % |
+| desert, day | 0.099 | 0.004 | 34 | 0.02 % |
+| fjord, day | 0.195 | 0.007 | 62 | 0.06 % |
+| forest, day | 0.286 | -0.092 | 112 | 0.03 % |
+| highlands, day | 0.144 | 0.005 | 65 | 0.03 % |
+| jungle, day | 0.341 | -0.034 | 90 | 0.16 % |
+| forest, sunset | 0.146 | -0.005 | 70 | 0.03 % |
+| jungle, rain | 0.134 | -0.001 | 22 | 0.01 % |
+| alpine, fog | 0.175 | 0.001 | 12 | 0.00 % |
+| desert, night | 0.027 | 0.002 | 8 | 0.00 % |
+
+No scene looks different to the eye. Nothing is missing or moved. The differences are fine grain in blurred grass and on edges, and faint patches in forest and jungle by day where the light beams are. The few large values are single pixels.
+The stills compare both steps together, not each alone. The Ultra level was not compared.
