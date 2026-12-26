@@ -1,0 +1,147 @@
+diff --git a/src/game/far-shadows.test.ts b/src/game/far-shadows.test.ts
+index 83fb70a..a863dbf 100644
+--- a/src/game/far-shadows.test.ts
++++ b/src/game/far-shadows.test.ts
+@@ -24,6 +24,7 @@ import { OpenScenery } from './open-scenery'
+ import { shadowKept } from './shadow-filter'
+ import { castsAfar } from './terrain'
+ import { terrainLightMap } from './terrain-light'
++import { uploads } from './upload-desk'
+ import { type Daylight, defaults, type Weather, World } from './world'
+ 
+ const disc = () => new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
+@@ -439,3 +440,67 @@ test('every landscape adds one draw at most, with a shadow under what stands the
+   expect(cast.forest).toBeGreaterThan(100)
+   expect(cast.alpine).toBeGreaterThan(20)
+ })
++
++test('a long drive closes the list at each origin step and never moves many shadows at once', () => {
++  uploads.clear()
++  const context = { bufferData: () => {}, bufferSubData: () => {} }
++  uploads.watch(context as unknown as WebGL2RenderingContext)
++  const shadows = new FarShadows(disc())
++  shadows.light(profile('day'))
++  const size = 700
++  const tiles = new Map<string, Float64Array>()
++  const tile = (index: number, part: number) => {
++    const key = `${index}/${part}`
++    const held = tiles.get(key)
++    if (held) return held
++    const made = packCasters(
++      Array.from({ length: size }, (_, at) => ({ ...tree, x: at % 90, s: index * 120 + at / 7 })),
++    )
++    tiles.set(key, made)
++    return made
++  }
++  const cards = new Map<object, Float32Array>()
++  const send = (attribute: THREE.BufferAttribute) => {
++    const { array } = attribute
++    const card = cards.get(array) ?? new Float32Array(array.length)
++    cards.set(array, card)
++    let sent = 0
++    for (const { start, count } of attribute.updateRanges) {
++      card.set(array.subarray(start, start + count), start)
++      sent += count * 4
++    }
++    attribute.clearUpdateRanges()
++    return sent
++  }
++  let highest = 0
++  let most = 0
++  for (let step = 0; step < 1500; step++) {
++    const s = step * 10
++    const first = Math.floor(s / 120) - 1
++    const shown = [0, 1].flatMap((part) =>
++      Array.from({ length: 10 }, (_, index) => tile(first + index, part)),
++    )
++    shadows.show(shown)
++    shadows.aim(sunAt(110, 0, s))
++    uploads.flush(2_000_000)
++    for (const attribute of Object.values(uploads.courier.geometry.attributes))
++      send(attribute as THREE.BufferAttribute)
++    const { mesh } = shadows
++    const sent = send(mesh.instanceMatrix)
++    if (step) most = Math.max(most, sent)
++    highest = Math.max(highest, mesh.count)
++    if (step % 5) continue
++    const { array } = mesh.instanceMatrix
++    const card = cards.get(array) as Float32Array
++    let wrong = 0
++    let drawn = 0
++    for (let at = 0; at < mesh.count * 16; at++) if (card[at] !== array[at]) wrong++
++    for (let at = 15; at < mesh.count * 16; at += 16) drawn += array[at] as number
++    expect(wrong).toBe(0)
++    expect(drawn).toBe(shown.length * size)
++  }
++  expect(highest).toBeLessThan(farShadowLook.room * 0.75)
++  expect(most).toBeLessThan(500_000)
++  uploads.clear()
++  shadows.dispose()
++})
+diff --git a/src/game/far-shadows.ts b/src/game/far-shadows.ts
+index 1d9a4ae..cf3c0c0 100644
+--- a/src/game/far-shadows.ts
++++ b/src/game/far-shadows.ts
+@@ -346,6 +346,7 @@ export class FarShadows {
+   private dirty = false
+   private turned = true
+   private places = new ShadowPlaces<Float64Array>()
++  private closed: { places: ShadowPlaces<Float64Array>; anchor: number } | null = null
+   private ahead = new BufferSwap<THREE.InstancedBufferAttribute>(16)
+   private away = new THREE.Vector2(1, 0)
+   private cotangent = Number.NaN
+@@ -415,13 +416,27 @@ export class FarShadows {
+     if (this.dirty || this.turned) this.lay()
+     const next = originAhead(anchor, -target.z)
+     if (next !== anchor)
+-      this.ahead.prepare(this.mesh.instanceMatrix, next, (array) => this.write(array, next))
++      this.ahead.prepare(this.mesh.instanceMatrix, next, (array) => {
++        const places = new ShadowPlaces<Float64Array>()
++        this.arrange(places)
++        this.closed = { places, anchor: next }
++        this.write(array, next, places, this.places.end)
++      })
+     this.mesh.visible = this.mesh.count > 0
+   }
+ 
+-  private write(array: THREE.TypedArray, anchor: number) {
+-    array.fill(0, 0, this.places.end * 16)
+-    for (const [tile, { start }] of this.places.each()) this.put(array, start, tile, anchor)
++  private arrange(places: ShadowPlaces<Float64Array>) {
++    return places.arrange(this.tiles, (tile) => tile.length / stride, this.capacity)
++  }
++
++  private write(
++    array: THREE.TypedArray,
++    anchor: number,
++    places: ShadowPlaces<Float64Array>,
++    before: number,
++  ) {
++    array.fill(0, 0, Math.max(before, places.end) * 16)
++    for (const [tile, { start }] of places.each()) this.put(array, start, tile, anchor)
+   }
+ 
+   private put(array: THREE.TypedArray, start: number, tile: Float64Array, anchor = this.anchor) {
+@@ -438,14 +453,20 @@ export class FarShadows {
+       this.ahead.drop()
+       this.mesh.instanceMatrix = this.matrices()
+       this.places.clear()
++      this.closed = null
+       this.turned = true
+     }
+-    const placing = this.places.arrange(this.tiles, (tile) => tile.length / stride, this.capacity)
++    const before = this.places.end
++    if (this.turned) {
++      if (this.closed?.anchor === this.anchor) this.places = this.closed.places
++      this.closed = null
++    }
++    const placing = this.arrange(this.places)
+     if (!this.turned) return this.send(placing)
+     this.turned = false
+     this.mesh.count = this.places.end
+     const live = this.mesh.instanceMatrix
+-    this.write(live.array, this.anchor)
++    this.write(live.array, this.anchor, this.places, before)
+     const matrices = this.ahead.swap(live, this.places.end)
+     this.mesh.instanceMatrix = matrices
+     if (matrices !== live) return
