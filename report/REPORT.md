@@ -51,6 +51,8 @@ Cause: the fault is in the tests, not in the game. At the lowest quality, on slo
 
 browser-tests-light-pictures.patch lets the four patterns find both kinds again, as before. It is not looser than on land/16. It applies on land/19 and 20.
 
+The two cases were run alone three times on land/19: both failed each time. With the patch the whole browser run passes: 14 passed, 0 failed, 161 s.
+
 ## b. Bytes until the first drive
 
 Files that arrived over the network before the game was ready, each counted once, compressed as the server sends them, first visit, summer, 20 Mbps, scripts/start-line.ts. One run each.
