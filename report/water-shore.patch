@@ -1,0 +1,102 @@
+--- a/src/game/water.ts
++++ b/src/game/water.ts
+@@ -183,6 +183,7 @@
+   texture: THREE.DataTexture
+   center = new THREE.Vector2()
+   ready = false
++  private whole = true
+   private data = new Uint16Array(shoreMap.size * shoreMap.size * 2)
+   private column = 0
+   private row = 0
+@@ -201,6 +202,23 @@
+     )
+     this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping
+     this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter
++    this.texture.onUpdate = () => {
++      this.whole = false
++    }
++    this.texture.needsUpdate = true
++  }
++
++  private send(from: number, to: number) {
++    const { size } = shoreMap
++    if (!this.whole)
++      for (let row = from; row < to; row++)
++        this.texture.addUpdateRange((this.slot(0, row) / 2) * 4, size * 4)
++    this.texture.needsUpdate = true
++  }
++
++  private sendWhole() {
++    this.whole = true
++    this.texture.clearUpdateRanges()
+     this.texture.needsUpdate = true
+   }
+ 
+@@ -306,6 +324,7 @@
+     const along = row - this.row
+     if (this.ready && !across && !along) return false
+     if (!this.ready || Math.abs(across) >= half || Math.abs(along) >= half) {
++      this.sendWhole()
+       for (let r = row - half; r < row + half; r++)
+         for (let c = column - half; c < column + half; c++) this.write(c, r)
+     } else {
+@@ -316,11 +335,12 @@
+       const rows = along > 0 ? [this.row + half, row + half] : [row - half, this.row - half]
+       for (let r = rows[0] ?? 0; r < (rows[1] ?? 0); r++)
+         for (let c = column - half; c < column + half; c++) this.write(c, r)
++      if (across) this.sendWhole()
++      else this.send(rows[0] ?? 0, rows[1] ?? 0)
+     }
+     this.column = column
+     this.row = row
+     this.ready = true
+-    this.texture.needsUpdate = true
+     return true
+   }
+ 
+--- a/src/game/water.test.ts
++++ b/src/game/water.test.ts
+@@ -733,3 +733,43 @@
+   expect(position.updateRanges.every((range) => range.count > 0)).toBe(true)
+   shore.dispose()
+ })
++
++test('the shore map sends only the rows that are new and never misses one', () => {
++  const { size, cell } = shoreMap
++  const shore = new ShoreDepth((x, s) => Math.sin(x * 0.07) * 2 + Math.cos(s * 0.05) * 2)
++  const { texture } = shore
++  const data = texture.image.data as Uint16Array<ArrayBuffer>
++  const card = new Uint16Array(data.length)
++  let held = -1
++  const upload = () => {
++    if (texture.version === held) return 0
++    held = texture.version
++    const { updateRanges } = texture
++    const spans = updateRanges.length
++      ? updateRanges.map(({ start, count }) => [start / 2, count / 2] as const)
++      : [[0, data.length] as const]
++    let sent = 0
++    for (const [start, count] of spans) {
++      card.set(data.subarray(start, start + count), start)
++      sent += count * data.BYTES_PER_ELEMENT
++    }
++    texture.clearUpdateRanges()
++    texture.onUpdate?.(texture)
++    return sent
++  }
++  shore.update(1, 1)
++  expect(upload()).toBe(data.byteLength)
++  let s = 1
++  let x = 1
++  for (let frame = 0; frame < 400; frame++) {
++    s += frame < 300 ? 3.3 : -7
++    if (frame % 50 === 20) x += cell
++    if (frame === 200) s += size * cell
++    shore.update(x, s)
++    if (frame % 7 === 3) continue
++    const sent = upload()
++    expect(card).toEqual(data)
++    if (frame === 100) expect(sent).toBeLessThanOrEqual(size * 4 * 3)
++  }
++  shore.dispose()
++})

@@ -12,7 +12,21 @@ Step 10 is on main now as 216a02b54715. Its tree is the same as the one these tw
 
 ## a. Uploads at 200 km/h
 
-Not run yet.
+scripts/upload-log.ts with --check=60, 120 s at 200 km/h, by day, seed 42, two lanes. All numbers count from 5 s on.
+
+| Landscape | Largest frame | Frames over 1 MB of 6900 | Stale values | Programs made | Missing ground |
+| --- | --- | --- | --- | --- | --- |
+| alpine | 1.44 MB | 189 | 0 | 0 | 0 |
+| canyon | 1.59 MB | 571 | 0 | 0 | 0 |
+| desert | 1.50 MB | 1461 | 0 | 0 | 0 |
+| fjord | 1.15 MB | 6 | 0 | 0 | 0 |
+| forest | 1.11 MB | 1 | 0 | 0 | 0 |
+| highlands | 0.99 MB | 0 | 0 | 0 | 0 |
+| jungle | 1.05 MB | 3 | 0 | 0 | 0 |
+
+The promise of step 12, no frame over 1 MB, does not hold in six landscapes on this base. The owner is the new water of step 8, water.film in src/game/water.ts. The upload code of step 12 itself is not at fault.
+When no shoreline is near, the outline queues a range of length 0. WebGL reads length 0 as "all that follows". So the whole empty buffer of 0.59 MB is sent each time, and nothing of it is drawn. This also happens on main.
+Patches are beside this report. The measurement with them is running.
 
 ## b. Browser tests
 
